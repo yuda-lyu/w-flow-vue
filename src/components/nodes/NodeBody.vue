@@ -1,8 +1,10 @@
 <template>
   <div class="vue-flow__node-body" :style="bodyStyle">
     <NodeFace :node="node" :def-node="defNode" :shape="shape" :lastW="lastW" :lastH="lastH" />
-    <div class="vue-flow__node-content">
-      <div class="vue-flow__node-label" :style="labelStyle">{{ node.name }}</div>
+    <!-- 內容區: 宿主有給 node-content slot 即以其取代名稱文字(內距歸零, 版面由宿主決定), 否則顯示 node.name -->
+    <div class="vue-flow__node-content" :class="{ 'vue-flow__node-content--slot': !!contentSlotFn }">
+      <SlotOutlet v-if="contentSlotFn" :render="contentSlotFn" :scope="slotScopeData" />
+      <div v-else class="vue-flow__node-label" :style="labelStyle">{{ node.name }}</div>
     </div>
     <NodePorts
       :node="node"
@@ -27,6 +29,7 @@
 <script>
 import NodeFace from './NodeFace.vue'
 import NodePorts from './NodePorts.vue'
+import SlotOutlet from '../ui/SlotOutlet.vue'
 import pointerGesture from '../mixins/pointerGesture.mjs'
 import { labelOffsetStyle } from '../../js/nodeStyle.mjs'
 
@@ -36,7 +39,7 @@ import { labelOffsetStyle } from '../../js/nodeStyle.mjs'
  */
 export default {
     name: 'NodeBody',
-    components: { NodeFace, NodePorts },
+    components: { NodeFace, NodePorts, SlotOutlet },
     mixins: [pointerGesture],
     props: {
         node: { type: Object, required: true },
@@ -50,6 +53,9 @@ export default {
         hovered: { type: Boolean, default: false },
         lastW: { type: Number, default: 0 },
         lastH: { type: Number, default: 0 },
+        //宿主 node-content slot 函式(無則 null 顯示 node.name)與其 scope(由 NodeWrapper 組成)
+        contentSlotFn: { type: Function, default: null },
+        slotScopeData: { type: Object, default: () => ({}) },
     },
     methods: {
         //僅主鍵啟動縮放(判準與把手/節點拖曳/畫布平移一致, spec/流程_互動契約.md §3): 右鍵/中鍵按在四角不得啟動縮放手勢
@@ -93,6 +99,11 @@ export default {
   justify-content: center;
   box-sizing: border-box;
   padding: 10px 20px;
+}
+/* 宿主自訂內容: 內距歸零、版面交宿主; white-space 還原 normal——節點根之 nowrap / pre-line 是為名稱文字, 繼承會使宿主模板之換行變成版面換行 */
+.vue-flow__node-content--slot {
+  padding: 0;
+  white-space: normal;
 }
 .vue-flow__resize {
   position: absolute;

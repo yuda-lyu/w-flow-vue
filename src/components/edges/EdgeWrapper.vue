@@ -194,6 +194,8 @@ export default {
         selected: { type: Boolean, default: false },
         //宿主自訂popup內容之scoped slot函式(無則null走內建fallback)
         popupSlotFn: { type: Function, default: null },
+        //資訊 popup 開關(opt.connsInfoPopupEnabled; elementPopups 據此拒開)
+        infoEnabled: { type: Boolean, default: true },
         interactive: { type: Boolean, default: true },
         locked: { type: Boolean, default: false },
         settingsPopupBackgroundColor: { type: String, default: '#fff' },

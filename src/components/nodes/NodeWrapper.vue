@@ -40,6 +40,8 @@
           :hovered="hovered"
           :lastW="cachedW"
           :lastH="cachedH"
+          :content-slot-fn="nodeSlotFns ? nodeSlotFns.content : null"
+          :slot-scope-data="slotScope"
           @resize-start="onResizeStart($event.event, $event.edge)"
           @connect-start="onConnectStart"
         />
@@ -56,6 +58,12 @@
         </slot>
       </template>
     </WPopup>
+    <!-- 節點外圍之宿主自訂區(四邊 top/right/bottom/left、四角 top-left/top-right/bottom-right/bottom-left; scoped slot 經函式 prop 下傳, 見 SlotOutlet 之 why):
+         絕對定位於節點盒外(四邊貼齊該邊外側並置中, 四角以中心對齊外框之角), 不改變節點之實測尺寸——連線端點與 fit 範圍仍以節點盒為準;
+         位於 WPopup trigger 之外, 點擊不開資訊 popup, 但按下拖曳/點擊仍屬本節點(冒泡至根之 mousedown/mouseup) -->
+    <div v-for="r in outerRegions" :key="r" class="vue-flow__node-outer" :class="'vue-flow__node-outer--' + r">
+      <SlotOutlet :render="nodeSlotFns[r]" :scope="slotScope" />
+    </div>
     <!-- Settings popup -->
     <!-- activate掛@click而非@mousedown: mousedown當下改選取會於down與up之間觸發重渲染,
          元素若被patch替換, up落在新元素上使click(popup開啟訊號)根本不發生(已於e2e重現於edge齒輪);
@@ -120,8 +128,8 @@ import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
 import pointerGesture from '../mixins/pointerGesture.mjs'
-import { nodeShape, isTriangleShape } from '../../js/nodeStyle.mjs'
-
+import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius } from '../../js/nodeStyle.mjs'
+import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
 
 export default {
     name: 'NodeWrapper',
@@ -151,6 +159,11 @@ export default {
         dragging: { type: Boolean, default: false },
         //宿主自訂popup內容之scoped slot函式(無則null走內建fallback), 由WFlowVue經Renderer原樣下傳
         popupSlotFn: { type: Function, default: null },
+        //宿主自訂之節點內容與外圍區 scoped slot 函式組({ content, top, right, bottom, left, 'top-left', 'top-right', 'bottom-right', 'bottom-left' }, 無則 null),
+        //由 WFlowVue 以各函式 identity 不變即沿用同一物件之方式組成(prop 參照穩定, 不致全部 wrapper 白重渲染)
+        nodeSlotFns: { type: Object, default: null },
+        //資訊 popup 是否開啟(opt.nodesInfoPopupEnabled); false 時點擊照常選取並發 node-click
+        infoEnabled: { type: Boolean, default: true },
         settingsPopupBackgroundColor: { type: String, default: '#fff' },
         settingsPopupTextColor: { type: String, default: '#333' },
         settingsPopupTextFontSize: { type: String, default: '12px' },
@@ -200,6 +213,16 @@ export default {
         gearPath() {
             return GEAR_PATH
         },
+        //外圍區: 依固定順序取宿主有給 slot 者(未給之區不渲染)
+        outerRegions() {
+            const fns = this.nodeSlotFns
+            if (!fns) return []
+            return OUTER_REGIONS.filter(r => typeof fns[r] === 'function')
+        },
+        //宿主 slot 之 scope: 節點資料與本節點之選取/hover 態(供宿主依態變化呈現)
+        slotScope() {
+            return { node: this.node, selected: this.selected, hovered: this.hovered }
+        },
         classes() {
             const nodeClasses = this.node.class
                 ? (Array.isArray(this.node.class) ? this.node.class : [this.node.class])
@@ -228,13 +251,18 @@ export default {
             const declared = resolveNodeSize(n, null, d)
             const w = (g && g.width !== undefined) ? g.width : (n.width || declared.width)
             const h = (g && g.height !== undefined) ? g.height : (n.height || declared.height)
+            //圓角(僅矩形, 有給才寫; nodeStyle.nodeBorderRadius): 宿主以 node.style 給任一圓角者整組不寫(宿主優先)
+            const radius = hasStyleRadius(n.style) ? null : nodeBorderRadius(n, d)
             const style = {
                 transform: `translate(${px}px, ${py}px)`,
                 zIndex: n.zIndex || 0,
                 // Nodes with an explicit width wrap long names instead of
                 // overflowing (base CSS is nowrap); per-node style can override.
                 ...(w ? { whiteSpace: 'pre-line' } : {}),
-                ...(n.style || {}),
+                ...(radius !== null ? { borderRadius: radius } : {}),
+                //容器外框(CSS border)寬(只在有外圍區時注入): 外圍區以此外推至外框盒之外緣(SVG 形狀為 0, 見 nodeStyle.nodeBorderWidth)
+                ...(this.outerRegions.length ? { '--vf-node-bw': nodeBorderWidth(n, d) + 'px' } : {}),
+                ...(radius !== null ? omitEmptyRadius(n.style) : (n.style || {})),
             }
             if (w) style.width = typeof w === 'number' ? `${w}px` : w
             if (h) style.height = typeof h === 'number' ? `${h}px` : h
@@ -554,6 +582,26 @@ export default {
 .vue-flow__node--dragging {
   cursor: grabbing;
 }
+
+/* 節點外圍之宿主自訂區: 絕對定位不影響節點之 offsetWidth/offsetHeight(連線端點、fit 範圍皆以節點盒為準);
+   width:max-content 使內容不被節點寬度擠壓換行(宿主可於自身內容設 max-width); white-space 還原為 normal(節點本體為 nowrap/pre-line);
+   --vf-node-bw 為容器外框寬(由 wrapperStyle 注入), 定位以外框盒之外緣為準(非矩形節點以外接矩形為準, 與四角縮放把手、齒輪錨點同基準)。
+   z-index:0: 蓋在節點本體(文字/形狀面)之上、四角縮放(1)/齒輪錨區(2)/連接點(3)之下——宿主內容放在邊中點或角上時,
+   內建操作仍點得到; 同時自成堆疊層, 宿主內容之 z-index 不會越過這些操作點 */
+.vue-flow__node-outer {
+  position: absolute;
+  z-index: 0;
+  width: max-content;
+  white-space: normal;
+}
+.vue-flow__node-outer--top { bottom: calc(100% + var(--vf-node-bw, 1px)); left: 50%; transform: translateX(-50%); }
+.vue-flow__node-outer--bottom { top: calc(100% + var(--vf-node-bw, 1px)); left: 50%; transform: translateX(-50%); }
+.vue-flow__node-outer--left { right: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: right; }
+.vue-flow__node-outer--right { left: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: left; }
+.vue-flow__node-outer--top-left { top: calc(-1 * var(--vf-node-bw, 1px)); left: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(-50%, -50%); }
+.vue-flow__node-outer--top-right { top: calc(-1 * var(--vf-node-bw, 1px)); right: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(50%, -50%); }
+.vue-flow__node-outer--bottom-right { bottom: calc(-1 * var(--vf-node-bw, 1px)); right: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(50%, 50%); }
+.vue-flow__node-outer--bottom-left { bottom: calc(-1 * var(--vf-node-bw, 1px)); left: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(-50%, 50%); }
 
 /* Settings icon anchor (positioning only) */
 /* click/dblclick 模式: 錨區只供 popup 定位, 齒輪 icon 不可見亦不可點 */

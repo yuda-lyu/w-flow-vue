@@ -16,6 +16,7 @@
 import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
+import { parseBorderRadius } from './nodeStyle.mjs'
 
 export const OPT_SPEC = {
     //尺寸
@@ -78,6 +79,9 @@ export const OPT_SPEC = {
     inforPopupTitleTextFontSize: { kind: 'truthy', def: '12px' },
     inforPopupDescriptionTextColor: { kind: 'truthy', def: '#888' },
     inforPopupDescriptionTextFontSize: { kind: 'truthy', def: '10px' },
+    //資訊 popup(點擊節點/連線 label 開出之名稱與說明): 宿主另有詳情呈現時設 false 關閉; 點擊仍照常選取並發 node-click / conn-click
+    nodesInfoPopupEnabled: { kind: 'notFalse' },
+    connsInfoPopupEnabled: { kind: 'notFalse' },
     //callback
     funValidConnCreating: { kind: 'nullable' },
     //刪除確認(async): 未提供即直接刪除, 提供則須回傳 true 才真的刪除
@@ -176,6 +180,8 @@ export function resolveDefNode(opt) {
         faceColor: o.defNodeFaceColor || d.faceColor,
         edgeColor: o.defNodeEdgeColor || d.edgeColor,
         edgeWidth: o.defNodeEdgeWidth !== undefined ? o.defNodeEdgeWidth : d.edgeWidth,
+        //圓角: 解析為四值陣列(單值/陣列; 0 為合法之直角), 未給或無效即 null(同 d.borderRadius), 解析見 nodeStyle.parseBorderRadius
+        borderRadius: parseBorderRadius(o.defNodeBorderRadius) || d.borderRadius,
         popupDirection: o.defNodePopupDirection || d.popupDirection,
         //連接點(把手)樣式(四把手同一組)
         handleFaceColor: o.defHandleFaceColor || d.handleFaceColor,

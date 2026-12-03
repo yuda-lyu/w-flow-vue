@@ -25,6 +25,7 @@ import launchE2eBrowser, { ensureE2eBrowser } from './tools/e2eLaunch.mjs'
 import { cdn, ensureE2eCdn } from './tools/e2eCdn.mjs'
 import { baseUrl, captureStable, assertBaselineMatch, startServers, cleanup } from './e2e-setup.mjs'
 import { nodesBounds, computeFitView } from '../src/js/viewport.mjs'
+import { mountHostFlow, evalHost, hostEvents, hostRect, nodeSel, popupVisible } from './tools/e2eHostFlow.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const baselineDir = path.join(__dirname, 'pics')
@@ -2587,6 +2588,219 @@ const CASES = [
             !!sT && sT.popup.b < sT.label.t && sT.corner === 'top-right' && disjoint(sT),
             `sT=${JSON.stringify(sT)}`)
         await shotInCanvas('flow-E2E-053-conn-popup-direction-top', unionClip(sT))
+    }),
+
+    //─── E2E-054~057: 節點圓角、節點 slot、fitView 續行(語意斷言, 無標準圖; 宿主掛載見 test/tools/e2eHostFlow.mjs)───
+
+    mkCase('E2E-054', 'node-border-radius', async (page) => {
+        const nodes = [
+            { id: 'a', name: 'A', position: { x: 40, y: 40 }, width: 100, height: 60 },
+            { id: 'r', name: 'R', position: { x: 200, y: 40 }, width: 100, height: 60, class: 'host-r' },
+            { id: 's', name: 'S', position: { x: 360, y: 40 }, width: 100, height: 60, style: { borderTopLeftRadius: '20px' } },
+            { id: 'c', name: 'C', position: { x: 520, y: 40 }, width: 60, height: 60, shape: 'diamond' },
+            { id: 'n', name: 'N', position: { x: 40, y: 160 }, width: 100, height: 60, borderRadius: '8' },
+            { id: 'x', name: 'X', position: { x: 200, y: 160 }, width: 100, height: 60, borderRadius: -2 },
+        ]
+        await mountHostFlow(page, { opt: { width: 800, height: 400, nodes, conns: [], fitViewOnInit: false, defNodeBorderRadius: null }, css: '.vue-flow__node.host-r { border-radius: 10px; }' })
+        const radii = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#host-box .vue-flow__node')].map((el) => {
+            const s = getComputedStyle(el)
+            return [el.getAttribute('data-id'), [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(' ')]
+        })))
+        const all = (v) => `${v} ${v} ${v} ${v}`
+        const r0 = await radii()
+        expectOk('E2E-054 未給新選項: 矩形四角為樣式表之 3px', r0.a === all('3px'), JSON.stringify(r0))
+        expectOk('E2E-054 未給新選項: 宿主自身之 CSS 照常作用', r0.r === all('10px'), JSON.stringify(r0))
+        expectOk('E2E-054 node.style 之分角照舊(其餘 3px)', r0.s === '20px 3px 3px 3px', JSON.stringify(r0))
+        expectOk('E2E-054 菱形容器圓角 0', r0.c === all('0px'), JSON.stringify(r0))
+        expectOk('E2E-054 node.borderRadius(數字字串)生效', r0.n === all('8px'), JSON.stringify(r0))
+        expectOk('E2E-054 node.borderRadius 無效且 opt 未給 → 3px', r0.x === all('3px'), JSON.stringify(r0))
+
+        await evalHost(page, 'host.opt.defNodeBorderRadius = [12, 4, 0, 4]')
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('#host-box .vue-flow__node[data-id="a"]')).borderTopLeftRadius === '12px', null, { timeout: 5000 })
+        const r1 = await radii()
+        expectOk('E2E-054 opt 陣列: 左上/右上/右下/左下各別', r1.a === '12px 4px 0px 4px', JSON.stringify(r1))
+        expectOk('E2E-054 節點層仍覆寫; 節點無效值回退 opt', r1.n === all('8px') && r1.x === '12px 4px 0px 4px', JSON.stringify(r1))
+        expectOk('E2E-054 node.style 給圓角者整組不套用', r1.s === '20px 3px 3px 3px', JSON.stringify(r1))
+        expectOk('E2E-054 菱形不套用', r1.c === all('0px'), JSON.stringify(r1))
+
+        //宿主把分角清為 null(未宣告)→ 改用 opt 之四角, 空值不得清掉簡寫中之該角
+        await evalHost(page, 'host.opt.nodes.find(n => n.id === "s").style = { borderTopLeftRadius: null }')
+        await page.waitForTimeout(200)
+        const r2 = await radii()
+        expectOk('E2E-054 node.style 分角清為 null → 套用 opt 之四角', r2.s === '12px 4px 0px 4px', JSON.stringify(r2))
+    }),
+
+    mkCase('E2E-055', 'node-slot-layout', async (page) => {
+        const opt = () => ({
+            width: 800,
+            height: 600,
+            fitViewOnInit: false,
+            nodes: [
+                { id: 'a', name: 'A', position: { x: 80, y: 100 }, width: 120, height: 60, edgeWidth: 3 },
+                { id: 'b', name: 'B', position: { x: 360, y: 220 }, width: 120, height: 60 },
+                { id: 'c', name: 'C', position: { x: 80, y: 300 }, width: 80, height: 80, shape: 'diamond' },
+            ],
+            conns: [{ id: 'e', from: 'a', to: 'b' }],
+        })
+        const measure = () => page.evaluate(() => {
+            const rect = (el) => {
+                const r = el.getBoundingClientRect()
+                return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 100) / 100).join(',')
+            }
+            const nodes = [...document.querySelectorAll('#host-box .vue-flow__node')]
+            return {
+                size: nodes.map(el => `${el.offsetWidth}x${el.offsetHeight}`).join(' '),
+                rects: nodes.map(rect).join(' '),
+                handles: [...document.querySelectorAll('#host-box .vue-flow__handle')].map(rect).join(' '),
+                edge: document.querySelector('#host-box .vue-flow__edge[data-id="e"] path').getAttribute('d'),
+            }
+        })
+        const fit = () => evalHost(page, 'flow.fitView(20); const v = flow.viewport; return [v.x, v.y, v.zoom].map(n => n.toFixed(6)).join(",")')
+        await mountHostFlow(page, { opt: opt() })
+        const plain = await measure()
+        const fitPlain = await fit()
+        const REGIONS = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
+        await mountHostFlow(page, { opt: opt(), content: 'fill', outer: REGIONS })
+        const slotted = await measure()
+        const fitSlotted = await fit()
+        expectOk('E2E-055 給 slot 後節點實測尺寸不變', slotted.size === plain.size && slotted.rects === plain.rects, `${plain.rects} → ${slotted.rects}`)
+        expectOk('E2E-055 連接點位置與連線端點不變', slotted.handles === plain.handles && slotted.edge === plain.edge, `${plain.edge} → ${slotted.edge}`)
+        expectOk('E2E-055 fitView 範圍不受外圍內容影響', fitSlotted === fitPlain, `${fitPlain} → ${fitSlotted}`)
+
+        await evalHost(page, 'flow.setViewport({ x: 0, y: 0, zoom: 1 }); return true')
+        await page.waitForTimeout(100)
+        const near = (p, q) => Math.abs(p - q) <= 0.5
+        const A = await hostRect(page, nodeSel('a'))
+        const R = {}
+        for (const r of REGIONS) R[r] = await hostRect(page, `${nodeSel('a')} .vue-flow__node-outer--${r}`)
+        expectOk('E2E-055 四邊區貼齊外框外側並於該邊置中',
+            near(R.top.bottom, A.top) && near(R.top.cx, A.cx) && near(R.bottom.top, A.bottom) && near(R.bottom.cx, A.cx) &&
+            near(R.left.right, A.left) && near(R.left.cy, A.cy) && near(R.right.left, A.right) && near(R.right.cy, A.cy),
+            JSON.stringify({ A, top: R.top, bottom: R.bottom, left: R.left, right: R.right }))
+        expectOk('E2E-055 四角區中心對齊外框之角',
+            near(R['top-left'].cx, A.left) && near(R['top-left'].cy, A.top) && near(R['top-right'].cx, A.right) && near(R['top-right'].cy, A.top) &&
+            near(R['bottom-right'].cx, A.right) && near(R['bottom-right'].cy, A.bottom) && near(R['bottom-left'].cx, A.left) && near(R['bottom-left'].cy, A.bottom),
+            JSON.stringify({ A, tl: R['top-left'], br: R['bottom-right'] }))
+        const C = await hostRect(page, nodeSel('c'))
+        const CR = await hostRect(page, `${nodeSel('c')} .vue-flow__node-outer--right`)
+        expectOk('E2E-055 菱形之外圍區以外接矩形定位(外框寬 0)', near(CR.left, C.right) && near(CR.cy, C.cy), JSON.stringify({ C, CR }))
+        const content = await hostRect(page, `${nodeSel('a')} .h-content`)
+        const css = await page.evaluate(() => {
+            const area = document.querySelector('#host-box .vue-flow__node[data-id="a"] .vue-flow__node-content')
+            const outer = document.querySelector('#host-box .vue-flow__node[data-id="a"] .vue-flow__node-outer')
+            return { padding: getComputedStyle(area).padding, areaWs: getComputedStyle(area).whiteSpace, outerWs: getComputedStyle(outer).whiteSpace }
+        })
+        expectOk('E2E-055 內容區內距 0、鋪滿外框內側', css.padding === '0px' && near(content.left, A.left + 3) && near(content.top, A.top + 3) && near(content.width, A.width - 6) && near(content.height, A.height - 6), JSON.stringify({ css, content, A }))
+        expectOk('E2E-055 內容區與外圍區之 white-space 還原為 normal', css.areaWs === 'normal' && css.outerWs === 'normal', JSON.stringify(css))
+
+        //框選以節點盒為準: 框只蓋到下方外圍區 → 不選; 框碰到節點盒 → 選(Shift 拖曳, 起點在空白畫布)
+        const B = await hostRect(page, nodeSel('b'))
+        const boxSelect = async (x1, y1, x2, y2) => {
+            await page.keyboard.down('Shift')
+            await page.mouse.move(x1, y1)
+            await page.mouse.down()
+            await page.mouse.move(x2, y2, { steps: 8 })
+            await page.mouse.up()
+            await page.keyboard.up('Shift')
+            await page.waitForTimeout(150)
+            return evalHost(page, 'return flow.selectedNodes.slice()')
+        }
+        const sel1 = await boxSelect(B.left + 20, B.bottom + 60, B.right - 20, B.bottom + 3)
+        expectOk('E2E-055 框只蓋到外圍區 → 不選取', !sel1.includes('b'), JSON.stringify(sel1))
+        const sel2 = await boxSelect(B.left + 20, B.bottom + 60, B.right - 20, B.bottom - 5)
+        expectOk('E2E-055 框碰到節點盒 → 選取(對照)', sel2.includes('b'), JSON.stringify(sel2))
+    }),
+
+    mkCase('E2E-056', 'node-slot-interaction', async (page) => {
+        const REGIONS = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
+        const nodes = [
+            { id: 'a', name: 'A', position: { x: 80, y: 120 }, width: 120, height: 60 },
+            { id: 'b', name: 'B', position: { x: 360, y: 120 }, width: 120, height: 60 },
+        ]
+        //外圍內容刻意大於連接點與四角把手, 使重疊成立
+        await mountHostFlow(page, { opt: { width: 800, height: 500, nodes, conns: [], fitViewOnInit: false }, content: 'toggle', outer: REGIONS, outerSize: [24, 18], popup: true })
+        const clicks = async () => (await hostEvents(page)).filter(e => e[0] === 'node-click').map(e => e[1])
+        const A = await hostRect(page, nodeSel('a'))
+        const B = await hostRect(page, nodeSel('b'))
+
+        //① 點角標之盒外部分: 視同點節點(node-click、選取), 但不開資訊 popup(250ms 之延後開啟期滿後觀察)
+        await page.mouse.click(B.right + 9, B.top - 6)
+        await page.waitForTimeout(700)
+        expectOk('E2E-056 點外圍區發 node-click 並選取該節點', (await clicks()).join() === 'b' && (await evalHost(page, 'return flow.selectedNodes.join()')) === 'b', JSON.stringify(await clicks()))
+        expectOk('E2E-056 點外圍區不開資訊 popup', (await popupVisible(page, 'b')) === false, 'popup b visible')
+
+        //② 點節點盒(內容依 selected 切換 class 與文字): 照常開資訊 popup(對照① 之負向)
+        await page.mouse.click(A.cx, A.cy)
+        await page.waitForFunction(() => [...document.querySelectorAll('.h-popup')].some(el => el.textContent === 'popup-a' && el.getBoundingClientRect().width > 0), null, { timeout: 5000 }).catch(() => {})
+        expectOk('E2E-056 點節點盒內容照常開資訊 popup', await popupVisible(page, 'a'), `clicks=${JSON.stringify(await clicks())}`)
+        expectOk('E2E-056 scope.selected 傳到內容區', (await page.locator(`#host-box ${nodeSel('a')} .h-content`).textContent()) === 'S', 'not S')
+        await page.mouse.click(600, 420)
+        await page.waitForTimeout(200)
+
+        //③ 自下方外圍區按下拖曳: 節點移動相同位移
+        const bo = await hostRect(page, `${nodeSel('b')} .vue-flow__node-outer--bottom`)
+        await page.mouse.move(bo.cx, bo.cy)
+        await page.mouse.down()
+        await page.mouse.move(bo.cx + 40, bo.cy + 30, { steps: 8 })
+        await page.mouse.up()
+        await page.waitForTimeout(200)
+        const pb = await evalHost(page, 'return { ...flow.nodes.find(n => n.id === "b").position }')
+        expectOk('E2E-056 自外圍區拖曳移動節點', Math.abs(pb.x - 400) < 1 && Math.abs(pb.y - 150) < 1 && (await hostEvents(page)).some(e => e[0] === 'update:nodes'), JSON.stringify(pb))
+
+        //④ 四角縮放把手在角標之上: 命中者為把手, 拖曳改尺寸
+        await page.mouse.move(A.cx, A.cy)
+        await page.waitForTimeout(300)
+        const corner = await hostRect(page, `${nodeSel('a')} .vue-flow__resize--top-left`)
+        const hitCorner = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y).className, { x: corner.cx, y: corner.cy })
+        expectOk('E2E-056 角上之命中者為縮放把手(不被角標蓋住)', String(hitCorner).includes('vue-flow__resize--top-left'), String(hitCorner))
+        await page.mouse.move(corner.cx, corner.cy)
+        await page.mouse.down()
+        await page.mouse.move(corner.cx - 20, corner.cy - 10, { steps: 8 })
+        await page.mouse.up()
+        await page.waitForTimeout(200)
+        const na = await evalHost(page, 'const n = flow.nodes.find(n => n.id === "a"); return { w: n.width, h: n.height }')
+        expectOk('E2E-056 角標下仍可縮放', Math.abs(na.w - 140) < 1.5 && Math.abs(na.h - 70) < 1.5, JSON.stringify(na))
+
+        //⑤ 連接點在邊區之上: 自 a 右側把手拉線至 b 左側把手(兩端皆有外圍內容重疊)
+        const A2 = await hostRect(page, nodeSel('a'))
+        await page.mouse.move(A2.cx, A2.cy)
+        await page.waitForTimeout(200)
+        const from = await hostRect(page, `${nodeSel('a')} .vue-flow__handle--right`)
+        const to = await hostRect(page, `${nodeSel('b')} .vue-flow__handle--left`)
+        const hit = await page.evaluate((pts) => pts.map(p => String(document.elementFromPoint(p.x, p.y).className)), [{ x: from.cx + 3, y: from.cy }, { x: to.cx - 3, y: to.cy }])
+        expectOk('E2E-056 邊中點之命中者為連接點(含外圍內容重疊之外半)', hit.every(h => h.includes('vue-flow__handle')), JSON.stringify(hit))
+        await page.mouse.move(from.cx + 3, from.cy)
+        await page.mouse.down()
+        await page.mouse.move(to.cx - 3, to.cy, { steps: 12 })
+        await page.mouse.up()
+        await page.waitForTimeout(200)
+        const conns = await evalHost(page, 'return flow.conns.map(c => c.from + ">" + c.to).join()')
+        expectOk('E2E-056 邊區下仍可建線', conns === 'a>b', conns)
+    }),
+
+    mkCase('E2E-057', 'fitview-resize-continue', async (page) => {
+        const nodes = [
+            { id: 'p', name: 'P', position: { x: 0, y: 0 }, width: 100, height: 40 },
+            { id: 'q', name: 'Q', position: { x: 1500, y: 1100 }, width: 100, height: 40 },
+            { id: 'z', name: 'Z', position: { x: 4000, y: 4000 }, width: 100, height: 40 },
+        ]
+        await mountHostFlow(page, { opt: { width: 800, height: 600, nodes, conns: [], fitViewOnInit: false } })
+        const bounds = nodesBounds(nodes.filter(n => n.id !== 'z'), null, null)
+        const t600 = computeFitView(bounds, { width: 800, height: 600 }, { padding: 20, maxZoom: 2 })
+        const t300 = computeFitView(bounds, { width: 800, height: 300 }, { padding: 20, maxZoom: 2 })
+        //[未走 UI] fitView 與改畫布尺寸皆為宿主程式呼叫(元件無對應之使用者操作)
+        const ret = await evalHost(page, 'return flow.fitView(20, { nodeIds: ["p", "q"], duration: 2000 })')
+        await page.waitForFunction(() => window.__host.$refs.flow.viewport.zoom < 0.97, null, { timeout: 8000 })
+        const mid = await evalHost(page, 'const v = { ...flow.viewport }; host.opt.height = 300; return v')
+        await page.waitForFunction(() => window.__hostEv.some(e => e[0] === 'viewport-change'), null, { timeout: 10000 })
+        const end = await evalHost(page, 'return { ...flow.viewport }')
+        const box = await hostRect(page, '.vue-flow')
+        expectOk('E2E-057 前置: 改尺寸時動畫仍在途中', ret === true && Math.abs(mid.zoom - t600.zoom) > 0.01, JSON.stringify({ ret, mid, t600 }))
+        expectOk('E2E-057 畫布實際高度已改為 300', Math.abs(box.height - 300) < 0.5, JSON.stringify(box))
+        expectOk('E2E-057 動畫結束於以新尺寸計算之 fit',
+            Math.abs(end.zoom - t300.zoom) < 1e-3 && Math.abs(end.x - t300.x) < 0.5 && Math.abs(end.y - t300.y) < 0.5,
+            JSON.stringify({ end, t300, t600 }))
+        expectOk('E2E-057 結束時只發一次 viewport-change', (await hostEvents(page)).filter(e => e[0] === 'viewport-change').length === 1, 'count!=1')
     }),
 
 ]

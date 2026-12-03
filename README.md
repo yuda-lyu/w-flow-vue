@@ -122,6 +122,65 @@ import { NODE_SETTING_GROUPS, CONN_SETTING_GROUPS, visibleGroups } from 'w-flow-
 - `settingsGroups.mjs` — the grouping definition (`{ key, title, fields }`, array order is display order) plus `visibleGroups(groups, excludes)`. Import it to drive your own layout, or to decide which fields to exclude.
 These are `.vue` / `.mjs` sources, so your build must handle Vue 2 SFCs (the same way this package consumes `w-component-vue`). The prebuilt `dist/w-flow-vue.umd.js` bundle only exports the `WFlowVue` component itself.
 
+## Node appearance, custom node content, info popups and fitView
+
+### Options
+
+| Key | Default | Description |
+|---|---|---|
+| `opt.defNodeBorderRadius` | not set | Corner radius of rectangle nodes in px: one number, or `[topLeft, topRight, bottomRight, bottomLeft]`. Per node: `node.borderRadius` (same forms). |
+| `opt.nodesInfoPopupEnabled` | `true` | Set `false` to stop node clicks from opening the info popup. |
+| `opt.connsInfoPopupEnabled` | `true` | Same for connection labels. |
+
+- **Corner radius**: values are numbers `>= 0` (numeric strings are accepted). When neither the node nor `opt` gives a valid value, nothing is written inline and the stylesheet default (3px) applies, so your own CSS keeps working. If `node.style` sets a border radius (shorthand or any single corner), it wins and these options are skipped for that node. Diamond, ellipse and triangle shapes ignore both.
+- **Info popup switches**: only an explicit `false` turns a popup off. Clicks still select the element and emit `node-click` / `conn-click`; `openNodeInfoPopup()` / `openConnInfoPopup()` return `false`; `panToNode(id, { openPopup: true })` pans without opening. Turning a switch off at runtime closes an open popup. Declare the key in `opt` from the start if you plan to change it later (Vue 2 cannot detect new properties).
+
+### Node slots
+
+All slots are scoped slots with the scope `{ node, selected, hovered }`:
+
+```html
+<WFlowVue :opt="opt">
+    <template v-slot:node-content="{ node, selected }">
+        <div class="card" :class="{ 'card--on': selected }">{{ node.icon }}</div>
+    </template>
+    <template v-slot:node-top-right="{ node }">
+        <span v-if="node.error" class="badge">!</span>
+    </template>
+    <template v-slot:node-bottom="{ node }">
+        <div style="max-width:120px">{{ node.name }}</div>
+    </template>
+</WFlowVue>
+```
+
+| Slot | Where it renders |
+|---|---|
+| `node-content` | Inside the node box, replacing the `node.name` text. The content area has no padding, centers its children (flex) and does not clip. |
+| `node-top`, `node-right`, `node-bottom`, `node-left` | Outside that side, touching it and centered on it. The box is `width: max-content`; set `max-width` on your own element to wrap. |
+| `node-top-left`, `node-top-right`, `node-bottom-right`, `node-bottom-left` | Centered on that corner (for status badges). |
+
+- Slots you do not provide render nothing; without `node-content` the node shows `node.name` as before.
+- The eight outer slots never change the node's size: connection endpoints, `fitView`, `panToNode` and box selection still use the node box. Outer content can therefore extend past the area `fitView` frames — leave room with `opt.fitViewPadding`. Positions are measured from the node's outer border using its declared `edgeWidth`. For non-rectangle shapes they follow the bounding box (like the resize corners), so diamond/ellipse corner badges sit away from the outline.
+- Outer content behaves like part of the node (drag, `node-click`, double click, context menu, the `click`/`dblclick` settings triggers) but does **not** open the info popup. It stacks above the node body and below the resize corners, the settings gear and the connection handles, so those stay clickable. Content on a side can cover connection lines and arrowheads at that side's midpoint.
+- A node is selected on `mousedown`, so `selected` changes while the button is still down. Toggle classes or styles on it; if a `v-if` / `:key` swaps out the element under the pointer, the browser drops that `click` (the info popup and your own `@click` will not fire; `node-click` still does).
+
+### fitView
+
+```js
+flow.fitView()                       // all nodes, instantly (unchanged)
+flow.fitView(40)                     // padding in CSS px, or { top, right, bottom, left }
+flow.fitView(40, {
+    nodeIds: ['a', 'b'],             // only these nodes (unknown or hidden ids are skipped)
+    maxZoom: 1.2,                    // cap for this call, never above opt.zoomMax
+    duration: 450,                   // animate (ms), same easing as panToNode
+})
+```
+
+- Returns `true` when the viewport was applied or the animation started, `false` when there is no usable node (including an empty or fully unknown `nodeIds`); in that case nothing changes. Earlier versions returned `undefined`.
+- `nodeIds`, `maxZoom` and `duration` accept numeric strings where numbers are expected; an invalid value is ignored (the default is used) — pass `debug: true` to be warned about it. `padding` follows its existing rule (numbers only).
+- If `opt.width` / `opt.height` changes while a `fitView` animation is running, the target is recomputed for the new size and the animation continues for the remaining time. The `resize` event emitted at that moment carries the current mid-animation `viewport`; the final value arrives with the following `viewport-change`. Any later gesture, `fitView` or `panToNode` takes over (`setViewport` does not stop an animation, as before). Without a running `fitView` animation, a resize keeps the old center as before.
+- The `resize` event is emitted before the canvas is re-rendered at the new size. If your handler calls `fitView` or `panToNode`, wrap it in `this.$nextTick(...)` so it measures the new size.
+
 ## Touch support
 
 Touch and pen input work out of the box — the flow listens on a pointer channel that runs alongside the existing mouse one, so nothing changes for mouse users:

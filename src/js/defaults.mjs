@@ -13,6 +13,9 @@ export const NODE_DEFAULTS = {
     faceColor: '#ffffff',
     edgeColor: '#bbbbbb',
     edgeWidth: 1,
+    //矩形之圓角: null = 未給, 不寫行內樣式, 由 NodeWrapper 樣式表之 3px 決定(宿主以 CSS 覆寫者照常作用);
+    //給值(opt.defNodeBorderRadius / node.borderRadius, 解析見 nodeStyle.parseBorderRadius)才寫行內樣式; 菱形/橢圓/三角不適用
+    borderRadius: null,
     popupDirection: 'right',
     //連接點(把手)樣式: 節點四邊中點各一, 無連出/連入之分, 故單一組樣式
     //Size 為外徑(含框線, box-sizing:border-box)
@@ -21,6 +24,12 @@ export const NODE_DEFAULTS = {
     handleEdgeWidth: 1,
     handleSize: 10,
 }
+
+/**
+ * 節點之宿主自訂區(scoped slot 名為 'node-' + 鍵): 內容區 content, 外圍之四邊與四角(亦為外圍區之渲染順序)
+ */
+export const NODE_OUTER_REGIONS = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
+export const NODE_SLOT_KEYS = ['content', ...NODE_OUTER_REGIONS]
 
 export const CONN_DEFAULTS = {
     type: 'bezier',

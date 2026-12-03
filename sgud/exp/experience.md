@@ -70,4 +70,8 @@
 - **部分檔案為 CRLF(`e2e-flow.test.mjs`、`README.md`)、部分為 LF**:Edit 保留原換行;批次變異腳本之錨點若含 `\n` 於 CRLF 檔不命中(曾 3 項 ANCHOR-ERROR,依規則報錯而非略過),錨點不要含換行.
 - **Git Bash 把以 `/` 開頭之參數(`/L`、`/E`)轉成路徑**:呼叫 robocopy 前設 `MSYS_NO_PATHCONV=1`,否則得「用法」輸出與離開碼 16;`robocopy … /L` 之目的地須為實在路徑(不能是 `NUL`).
 - **升 `w-package-tools-e2e` 連帶升了 `wsemi`**(1.9.74 → 1.9.75,共用庫之相依為 `^1.9.75`,根層去重後一併升):`wsemi` 為本套件之執行期相依(`src/App.vue` 與元件匯入其 `src/*`),故升版後全跑 e2e(含像素)確認 0 漂移(363 項全過、標準圖無變動).
+- **「未給新選項者不變」要看 DOM,不只看預設值相等**(2026-12-04,節點圓角):原型把預設 3px 寫成節點根之行內樣式,數值與樣式表相同、像素不變,但行內樣式優先於宿主 CSS,`.vue-flow__node.x { border-radius }` 這類既有寫法即失效.做法:新外觀選項未給時什麼都不寫,預設值留在樣式表;以真瀏覽器注入宿主 CSS 驗(E2E-054).
+- **宿主內容元素在按下當下被換掉,瀏覽器不發 `click`**(2026-12-04,探測):本套件於 `mousedown` 即更新選取,slot 以 `v-if` / `:key` 依 `selected` 換元素時只有 `mouseup`、沒有 `click`(資訊 popup 與宿主 `@click` 皆不觸發),jsdom 以 `trigger('click')` 派發看不出來.屬瀏覽器行為,寫明限制即可,不改選取時機.
+- **同一 tick 內之續行要能被他人之操作取代**(2026-12-04,fitView 續行):以 `$nextTick` 延後重算時,`resize` 事件(同步發出)內宿主呼叫之 `fitView`/`panToNode` 會被續行覆寫;做法是續行前核對狀態物件仍是同一個(任何視口操作都經 `cancelViewportAnimation` 清掉它),且銷毀時一併清除.
+- **demo 沒有的用法,e2e 可在 demo 頁內另掛一個以 render 函式給 slot 之實例**(2026-12-04,`test/tools/e2eHostFlow.mjs`):元件建構子取自 demo 之 WFlowVue 實例(`vm.constructor`),Vue 取自根實例,樣式沿用 dev server 之同一份編譯產物;不必新增示範分頁(新增分頁會改動全頁標準圖).
 - **並行首次安裝**:兩個入口(jest 之兩個 api 檔各一子行程)同時於空夾首次啟動時,Playwright 之安裝鎖使只有一個行程真下載(3 項:headless shell、FFmpeg、Winldd),另一個等候後 0 項;模擬時以 `PLAYWRIGHT_BROWSERS_PATH` 指空夾,不動使用者層之 `%LOCALAPPDATA%/ms-playwright`.

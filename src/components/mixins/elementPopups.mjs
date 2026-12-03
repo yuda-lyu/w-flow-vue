@@ -4,7 +4,7 @@
  * 判準本體在 js/popupPolicy.mjs(純函式); 本 mixin 只接 data / watch / 生命週期。
  *
  * 使用元件須提供:
- *   props: settingsTrigger, settingsEnabled, locked
+ *   props: settingsTrigger, settingsEnabled, locked, infoEnabled(資訊 popup 開關, 預設 true)
  *   computed settingsInteractive(): 元素可互動旗標(節點 draggable / 連線 interactive)
  *   computed settingsPopupDirection(): 設定 popup 之開啟方向(節點 node.popupDirection → defNode; 連線 conn.popupDirection → defConn)
  *   method emitActivate(event): 發 *-activate(直接開設定時該元素成為唯一 active)
@@ -60,6 +60,14 @@ export default {
                 this.settingsPopupShow = false
             }
         },
+        //資訊 popup 開關於執行期改為 false: 關閉已開之資訊 popup, 並取消延後開啟(dblclick 模式之計時器)——
+        //否則開關改變前已排定之延後開啟於期滿時照開, 已開者亦留在畫面上
+        infoEnabled(val) {
+            if (val === false) {
+                this.cancelPendingInfo()
+                this.infoPopupShow = false
+            }
+        },
     },
     beforeDestroy() {
         this.cancelPendingInfo()
@@ -81,7 +89,9 @@ export default {
             this.requestInfoPopup()
         },
         //資訊 popup 開啟請求(popupPolicy.infoOpenPlan): reject / yield / defer / open
+        //infoEnabled(opt.nodesInfoPopupEnabled / connsInfoPopupEnabled)為 false 時一律不開(點擊之選取與事件不受影響)
         requestInfoPopup() {
+            if (this.infoEnabled === false) return
             const plan = infoOpenPlan({ trigger: this.settingsTrigger, settingsAllowed: this.canOpenSettings(), popupOpen: this.canOpenPopup() })
             if (plan === 'open') this.infoPopupShow = true
             else if (plan === 'defer') this.deferInfoPopup()
@@ -112,7 +122,7 @@ export default {
         },
         //宿主API入口同樣gating: 程式化開啟於複選/手勢中亦拒絕(回傳false供呼叫端判斷)
         openInfoPopup() {
-            if (!this.canOpenPopup()) return false
+            if (this.infoEnabled === false || !this.canOpenPopup()) return false
             this.infoPopupShow = true
             return true
         },

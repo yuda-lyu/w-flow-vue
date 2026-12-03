@@ -46,6 +46,7 @@
         :node-internals="nodeInternals"
         :selected-conn-ids="selectedConns"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
+        :info-enabled="connsInfoPopupEnabled"
         :interactive="elementsSelectable"
         :locked="locked"
         :settings-popup-background-color="settingsPopupBackgroundColor"
@@ -81,6 +82,8 @@
         :selected-node-ids="selectedNodes"
         :dragging-node-map="isDraggingNode ? dragNodeStartPositions : null"
         :popup-slot-fn="$scopedSlots['node-popup'] || null"
+        :node-slot-fns="pickNodeSlotFns()"
+        :info-enabled="nodesInfoPopupEnabled"
         :nodes-draggable="nodesDraggable"
         :nodes-connectable="nodesConnectable"
         :locked="locked"
@@ -160,10 +163,12 @@ import { nodesBounds, resolveContainerSize, computeFitView, resolvePadding, scre
 import { assessConnection } from '../js/connectPolicy.mjs'
 import { findHandleElAt, describeHandleEndpoint, setHandleConnectStatus, setHandleConnectRole, setDomFlag } from '../js/handleDom.mjs'
 import { isSide, oppositeSide, SOURCE_FALLBACK, TARGET_FALLBACK } from '../js/anchorPolicy.mjs'
-import { NODE_SETTING_KEYS, CONN_SETTING_KEYS } from '../js/defaults.mjs'
+import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defaults.mjs'
 import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
 import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../js/graphMutation.mjs'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isenum from 'wsemi/src/isenum.mjs'
 
 /**
  * WFlowVue — Vue 2 flow/graph editor component.
@@ -176,7 +181,8 @@ import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../j
  * @prop {number}   [opt.width=800]                       Canvas width (px). Changing it after init keeps the content at the old canvas
  *   center at the new center (zoom unchanged) and emits 'resize' — see @event resize.
  * @prop {number}   [opt.height=600]                      Canvas height (px). Same resize behavior as opt.width.
- * @prop {Array}    [opt.nodes=[]]                        Node data array
+ * @prop {Array}    [opt.nodes=[]]                        Node data array. Appearance fields include node.borderRadius (px; see
+ *   opt.defNodeBorderRadius) and node.style (CSS object applied to the node root).
  * @prop {Array}    [opt.conns=[]]                        Connection data array
  *
  * ─── Interaction ───────────────────────────────────────────────────────
@@ -400,6 +406,25 @@ import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../j
  * @prop {string}   [opt.inforPopupTitleTextFontSize='12px']           Info popup title font size
  * @prop {string}   [opt.inforPopupDescriptionTextColor='#888']        Info popup description text color
  * @prop {string}   [opt.inforPopupDescriptionTextFontSize='10px']     Info popup description font size
+ * @prop {boolean}  [opt.nodesInfoPopupEnabled=true]    Open the info popup (name / description) when a node is clicked. Only an explicit
+ *   false turns it off — for hosts that show their own details: the click still selects the node and emits node-click,
+ *   openNodeInfoPopup() returns false and panToNode(id, { openPopup: true }) pans without opening it. Changing it to false at runtime
+ *   closes an open info popup and cancels a deferred one. As with any opt key changed at runtime, declare it in opt from the start.
+ * @prop {boolean}  [opt.connsInfoPopupEnabled=true]    Same for the info popup of connection labels (conn-click is still emitted,
+ *   openConnInfoPopup() returns false).
+ *
+ * ─── Node slots(節點內容與外圍之宿主自訂區; 契約見 spec/流程_互動契約.md §13)───
+ * 皆為 scoped slot(以 v-slot / slot-scope 提供), scope = { node, selected, hovered }(hovered: 滑鼠在節點或其外圍區上); 未給之區不渲染。
+ * @slot node-content   取代節點內之名稱文字(內容區內距歸零、flex 置中、white-space normal, 版面由宿主決定, 超出不裁切);
+ *   仍位於節點盒內, 點擊照常開資訊 popup(若啟用)。三角形節點之文字重心位移不套用於此內容
+ * @slot node-top | node-right | node-bottom | node-left
+ *   節點外之四邊: 貼齊該邊之外側並於該邊置中(width:max-content, 宿主於自身內容設 max-width 控制換行)
+ * @slot node-top-left | node-top-right | node-bottom-right | node-bottom-left
+ *   節點外框之四角: 內容之中心對齊外框之角(如狀態角標)
+ * 外圍區不改變節點之實測尺寸: 連線端點、fitView 範圍、框選判定與 panToNode 仍以節點盒為準(外圍內容可能超出 fit 範圍, 以 fitViewPadding 預留);
+ * 非矩形節點以外接矩形定位(與四角縮放把手、齒輪錨點同基準), 菱形/橢圓之角落區會離開外形;
+ * 按下拖曳、點擊、雙擊、右鍵外圍區視同節點(移動節點、發 node-click 等, click / dblclick 設定模式照常開設定), 但不開資訊 popup;
+ * 外圍區疊在節點本體之上、四角縮放把手/齒輪/連接點之下, 並會遮住其下之連線(邊中點之區與連線端點重疊, 宿主內容請留意)。
  *
  * ─── Default Node ──────────────────────────────────────────
  * @prop {string}   [opt.defNodeShape='rectangle']        Default shape: 'rectangle' | 'diamond' | 'ellipse' | 'triangle-up' | ...
@@ -412,6 +437,11 @@ import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../j
  * @prop {string}   [opt.defNodeFaceColor='#ffffff']      Default node fill color
  * @prop {string}   [opt.defNodeEdgeColor='#bbbbbb']      Default node border color
  * @prop {number}   [opt.defNodeEdgeWidth=1]              Default node border width (px)
+ * @prop {number|Array} [opt.defNodeBorderRadius]         Corner radius of rectangle nodes (px): one number for all corners, or 4 numbers
+ *   [topLeft, topRight, bottomRight, bottomLeft] (CSS border-radius order). Per-node override: node.borderRadius (same forms).
+ *   Numbers >= 0 or numeric strings (0 = square corners). Not given (or invalid) at both levels: no inline radius is written and the
+ *   stylesheet default of 3px applies, so host CSS keeps working. If node.style sets any border radius (shorthand or a corner), it wins
+ *   and this option is not applied to that node. Not used by diamond / ellipse / triangle shapes.
  * @prop {string}   [opt.defNodePopupDirection='right']   Side of the node where its settings popup opens: 'top' | 'right' | 'bottom' | 'left'
  *   (per-node override: node.popupDirection, also editable in the popup's Advanced group; any other value means 'right').
  *   The settings anchor (the gear in hover mode) sits on the matching corner — top-right for 'right' / 'top', top-left for
@@ -464,8 +494,20 @@ import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../j
  *           'stale'(await 期間出現未經確認之新連帶邊)
  * @method deleteNodes(nodeIds, opt) / deleteConns(connIds, opt) — deleteElements 之便捷包裝
  *
+ * @method fitView(padding, opt={}) → boolean
+ *   padding: CSS 像素, 數值或 { top, right, bottom, left }(對 opt.fitViewPadding 之逐邊覆寫); 未給即 opt.fitViewPadding。
+ *   opt.nodeIds(節點 id 陣列): 只取這些節點之範圍, 不存在或隱藏者略過; 未給即全部節點。
+ *   opt.maxZoom(正數): 本次之 zoom 上限, 再與 opt.zoomMax 取小。
+ *   opt.duration(毫秒, 正數): 動畫移至目標(與 panToNode 同一緩動), 結束時發 viewport-change; 未給或 0 即刻。
+ *   數字可為數字字串; 無效之鍵視為未給(opt.debug 為 true 時另出警告)。
+ *   回傳是否已套用(或開始套用)新視口; 沒有任何可用節點(含 nodeIds 全數無效、空陣列)時回 false, 視口與進行中之動畫皆不變。
+ *   動畫期間圖台尺寸改變(opt.width / opt.height)時, 於下一 tick 以新尺寸重算目標並以剩餘時間續行; 其後之手勢、
+ *   fitView、panToNode 使續行作罷(setViewport 不取消動畫, 同既有行為)。padding 沿用既有規則(僅數值)。
+ *
  * @event resize 圖台尺寸(opt.width / opt.height)變更時發出(於視口補正後), payload { width, height, oldWidth, oldHeight, viewport }.
  *   視口補正: 舊圖台中心之內容於新圖台仍居中(zoom 不變; 地圖庫慣例, 同 Leaflet invalidateSize 之 pan).
+ *   fitView 動畫進行中改尺寸者不做上述補正(改由 fit 續行), 此時 viewport 為發出當下之值(動畫中途), 終值見其後之 viewport-change.
+ *   本事件於圖台 DOM 更新為新尺寸之前發出: 監聽器內要呼叫 fitView / panToNode 者包在 this.$nextTick 內, 才量得到新尺寸.
  * @event init 初始 viewport 已定案且圖台可互動時發出(首幀後; fitViewOnInit 時於 fit 完成、解除隱藏後之下一 tick), 只發一次.
  * @event elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:
  *   { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],
@@ -628,11 +670,27 @@ export default {
         canvasSize(nv, ov) {
             if (!this.inited || this.viewPending) return
             if (!ov || (nv.width === ov.width && nv.height === ov.height)) return
+            //fitView 之動畫進行中(_fitAnim): 改以新尺寸重算 fit 目標並以剩餘時間續行——只維持原中心會停在以舊尺寸算出之目標。
+            //重算延至下一 tick(此刻圖台 DOM 尚為舊尺寸, containerSize 取實測 rect); 續行待起期間仍保留 _fitAnim:
+            //其間任何視口操作(宿主於 resize 事件內之 fitView / panToNode、手勢、銷毀)皆經 cancelViewportAnimation 清掉它, 續行即作罷;
+            //其間尺寸再改仍認得同一請求
+            const fa = this._fitAnim
             this.cancelViewportAnimation()
             const touched = this._viewportTouched
-            this.setViewport(recenterForResize(this.viewport, ov, nv))
-            this.emitViewportChange()
+            if (fa) {
+                this._fitAnim = fa
+                this.$nextTick(() => {
+                    if (this._fitAnim !== fa) return
+                    this._fitAnim = null //重算不成(目標節點已全部移除)時不留續行狀態, 之後之尺寸改變照常維持原中心
+                    this.applyFit(fa.req, Math.max(0, fa.end - Date.now()))
+                })
+            }
+            else {
+                this.setViewport(recenterForResize(this.viewport, ov, nv))
+                this.emitViewportChange()
+            }
             this._viewportTouched = touched
+            //resize 之 viewport 為發出當下之值: fitView 動畫中者為動畫中途之值(續行於下一 tick 起動), 補正之終值見其後之 viewport-change
             this.$emit('resize', { width: nv.width, height: nv.height, oldWidth: ov.width, oldHeight: ov.height, viewport: { ...this.viewport } })
         },
         //ghost鍵預建: 於節點首次渲染前備妥per-key反應式插槽, 讀者才能建立細粒度依賴
@@ -692,10 +750,8 @@ export default {
         window.addEventListener('blur', this.onWindowBlur)
     },
     beforeDestroy() {
-        if (this._panAnimId) {
-            cancelAnimationFrame(this._panAnimId)
-            this._panAnimId = null
-        }
+        //進行中之視口動畫與 fit 之待續行一併取消(銷毀後不得再寫 viewport 或發事件)
+        this.cancelViewportAnimation()
         document.removeEventListener('keydown', this.onKeyDown)
         document.removeEventListener('keyup', this.onKeyUp)
         document.removeEventListener('mousemove', this.onDocMouseMove)
@@ -780,6 +836,27 @@ export default {
     },
     methods: {
     // --- Helpers (replace store methods) ---
+        //節點自訂區之 scoped slot 函式組(node-content 與外圍 node-top … node-bottom-left): 於渲染時呼叫;
+        //各函式 identity 皆未變即回傳上次之同一物件, 使 NodeRenderer/NodeWrapper 之 prop 參照穩定(與 popupSlotFn 同一理由, 見 SlotOutlet 之 why);
+        //宿主未給任何一個時回傳 null(節點照舊只顯示 node.name)
+        pickNodeSlotFns() {
+            const ss = this.$scopedSlots || {}
+            const fns = {}
+            let any = false
+            for (const k of NODE_SLOT_KEYS) {
+                const f = ss['node-' + k] || null
+                fns[k] = f
+                if (f) any = true
+            }
+            if (!any) {
+                this._nodeSlotFns = null
+                return null
+            }
+            const prev = this._nodeSlotFns
+            if (prev && NODE_SLOT_KEYS.every(k => prev[k] === fns[k])) return prev
+            this._nodeSlotFns = fns
+            return fns
+        },
         nodeById(id) {
             return this.nodes.find(n => n.id === id) || null
         },
@@ -1862,11 +1939,12 @@ export default {
             return { x: vp.x, y: vp.y, zoom: vp.zoom }
         },
         cancelViewportAnimation() {
-            //取消進行中之視口動畫(panToNode), 否則動畫與手動手勢會同時寫入同一個viewport
+            //取消進行中之視口動畫(panToNode / fitView), 否則動畫與手動手勢會同時寫入同一個viewport
             if (this._panAnimId) {
                 cancelAnimationFrame(this._panAnimId)
                 this._panAnimId = null
             }
+            this._fitAnim = null
         },
         emitSelectionChange() {
             this.$emit('selection-change', this.getSelectedElements())
@@ -1877,15 +1955,74 @@ export default {
         //未給/非法之邊回退 opt.fitViewPadding; 0 為合法值 = 貼邊, 節點可進入工具區選單底下——
         //留白一律由 padding 決定, 不為選單自動讓位(同 Leaflet fitBounds / OpenLayers View.fit / React Flow fitView);
         //無可見節點不改 viewport; zoom 上限 zoomMax(下限不設, 見 clampZoom)
-        fitView(padding) {
-            const bounds = nodesBounds(this.nodes, this.nodeInternals, this.defNode)
-            if (!bounds) return
+        //opt(選配; 經 wsemi getOptReader 讀取: opt 非一般物件、鍵未給或無效皆視為未給而取預設, opt.debug 為 true 時另出警告):
+        //  nodeIds  節點 id 陣列: 只取這些節點之範圍(不存在或隱藏者略過; 全數無效即不改 viewport)——宿主要「移至某群節點」時用
+        //  maxZoom  正數(含數字字串): 本次之 zoom 上限(再與 zoomMax 取小); 單一節點時即為置中後之 zoom
+        //  duration 動畫毫秒(0~2147483647 之數值或數字字串; 0、未給或其他值即刻); 與 panToNode 同一緩動, 進行中之視口動畫先取消
+        //回傳是否已套用(或開始套用)新視口; 無任何可用節點時回 false, 視口與進行中之動畫皆不變
+        fitView(padding, opt) {
+            const rd = getOptReader('w-flow-vue fitView', opt)
+            const nodeIds = rd('nodeIds', null, Array.isArray, 'an array of node ids', 'all nodes')
+            const maxZoom = rd('maxZoom', null, v => isenum(v, { use: 'positive' }), 'a positive number', 'opt.zoomMax')
+            const duration = rd('duration', 0, v => isenum(v, { use: 'timer' }), 'a number of milliseconds from 0 to 2147483647', '0')
+            //請求於呼叫當下取定(nodeIds 取複本, padding 逐邊解析, 數字字串轉數值), 供尺寸改變時之續行重算
+            return this.applyFit({
+                padding: resolvePadding(padding, this.fitViewPadding),
+                nodeIds: nodeIds ? nodeIds.slice() : null,
+                maxZoom: maxZoom === null ? null : Number(maxZoom),
+            }, Number(duration))
+        },
+        //fitView 之本體(canvasSize watcher 之續行亦用): 依請求算目標並移動; 有動畫時記下請求與預定結束時刻
+        applyFit(req, duration) {
+            let ns = this.nodes
+            if (req.nodeIds) {
+                const ids = new Set(req.nodeIds)
+                ns = ns.filter(n => n && ids.has(n.id))
+            }
+            const bounds = nodesBounds(ns, this.nodeInternals, this.defNode)
+            if (!bounds) return false
+            const maxZoom = req.maxZoom === null ? this.zoomMax : Math.min(req.maxZoom, this.zoomMax)
+            const vp = computeFitView(bounds, this.containerSize(), { padding: req.padding, maxZoom })
+            if (!vp) return false
+            this.animateViewportTo(vp, duration)
+            //動畫進行中之 fit 請求(圖台尺寸改變時據以重算); 動畫結束或被取消即清除
+            if (duration > 0) this._fitAnim = { req, end: Date.now() + duration }
+            return true
+        },
+        //視口移至 target(fitView / panToNode 共用): duration > 0 以 easeInOutCubic 逐幀內插, 否則即刻;
+        //開始前取消進行中之視口動畫, 結束時發 viewport-change 並呼叫 onDone
+        animateViewportTo(target, duration, onDone) {
             this.cancelViewportAnimation()
-            const pad = resolvePadding(padding, this.fitViewPadding)
-            const vp = computeFitView(bounds, this.containerSize(), { padding: pad, maxZoom: this.zoomMax })
-            if (!vp) return
-            this.setViewport(vp)
-            this.emitViewportChange()
+            const finish = () => {
+                this._fitAnim = null
+                this.setViewport(target)
+                this.emitViewportChange()
+                if (onDone) onDone()
+            }
+            if (!(duration > 0)) {
+                finish()
+                return
+            }
+            const from = { x: this.viewport.x, y: this.viewport.y, zoom: this.viewport.zoom }
+            let startTs = null
+            const stepFrame = (ts) => {
+                if (startTs === null) startTs = ts
+                const t = Math.min((ts - startTs) / duration, 1)
+                const k = easeInOutCubic(t)
+                this.setViewport({
+                    x: from.x + (target.x - from.x) * k,
+                    y: from.y + (target.y - from.y) * k,
+                    zoom: from.zoom + (target.zoom - from.zoom) * k,
+                })
+                if (t < 1) {
+                    this._panAnimId = requestAnimationFrame(stepFrame)
+                }
+                else {
+                    this._panAnimId = null
+                    finish()
+                }
+            }
+            this._panAnimId = requestAnimationFrame(stepFrame)
         },
         //容器尺寸: 逐軸取實測 rect, 未佈局(0)之軸回退 opt 寬高
         containerSize() {
@@ -1920,51 +2057,22 @@ export default {
             let zoom = opt.zoom !== undefined ? opt.zoom : this.viewport.zoom
             let duration = opt.duration !== undefined ? opt.duration : 400
             let target = computeCenterView({ x: node.position.x + w / 2, y: node.position.y + h / 2 }, this.containerSize(), zoom)
-            if (this._panAnimId) {
-                cancelAnimationFrame(this._panAnimId)
-                this._panAnimId = null
-            }
-            let finish = () => {
-                this.setViewport(target)
-                this.emitViewportChange()
+            this.animateViewportTo(target, duration, () => {
                 if (opt.openPopup === true) {
                     this.$nextTick(() => this.openNodeInfoPopup(nodeId))
                 }
-            }
-            if (!(duration > 0)) {
-                finish()
-                return true
-            }
-            let from = { x: this.viewport.x, y: this.viewport.y, zoom: this.viewport.zoom }
-            let startTs = null
-            let stepFrame = (ts) => {
-                if (startTs === null) startTs = ts
-                let t = Math.min((ts - startTs) / duration, 1)
-                let k = easeInOutCubic(t)
-                this.setViewport({
-                    x: from.x + (target.x - from.x) * k,
-                    y: from.y + (target.y - from.y) * k,
-                    zoom: from.zoom + (target.zoom - from.zoom) * k,
-                })
-                if (t < 1) {
-                    this._panAnimId = requestAnimationFrame(stepFrame)
-                }
-                else {
-                    this._panAnimId = null
-                    finish()
-                }
-            }
-            this._panAnimId = requestAnimationFrame(stepFrame)
+            })
             return true
         },
+        //開關於此讀 opt 之當下值: 宿主改 opt 後緊接呼叫時, 子元件尚未收到新 prop(其 openInfoPopup 之判斷仍是舊值)
         openNodeInfoPopup(nodeId) {
             let r = this.$refs.nodeRenderer
-            if (!r) return false
+            if (!r || !this.nodesInfoPopupEnabled) return false
             return r.openNodeInfoPopup(nodeId)
         },
         openConnInfoPopup(connId) {
             let r = this.$refs.edgeRenderer
-            if (!r) return false
+            if (!r || !this.connsInfoPopupEnabled) return false
             return r.openConnInfoPopup(connId)
         },
         getFlowData() {

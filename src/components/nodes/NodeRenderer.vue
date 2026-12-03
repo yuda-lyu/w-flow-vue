@@ -9,6 +9,8 @@
       :selected="isSelected(node.id)"
       :dragging="isDragging(node.id)"
       :popup-slot-fn="popupSlotFn"
+      :node-slot-fns="nodeSlotFns"
+      :info-enabled="infoEnabled"
       :draggable="isDraggable(node)"
       :connectable="isConnectable(node)"
       :resizable="isResizable(node)"
@@ -64,6 +66,10 @@ export default {
         draggingNodeMap: { type: Object, default: null },
         //宿主自訂popup內容之scoped slot函式, 原樣下傳NodeWrapper(取代條件式slot轉發, 見SlotOutlet之why)
         popupSlotFn: { type: Function, default: null },
+        //宿主自訂之節點內容與外圍區 scoped slot 函式組, 原樣下傳 NodeWrapper(見 NodeWrapper.nodeSlotFns)
+        nodeSlotFns: { type: Object, default: null },
+        //資訊 popup 開關(opt.nodesInfoPopupEnabled)
+        infoEnabled: { type: Boolean, default: true },
         nodesDraggable: { type: Boolean, default: true },
         nodesConnectable: { type: Boolean, default: true },
         nodesResizable: { type: Boolean, default: true },

@@ -1,10 +1,70 @@
 /**
  * 節點樣式之共用解析(NodeWrapper 與 NodeBody/把手共用同一基準)
  */
+import isenum from 'wsemi/src/isenum.mjs'
 import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { resolveNodeSize } from './geometry.mjs'
 
 export const SHAPES = ['rectangle', 'diamond', 'ellipse', 'triangle-up', 'triangle-right', 'triangle-down', 'triangle-left']
+
+/**
+ * 圓角值解析: 單值(四角同值)或恰 4 個值之陣列 [左上, 右上, 右下, 左下](CSS border-radius 之順序);
+ * 各值須為有效數字且 >= 0, 數字字串轉為數值後使用(isenum: 不收 NaN/Infinity/布林/'8px' 之類)。
+ * 合法回傳新的四值陣列, 否則回傳 null(視為未給, 呼叫端回退)
+ */
+export function parseBorderRadius(v) {
+    const toNum = (x) => (isenum(x) && Number(x) >= 0) ? Number(x) : null
+    if (Array.isArray(v)) {
+        if (v.length !== 4) return null
+        //逐格取值: every/map 會略過稀疏陣列之空格, [1, , 3, 4] 會通過而組出缺一值之 CSS 簡寫
+        const r = []
+        for (let i = 0; i < 4; i++) {
+            const n = toNum(v[i])
+            if (n === null) return null
+            r.push(n)
+        }
+        return r
+    }
+    const n = toNum(v)
+    return n === null ? null : [n, n, n, n]
+}
+
+/**
+ * 節點之圓角(CSS 簡寫字串): node.borderRadius → defNode.borderRadius(opt.defNodeBorderRadius); 僅矩形適用。
+ * 回傳 null 表示不寫行內樣式: 非矩形(菱形/橢圓/三角之外框由 SVG 繪製, 容器圓角固定為 0), 或兩層皆未給/無效
+ * (此時由 NodeWrapper 樣式表之預設 3px 決定, 宿主自身之 CSS 亦照常作用)
+ */
+export function nodeBorderRadius(node, defNode) {
+    if (nodeShape(node, defNode) !== 'rectangle') return null
+    const r = parseBorderRadius(node && node.borderRadius) || parseBorderRadius(defNode && defNode.borderRadius)
+    return r ? r.map(x => x + 'px').join(' ') : null
+}
+
+//圓角類之 style 鍵(簡寫或任一分角, camelCase 或連字號寫法)
+const isRadiusKey = (k) => /^border[a-z-]*radius$/i.test(k)
+//空值(未宣告 CSS): Vue 之 style 綁定寫入空值即移除該鍵
+const isEmptyStyleValue = (v) => v === undefined || v === null || v === ''
+
+/**
+ * 宿主之 node.style 是否自行給了圓角(有值之圓角類鍵)。
+ * 給了即本套件之圓角整組不寫: Vue 之 style 增量更新只改寫值有變之鍵, 事後改 opt 時本套件之簡寫會蓋掉宿主未變之分角
+ */
+export function hasStyleRadius(style) {
+    if (!style) return false
+    return Object.keys(style).some(k => isRadiusKey(k) && !isEmptyStyleValue(style[k]))
+}
+
+/**
+ * 去掉 node.style 中值為空之圓角類鍵(本套件寫圓角時用): 例如 { borderTopLeftRadius: cond ? '20px' : null } 於 cond 為假時,
+ * 空值之分角若隨後寫入, 會把本套件簡寫中之該角清掉
+ */
+export function omitEmptyRadius(style) {
+    const out = {}
+    for (const k of Object.keys(style || {})) {
+        if (!isRadiusKey(k) || !isEmptyStyleValue(style[k])) out[k] = style[k]
+    }
+    return out
+}
 
 /**
  * 節點有效形狀(單一來源): node.shape → defNode.shape → 'rectangle'; 非法值視為未給。

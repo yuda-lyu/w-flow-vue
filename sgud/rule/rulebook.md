@@ -184,7 +184,7 @@
 ### R6.1 純量 opt 一律登記於 `OPT_SPEC`
 
 - **規則**:純量 opt 登記於 `src/js/resolveOpt.mjs` 之 `OPT_SPEC`(`kind`: `defined` / `truthy` / `enum` / `nonneg` / `padding` / `notFalse` / `nullable` / `fn` / `text`,依 kind 附 `def`),由 `optComputeds()` 各產一個同名 computed;群組型(defNode / defConn / menu)以具名解析函式提供.設定彈窗之 74 個文字鍵由 `settingsTexts.settingsTextOptSpec()` 展開進 OPT_SPEC(kind `text`,R4.4).元件內不逐鍵手寫 fallback.opt 之誤用(已移除鍵 `REMOVED_OPT_KEYS`、設定類鍵族之未知鍵、文字鍵非字串)由 `collectOptIssues` 單一判定.
-- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-10-06 連線 popupDirection 實作後為 124 鍵 = 手寫 50 + 文字 74;`defNodePopupDirection` / `defConnPopupDirection` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
+- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
 - **測試**:`unit-resolve-opt` O1 起.
 
 ---
@@ -194,7 +194,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-11-25,e2e 取得集中、測試不連 CDN 後,排程第 632 項):53 suites / 2675 tests 全綠(新增 `unit-e2eCdn`、`api-e2eCdn`;`unit-e2eLaunch` 增 EL-6 與路由斷言;發布包解開之目錄同為 53 / 2675).
+- 基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
+- 前一基準(2026-11-25,e2e 取得集中、測試不連 CDN 後,排程第 632 項):53 suites / 2675 tests 全綠(新增 `unit-e2eCdn`、`api-e2eCdn`;`unit-e2eLaunch` 增 EL-6 與路由斷言;發布包解開之目錄同為 53 / 2675).
 - 前一基準(2026-11-13,e2e 啟動經 w-playwright 後):51 suites / 2644 tests 全綠(新增 `unit-e2eLaunch`、`api-e2eLaunch` 共 14 案;其間 2026-11-05 為 49 / 2630).
 - 前一基準(2026-10-06,連線 popupDirection 補齊後):48 suites / 2615 tests 全綠(設定彈窗文字扁平鍵 + 節點 popupDirection 時為 48 / 2604;更早為 47 / 2544).
 - 樣式檔由 `jest.config.js` 之 `moduleNameMapper` 換成 `test/styleMock.cjs`.
@@ -213,7 +214,7 @@
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
 | 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`) |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-10-06,含 E2E-053 之全跑) | 53 案例 / 363 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(E2E-052 時為 52 / 351 / 74) |
+| 基準(2026-12-04,含 E2E-054~057 之全跑) | 57 案例 / 397 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(E2E-054~057 只做語意斷言;2026-10-06 為 53 / 363 / 77) |
 
 #### 契約映射
 
@@ -246,6 +247,10 @@
 - 設定表單新增群或欄位,會改動「該 popup 開啟中」之所有截圖:盤點 `openEdgeSettings` / `openNodeSettings` 之後、關閉前即 `shot` 者(2026-10-06 連線多一群:E2E-012、037-edge、041 conn ×2、051-conn).
 - 升級自有套件(`w-component-vue` / `wsemi` / `w-package-tools-e2e` / `w-playwright`)後須跑一次全套 e2e(2.5.26 升版後未跑,致 E2E-022 之壞未被即時發現).
 
+#### 改動範圍 → e2e 檔
+
+本套件只有一個 e2e 檔 `test/e2e-flow.test.mjs`(自帶 runner,`--names E2E-NNN[,…]` 可只跑部分案例):任何 `src/` 改動一律全跑(案例共用 demo 頁與同一元件,難以安全切分);只改某案之斷言或 `test/tools/e2eHostFlow.mjs` 時,可只跑受影響案例(E2E-054~057),收尾仍須全跑一次.
+
 #### 已知缺口
 
 - C1:啟動時未帶確定性渲染旗標(2026-10-06 盤點更正:原載「`chromium.launch` 散在 runner」不成立,runner 已經單一入口;2026-11-13 起啟動經 `w-playwright`,旗標缺口不變).
@@ -255,7 +260,7 @@
 ### 7.3 規格與測試之對應
 
 - `spec/流程_互動契約.md`:行為契約,各節之驗收欄指向單元測試代號.
-- `spec/流程_圖台互動.md`:E2E-001~053;〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
+- `spec/流程_圖台互動.md`:E2E-001~057(054~057 只做語意斷言、無標準圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
 - 測試共用之 spec 抄本與配套工具放 `test/tools/`(不帶 `.test.`,jest `testMatch` 只收 `unit-*` / `api-*`):`settingsTextsSpec.mjs` 為互動契約 §12 之文字鍵與預設表;`pendingAudit.mjs` 為 `./testPending` 失敗證據之盤點(判斷哪些事件已處理完可清);`e2ePorts.mjs` 為 e2e 基準埠與埠保留(R-E2E-PORT-01);`e2eLaunch.mjs` 為 e2e 唯一啟動點(R-WPW-LAUNCH-01),`e2eLaunchChild.mjs` 為 `unit-e2eLaunch`／`api-e2eLaunch` 之子行程配套;`e2ePortsChild.mjs`、`e2eServicesChild.mjs`、`e2eFakeDevServer.mjs`、`e2ePortsOccupier.mjs` 為 `unit-e2ePorts` 之真實子行程／假服務／占用者配套;`e2eCdn.mjs` 為頁面不連 CDN 之橋接(R-CDN-01),`cdn.roots.json`／`cdn.manifest.json` 為其清單之根與產物,`e2eCdnChild.mjs` 為 `unit-e2eCdn`／`api-e2eCdn` 之子行程配套,`e2eEnsureChild.mjs` 為 `unit-e2eLaunch` EL-6 驗取得點之子行程配套(R-WPW-INSTALL-01).
 
 ### 7.4 R-E2E-PORT-01 e2e 埠、前端服務起停與下殺(排程第 309 項,2026-11-05 fv309)
@@ -336,6 +341,39 @@
 
 ---
 
+## 10. 節點外觀、自訂區、資訊 popup 開關與視口動畫(2026-12-04,Gitea #278;契約 `spec/流程_互動契約.md` §13)
+
+(節號接 §9,置於此處;§8、§9 之已知限制與破壞性變更紀錄仍在後.)
+
+### R10.1 選配之外觀值:有給才寫行內樣式
+
+- **規則**:新增之節點外觀選項,未給(或無效)時不得寫任何行內樣式或 CSS 變數——預設值由樣式表決定,使宿主自身之 CSS 與既有標準圖不受影響.圓角:`parseBorderRadius`(唯一解析)→ `nodeBorderRadius`(node → defNode,僅矩形,無則 null)→ `NodeWrapper.wrapperStyle`;`node.style` 給任一圓角(`hasStyleRadius`)即整組不寫;`--vf-node-bw` 只在有外圍區時注入.
+- **單一擁有者**:`src/js/nodeStyle.mjs`(`parseBorderRadius` / `nodeBorderRadius` / `hasStyleRadius`).
+- **盤點**:`git grep -nE "parseBorderRadius|nodeBorderRadius|hasStyleRadius|--vf-node-bw" -- src`(解析 2 呼叫端:`resolveDefNode`、`nodeBorderRadius`;寫入 1:`wrapperStyle`)
+- **測試**:`unit-node-border-radius` R1~R5;E2E-054.
+- **理由**:原型把預設 3px 寫成行內樣式,會蓋掉宿主 `.vue-flow__node.x { border-radius }` 之類既有 CSS(行內優先),即「未給新選項者外觀不變」不成立.
+
+### R10.2 節點自訂區(scoped slot)
+
+- **規則**:slot 鍵只定義於 `defaults.mjs`(`NODE_OUTER_REGIONS` 亦為渲染順序、`NODE_SLOT_KEYS`);函式組由 `WFlowVue.pickNodeSlotFns` 組成,各函式未變即沿用同一物件(下傳之 prop 參照穩定,不使全部節點重渲染);經 `SlotOutlet` 以函式 prop 渲染,不做條件式 slot 轉發.外圍區為節點根之直接子元素(在 `WPopup` trigger 之外),`z-index: 0`——低於四角縮放(1)、齒輪錨區(2)、連接點(3),宿主內容不得蓋住內建操作點;定位以節點盒(外接矩形)為準,不改節點實測尺寸.
+- **盤點**:`git grep -nE "NODE_SLOT_KEYS|NODE_OUTER_REGIONS|pickNodeSlotFns|vue-flow__node-outer" -- src`;`git grep -n "z-index" -- src/components/nodes`
+- **測試**:`unit-node-slots` S1~S5;E2E-055、E2E-056.
+- **已知限制**:選取於 mousedown 即更新 scope.selected,slot 依之以 `v-if` / `:key` 換掉游標下元素時瀏覽器不發 `click`(2026-12-04 真瀏覽器探測:`mousedown` 目標被移除後只有 `mouseup`、無 `click`);寫明於 README 與契約,不改選取時機.
+
+### R10.3 資訊 popup 開啟入口一律經 `elementPopups` 之開關
+
+- **規則**:任何開啟資訊 popup 之路徑都須受 `infoEnabled` 約束:`requestInfoPopup`(含延後開啟)、`openInfoPopup`(公開 API 與 `panToNode`);改為 false 之 watcher 取消延後並關閉已開者.
+- **盤點**:`git grep -n "infoPopupShow = true" -- src` 恰 3 處(`elementPopups` 之 `requestInfoPopup`、`deferInfoPopup`、`openInfoPopup`),新增第 4 處須同受開關約束.
+- **測試**:`unit-info-popup-enabled` P1~P5.
+
+### R10.4 視口動畫與 fit 續行
+
+- **規則**:視口動畫一律經 `animateViewportTo`(`fitView` 與 `panToNode` 共用);任何使用者手勢或程式之視口操作(動畫、手勢、銷毀)一律先 `cancelViewportAnimation`(其同時清 `_fitAnim`).`fitView` 之動畫中尺寸改變:保留 `_fitAnim` 並於下一 tick 續行,續行前核對 `_fitAnim` 仍是同一物件(被他操作取代即作罷);`setViewport`(公開方法)不取消動畫(既有語意).
+- **盤點**:`git grep -n "requestAnimationFrame\|cancelViewportAnimation()" -- src`(`requestAnimationFrame` 只在 `animateViewportTo`;`cancelViewportAnimation()` 呼叫 = watcher、beforeDestroy、捏合、滾輪、startPan、animateViewportTo、zoomAtCenter);`git grep -n "_fitAnim" -- src`
+- **測試**:`unit-fitview-opt` F1~F5;E2E-057(動畫中改高;jsdom 之 rect 為 0,「即刻重算」與「下一 tick 重算」只有真瀏覽器分得出).
+
+---
+
 ## 8. 已知限制(設計限制,刻意不做)
 
 | 項目 | 依據 |
@@ -367,6 +405,7 @@
 | `267426a`(2026-08-31) | `markerStartColor` / `markerEndColor` → `markerFromFaceColor` / `markerToFaceColor`;另增 `markerFromEdgeColor` / `markerToEdgeColor` | 鍵名替換,無相容層 |
 | `267426a`(2026-08-31) | 形狀 `'triangle'` → `'triangle-up'` | 值替換,無相容層 |
 | 未提交(2026-10-06 實作) | 移除 `opt.settingsColorConfirmText`(兩表單共用一句),改為 `opt.nodesSettingsColorConfirmText` / `opt.connsSettingsColorConfirmText`(節點與連線分開命名).`nodesSettingsDeleteText` / `connsSettingsDeleteText` 鍵名不變 | 鍵名替換;給了舊鍵會 `console.warn` 一次點名兩個新鍵,但值不生效(非相容層);README〈Migration〉 |
+| 未提交(2026-12-04 實作,Gitea #278) | `fitView()` 回傳值由 `undefined` 改為布林(是否已套用或開始套用新視口);其餘為新增(`opt.defNodeBorderRadius`、`node.borderRadius`、`opt.nodesInfoPopupEnabled`、`opt.connsInfoPopupEnabled`、節點 scoped slot、`fitView` 第 2 參數),未給者外觀與行為不變 | 依賴回傳值為 `undefined` 者改判布林;不留相容層 |
 | 未提交(2026-11-25 實作,排程第 632 項) | 無對外 API 或行為變更:僅 e2e 測試端——受管瀏覽器集中取得(`ensureE2eBrowser()`)、啟動不安裝;頁面不連 CDN(`createCdnLocal`;`devDependencies` 之 `w-package-tools-e2e` 升為 `^1.0.51`,連帶 `package-lock.json` 之 `wsemi` 由 1.9.74 升為 1.9.75〔滿足 `^1.9.74`,隨共用庫之相依帶入〕);`src`／`dist`／`public/index.html` 不動,標準圖 0 改變 | 不適用 |
 | 未提交(2026-11-13 實作,排程第 442 項) | 無對外 API 或行為變更:僅 e2e 測試啟動瀏覽器改經 `w-playwright`(`devDependencies` 新增 `w-playwright ^1.0.1`;`test/tools/e2eLaunch.mjs`),`src`／`dist` 不動 | 不適用;`w-package-tools-e2e` 之 `launchChromium` 不再被本套件引用 |
 | 未提交(2026-10-06 實作) | 連線表單 3 句寫死中文改為英文預設:轉折點 ＋ 鈕 `新增轉折點` → `Add Waypoint`、× 鈕 `移除此轉折點` → `Remove Waypoint`、空狀態 `無(自動路由)` → `None (auto-routed)` | 可見 UI 變更;要中文者設 `connsSettingsPointsAddBtnTooltip` / `PointsRemoveBtnTooltip` / `PointsTextEmpty`.標準圖僅 `flow-E2E-041-settings-groups-conn-path` 重產 |

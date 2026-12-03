@@ -12,6 +12,7 @@
       :target-node="nodeMap[conn.to]"
       :selected="isSelected(conn.id)"
       :popup-slot-fn="popupSlotFn"
+      :info-enabled="infoEnabled"
       :node-internals="nodeInternals"
       :interactive="interactive"
       :locked="locked"
@@ -60,6 +61,8 @@ export default {
         selectedConnIds: { type: Array, default: () => [] },
         //宿主自訂popup內容之scoped slot函式, 原樣下傳EdgeWrapper(取代條件式slot轉發, 見SlotOutlet之why)
         popupSlotFn: { type: Function, default: null },
+        //資訊 popup 開關(opt.connsInfoPopupEnabled)
+        infoEnabled: { type: Boolean, default: true },
         interactive: { type: Boolean, default: true },
         locked: { type: Boolean, default: false },
         settingsPopupBackgroundColor: { type: String, default: '#fff' },
