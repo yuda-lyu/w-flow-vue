@@ -59,7 +59,7 @@
       </template>
     </WPopup>
     <!-- 節點外圍之宿主自訂區(四邊 top/right/bottom/left、四角 top-left/top-right/bottom-right/bottom-left; scoped slot 經函式 prop 下傳, 見 SlotOutlet 之 why):
-         絕對定位於節點盒外(四邊貼齊該邊外側並置中, 四角以中心對齊外框之角), 不改變節點之實測尺寸——連線端點與 fit 範圍仍以節點盒為準;
+         絕對定位於節點盒外(四邊貼齊該邊外側並置中, 四角以中心對齊外框線〔中心線〕之角, 圓角者依錨點), 不改變節點之實測尺寸——連線端點與 fit 範圍仍以節點盒為準;
          位於 WPopup trigger 之外, 點擊不開資訊 popup, 但按下拖曳/點擊仍屬本節點(冒泡至根之 mousedown/mouseup) -->
     <div v-for="r in outerRegions" :key="r" class="vue-flow__node-outer" :class="'vue-flow__node-outer--' + r">
       <SlotOutlet :render="nodeSlotFns[r]" :scope="slotScope" />
@@ -261,10 +261,13 @@ export default {
             const h = (g && g.height !== undefined) ? g.height : (n.height || declared.height)
             //圓角(僅矩形, 有給才寫; nodeStyle.nodeBorderRadius): 宿主以 node.style 給任一圓角者整組不寫(宿主優先)
             const radius = hasStyleRadius(n.style) ? null : nodeBorderRadius(n, d)
+            //容器外框(CSS border)寬(只在有外圍區時用; SVG 形狀為 0, 見 nodeStyle.nodeBorderWidth)
+            const bw = this.outerRegions.length ? nodeBorderWidth(n, d) : 0
             //外圍四角區之錨點變數(nodeStyle.outerCornerVars): 只在 'arc' 且有角區、圓角已知時寫出, 否則為空物件。
-            //圓角之縮放依外框盒寬高(nodeStyle.boxSide: 實測為準, cachedW/H 為 offsetWidth/Height 即外框盒; 未量到時取宣告之 px 值)
+            //圓角之縮放依外框盒寬高(nodeStyle.boxSide: 實測為準, cachedW/H 為 offsetWidth/Height 即外框盒; 未量到時取宣告之 px 值);
+            //內縮量依外框線(中心線)之半徑, 故傳外框寬(與 --vf-node-bw 同一值)
             const cornerVars = this.outerRegions.length
-                ? outerCornerVars(n, d, this.outerRegions, boxSide(w, this.cachedW), boxSide(h, this.cachedH))
+                ? outerCornerVars(n, d, this.outerRegions, boxSide(w, this.cachedW), boxSide(h, this.cachedH), bw)
                 : {}
             const style = {
                 transform: `translate(${px}px, ${py}px)`,
@@ -273,8 +276,8 @@ export default {
                 // overflowing (base CSS is nowrap); per-node style can override.
                 ...(w ? { whiteSpace: 'pre-line' } : {}),
                 ...(radius !== null ? { borderRadius: radius } : {}),
-                //容器外框(CSS border)寬(只在有外圍區時注入): 外圍區以此外推至外框盒之外緣(SVG 形狀為 0, 見 nodeStyle.nodeBorderWidth)
-                ...(this.outerRegions.length ? { '--vf-node-bw': nodeBorderWidth(n, d) + 'px' } : {}),
+                //容器外框寬(只在有外圍區時注入): 四邊之區以此外推至外框盒之外緣, 四角之區以其一半外推至外框線(中心線)
+                ...(this.outerRegions.length ? { '--vf-node-bw': bw + 'px' } : {}),
                 ...cornerVars,
                 ...(radius !== null ? omitEmptyRadius(n.style) : (n.style || {})),
             }
@@ -611,7 +614,8 @@ export default {
 
 /* 節點外圍之宿主自訂區: 絕對定位不影響節點之 offsetWidth/offsetHeight(連線端點、fit 範圍皆以節點盒為準);
    width:max-content 使內容不被節點寬度擠壓換行(宿主可於自身內容設 max-width); white-space 還原為 normal(節點本體為 nowrap/pre-line);
-   --vf-node-bw 為容器外框寬(由 wrapperStyle 注入), 定位以外框盒之外緣為準(非矩形節點以外接矩形為準, 與四角縮放把手、齒輪錨點同基準)。
+   --vf-node-bw 為容器外框寬(由 wrapperStyle 注入), 四邊之區以外框盒之外緣為準、四角之區以外框線(中心線)為準
+   (非矩形節點之外框寬為 0, 即外接矩形; 與四角縮放把手、齒輪錨點同基準)。
    z-index:0: 蓋在節點本體(文字/形狀面)之上、四角縮放(1)/齒輪錨區(2)/連接點(3)之下——宿主內容放在邊中點或角上時,
    內建操作仍點得到; 同時自成堆疊層, 宿主內容之 z-index 不會越過這些操作點 */
 .vue-flow__node-outer {
@@ -624,12 +628,14 @@ export default {
 .vue-flow__node-outer--bottom { top: calc(100% + var(--vf-node-bw, 1px)); left: 50%; transform: translateX(-50%); }
 .vue-flow__node-outer--left { right: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: right; }
 .vue-flow__node-outer--right { left: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: left; }
-/* 四角: --vf-node-oc-xx 為該角之內縮量(opt.defNodeOuterCornerAnchor / node.outerCornerAnchor 為 'arc' 且圓角已知時由 wrapperStyle 注入,
-   = 圓角弧線上 45° 之點距外框盒兩邊之距離), 未注入即 0(中心對齊外框盒之直角角點) */
-.vue-flow__node-outer--top-left { top: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px)); left: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px)); transform: translate(-50%, -50%); }
-.vue-flow__node-outer--top-right { top: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px)); right: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px)); transform: translate(50%, -50%); }
-.vue-flow__node-outer--bottom-right { bottom: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px)); right: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px)); transform: translate(50%, 50%); }
-.vue-flow__node-outer--bottom-left { bottom: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px)); left: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px)); transform: translate(-50%, 50%); }
+/* 四角: 以外框線(中心線, 距外緣 bw/2)為準——減 bw/2 即中心線之直角角點('box');
+   --vf-node-oc-xx 為該角之內縮量(opt.defNodeOuterCornerAnchor / node.outerCornerAnchor 為 'arc' 且圓角已知時由 wrapperStyle 注入,
+   = 中心線之圓弧上 45° 之點距中心線之直角角點之距離, 見 nodeStyle.outerCornerInsets), 未注入即 0(中心對齊中心線之直角角點)。
+   四邊之區(上/右/下/左)仍貼齊外框盒之外緣(內容在節點外), 不受影響 */
+.vue-flow__node-outer--top-left { top: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px) / 2); left: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px) / 2); transform: translate(-50%, -50%); }
+.vue-flow__node-outer--top-right { top: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px) / 2); right: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px) / 2); transform: translate(50%, -50%); }
+.vue-flow__node-outer--bottom-right { bottom: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px) / 2); right: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px) / 2); transform: translate(50%, 50%); }
+.vue-flow__node-outer--bottom-left { bottom: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px) / 2); left: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px) / 2); transform: translate(-50%, 50%); }
 
 /* Settings icon anchor (positioning only) */
 /* click/dblclick 模式: 錨區只供 popup 定位, 齒輪 icon 不可見亦不可點 */

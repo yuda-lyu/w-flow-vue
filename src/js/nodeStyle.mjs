@@ -55,7 +55,7 @@ export function isOuterCornerAnchor(v) {
 
 /**
  * 外圍四角區之錨點: node.outerCornerAnchor → defNode.outerCornerAnchor(opt.defNodeOuterCornerAnchor)→ NODE_DEFAULTS;
- * 無效值視為未給(回退上一層)。'arc' = 圓角弧線上 45° 之點(見 outerCornerInsets); 'box' = 外框盒之直角角點
+ * 無效值視為未給(回退上一層)。'arc' = 外框線(中心線)之圓弧上 45° 之點(見 outerCornerInsets); 'box' = 外框線(中心線)之直角角點
  */
 export function nodeOuterCornerAnchor(node, defNode) {
     const v = node && node.outerCornerAnchor
@@ -86,17 +86,21 @@ export function effectiveBorderRadii(radii, w, h) {
 }
 
 /**
- * 外圍四角區之內縮量(px, [左上, 右上, 右下, 左下]): 圓角弧線上 45° 之點距外框盒兩邊之距離 = r × (1 − 1/√2), r 為 CSS 實際採用之半徑。
- * 回傳 null 表示依外框盒之直角角點('box'): 錨點為 'box'、非矩形(SVG 形狀以外接矩形為準)、node.style 自給圓角(實際值未知),
+ * 外圍四角區之內縮量(px, [左上, 右上, 右下, 左下]): 外框線(中心線, 距外緣 bw/2)之圓弧上 45° 之點, 距中心線之直角角點(兩軸)之距離
+ * = rc × (1 − 1/√2), rc = max(0, r − bw/2) 為中心線之半徑, r 為 CSS 實際採用之外緣半徑, bw 為外框寬
+ * (角區之 CSS 另減 bw/2, 由外框盒之外緣移至中心線; r < bw/2 時中心線之角為直角, 內縮 0)。
+ * bw 未給、非數值或非有限正數時以 0 計(即外緣之圓弧; NodeWrapper 傳 nodeBorderWidth, 與 --vf-node-bw 同值)。
+ * 回傳 null 表示依中心線之直角角點('box'): 錨點為 'box'、非矩形(SVG 形狀以外接矩形為準)、node.style 自給圓角(實際值未知),
  * 或兩層皆未給圓角(由樣式表或宿主 CSS 決定, 實際值未知)
  */
-export function outerCornerInsets(node, defNode, w, h) {
+export function outerCornerInsets(node, defNode, w, h, bw) {
     if (nodeOuterCornerAnchor(node, defNode) !== 'arc') return null
     if (hasStyleRadius(node && node.style)) return null
     const r = nodeBorderRadii(node, defNode)
     if (!r) return null
     const k = 1 - Math.SQRT1_2
-    return effectiveBorderRadii(r, w, h).map(x => x * k)
+    const half = (typeof bw === 'number' && isFinite(bw) && bw > 0) ? bw / 2 : 0
+    return effectiveBorderRadii(r, w, h).map(x => Math.max(0, x - half) * k)
 }
 
 //外圍四角區 → [CSS 變數名, 內縮量陣列之索引]
@@ -109,12 +113,12 @@ const OUTER_CORNER_VARS = {
 
 /**
  * 外圍四角區之定位變數(供 NodeWrapper 行內注入): 只為 regions 中有渲染之角區、且 outerCornerInsets 不為 null 時寫出,
- * 否則回傳空物件(不寫任何行內樣式, 角區照樣式表依外框盒之角定位)
+ * 否則回傳空物件(不寫任何行內樣式, 角區照樣式表依外框線〔中心線〕之直角角點定位); bw 為外框寬(見 outerCornerInsets)
  */
-export function outerCornerVars(node, defNode, regions, w, h) {
+export function outerCornerVars(node, defNode, regions, w, h, bw) {
     const corners = (regions || []).filter(r => Object.prototype.hasOwnProperty.call(OUTER_CORNER_VARS, r))
     if (corners.length === 0) return {}
-    const ins = outerCornerInsets(node, defNode, w, h)
+    const ins = outerCornerInsets(node, defNode, w, h, bw)
     if (!ins) return {}
     const out = {}
     for (const r of corners) {

@@ -202,7 +202,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
+- 基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
+- 前一基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
 - 前一基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
 - 前一基準(2026-11-25,e2e 取得集中、測試不連 CDN 後,排程第 632 項):53 suites / 2675 tests 全綠(新增 `unit-e2eCdn`、`api-e2eCdn`;`unit-e2eLaunch` 增 EL-6 與路由斷言;發布包解開之目錄同為 53 / 2675).
 - 前一基準(2026-11-13,e2e 啟動經 w-playwright 後):51 suites / 2644 tests 全綠(新增 `unit-e2eLaunch`、`api-e2eLaunch` 共 14 案;其間 2026-11-05 為 49 / 2630).
@@ -223,7 +224,7 @@
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
 | 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`) |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 416 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;E2E-054~059 只做語意斷言;#278 時為 57 / 397 / 77) |
+| 基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
 
 #### 契約映射
 
@@ -386,11 +387,12 @@
 
 ### R10.5 外圍四角區之錨點(2026-12-04,Gitea #281;契約 §13.2〈四角之錨點〉)
 
-- **規則**:值域只定義於 `defaults.mjs`(`NODE_OUTER_CORNER_ANCHORS`;`NODE_DEFAULTS.outerCornerAnchor = 'arc'`);取值一律經 `nodeStyle.nodeOuterCornerAnchor`(node → defNode → `'arc'`,無效即回退上一層).`'arc'` 之內縮量只由 `outerCornerInsets` 算(圓角來源同 R10.1 之 `nodeBorderRadii`;`node.style` 給圓角、非矩形、兩層皆未給圓角即 null;半徑先經 `effectiveBorderRadii` 依 CSS 等比縮小,再乘 `1 − 1/√2`),只由 `outerCornerVars` 轉為 `--vf-node-oc-*`(只為有渲染之角區),只由 `NodeWrapper.wrapperStyle` 寫入(且只在有外圍區時呼叫).`'box'`、無角區、只有邊區、圓角未知時不寫任何變數(R10.1).樣式表於 `.vue-flow__node` 把四個變數重設為 0px(CSS 變數會繼承,避免巢狀圖台沿用外層).寬高經 `boxSide`:實測值(`offsetWidth` / `offsetHeight`)為準(宿主之 `max-width` 等可使外框盒異於宣告;與 `resolveNodeSize` 之「實測 → 宣告」同序),與宣告之 px 值(數值或帶 `px` 之字串;無單位字串 CSS 不採用)相差不足 1px 取宣告值,未量到取宣告值.無效值之告知見 R6.1;未渲染之元素不回報.
+- **規則**:值域只定義於 `defaults.mjs`(`NODE_OUTER_CORNER_ANCHORS`;`NODE_DEFAULTS.outerCornerAnchor = 'arc'`);取值一律經 `nodeStyle.nodeOuterCornerAnchor`(node → defNode → `'arc'`,無效即回退上一層).`'arc'` 之內縮量只由 `outerCornerInsets` 算(圓角來源同 R10.1 之 `nodeBorderRadii`;`node.style` 給圓角、非矩形、兩層皆未給圓角即 null;半徑先經 `effectiveBorderRadii` 依 CSS 等比縮小,再減外框寬之半〔外框線之半徑,不小於 0〕後乘 `1 − 1/√2`;先縮放後減半,順序不可對調),只由 `outerCornerVars` 轉為 `--vf-node-oc-*`(只為有渲染之角區),只由 `NodeWrapper.wrapperStyle` 寫入(且只在有外圍區時呼叫).`'box'`、無角區、只有邊區、圓角未知時不寫任何變數(R10.1).**基準為外框線(中心線)**(2026-12-04,Gitea #297;原載「外框盒之直角角點／外緣之圓弧」→ 改):四角規則一律 `calc(var(--vf-node-oc-xx) − var(--vf-node-bw) / 2)`,`'box'` 與未寫變數時即外框線之直角角點(外框盒之角往內 bw/2);四邊規則仍為外緣(`100% + var(--vf-node-bw)`);外框寬只由 `wrapperStyle` 以 `nodeBorderWidth` 解析一次,同一值寫 `--vf-node-bw` 與傳入 `outerCornerVars`.樣式表於 `.vue-flow__node` 把四個變數重設為 0px(CSS 變數會繼承,避免巢狀圖台沿用外層).寬高經 `boxSide`:實測值(`offsetWidth` / `offsetHeight`)為準(宿主之 `max-width` 等可使外框盒異於宣告;與 `resolveNodeSize` 之「實測 → 宣告」同序),與宣告之 px 值(數值或帶 `px` 之字串;無單位字串 CSS 不採用)相差不足 1px 取宣告值,未量到取宣告值.無效值之告知見 R6.1;未渲染之元素不回報.
 - **單一擁有者**:`src/js/nodeStyle.mjs`(`nodeBorderRadii` / `nodeOuterCornerAnchor` / `effectiveBorderRadii` / `outerCornerInsets` / `outerCornerVars` / `sizePx` / `boxSide`).
-- **盤點**:`git grep -nE "outerCornerAnchor|OuterCornerAnchor|--vf-node-oc-|outerCornerVars|outerCornerInsets|effectiveBorderRadii" -- src`(寫入變數 1 處:`wrapperStyle`;讀變數與重設:`NodeWrapper.vue` 樣式表)
-- **測試**:`unit-node-outer-corner` C1~C6;E2E-058.
-- **已知限制**:①圓角不由本套件給(樣式表 3px、宿主 CSS、`node.style`)時照 `'box'`(本套件不知其值);②菱形、橢圓、三角以外接矩形定位(與 R10.2 同);③設定表單與 `NODE_SETTING_KEYS` 不含此欄(同 `borderRadius`);④節點本體於右、下兩側超出內距盒約一個外框寬,右下角圓弧外約 1.5 倍外框寬內點擊仍命中節點(既有,與本選項無關);⑤實測值只在節點掛載與自身重渲染時更新(`reportDimensions`,連線端點亦依同一快取):百分比尺寸之節點若僅因外部佈局改變(如畫布改寬)而改變大小,內縮量與連線端點同樣停在舊值.
+- **盤點**:`git grep -nE "outerCornerAnchor|OuterCornerAnchor|--vf-node-oc-|outerCornerVars|outerCornerInsets|effectiveBorderRadii" -- src`(寫入變數 1 處:`wrapperStyle`;讀變數與重設:`NodeWrapper.vue` 樣式表);`git grep -n "vf-node-bw" -- src/components/nodes/NodeWrapper.vue`(寫入 1:`wrapperStyle`;讀:樣式表 `.vue-flow__node-outer--*`)
+- **站點全集與判準**(外框寬之基準):**已套(減半,中心線)** 四角區之 4 條 CSS 規則 × 2 軸 = 8 個 `calc`;**刻意不套(外緣,減整個外框寬)** 四邊區之 4 條規則(內容在節點外,貼齊外緣);**不涉**:齒輪錨點、四角縮放把手(本套件自己之操作點,以節點盒定位)、把手(`handlePlacementStyle` 以外緣)、連線端點與 `fitView`(以節點盒).
+- **測試**:`unit-node-outer-corner` C1~C6;E2E-055(未給圓角之四角)、E2E-058(含 bw 0~4、半徑 ≤ bw/2、執行期改外框寬;量測容差 0.2px,須小於兩基準之差(直角每軸 bw/2、圓角每軸 bw/(2√2))——0.5px 分不出).
+- **已知限制**:①圓角不由本套件給(樣式表 3px、宿主 CSS、`node.style`)時照 `'box'`(本套件不知其值);②菱形、橢圓、三角以外接矩形定位(與 R10.2 同);③設定表單與 `NODE_SETTING_KEYS` 不含此欄(同 `borderRadius`);④節點本體於右、下兩側超出內距盒約一個外框寬,右下角圓弧外約 1.5 倍外框寬內點擊仍命中節點(既有,與本選項無關);⑤實測值只在節點掛載與自身重渲染時更新(`reportDimensions`,連線端點亦依同一快取):百分比尺寸之節點若僅因外部佈局改變(如畫布改寬)而改變大小,內縮量與連線端點同樣停在舊值;⑥選取態之外框加粗(box-shadow ring 外擴 1px)不改變角區位置(避免角標隨選取跳動);⑦瀏覽器把非整數之外框寬取整(實測 headless shell:0.5 → 1、1.5 → 1,與 devicePixelRatio 無關),本套件以宣告值定位,偏差每軸小於 0.65px(半徑 14:`'box'` 0.25px、`'arc'` 約 0.33px);外框寬 1、2、3 時 ≤ 0.011px;⑧基準取宣告值不讀實際外框:宿主以 CSS／`node.style`(含覆寫內部變數 `--vf-node-bw`、`border-style: none`)改外框,或 `edgeWidth` 為瀏覽器不採用之值(負數、`Infinity`、帶多餘空白之字串)時角區偏離可見外框(四邊區與把手同).皆為 `edgeWidth` 欄位未驗值之既有行為,#297 以舊、新兩版 UMD 實測:改後偏差不大於改前(`-2` 2.5 → 1.5px、`'4 '` 3.5 → 1.5px、`border-style: none` 2 → 1px、`Infinity` 相同),未處理.
 
 ---
 
@@ -427,6 +429,7 @@
 | 未提交(2026-10-06 實作) | 移除 `opt.settingsColorConfirmText`(兩表單共用一句),改為 `opt.nodesSettingsColorConfirmText` / `opt.connsSettingsColorConfirmText`(節點與連線分開命名).`nodesSettingsDeleteText` / `connsSettingsDeleteText` 鍵名不變 | 鍵名替換;給了舊鍵會 `console.warn` 一次點名兩個新鍵,但值不生效(非相容層);README〈Migration〉 |
 | 未提交(2026-12-04 實作,Gitea #280) | 預設行為改變:bezier 連線有箭頭之端改為末段取直(`conn.markerStraight` / `opt.defConnMarkerStraight` 預設 `true`,R5.4);有箭頭之 bezier 路徑與標籤位置隨之改變.選項可關 | 要舊外觀者設 `opt.defConnMarkerStraight: false`;README〈Breaking changes〉 |
 | 未提交(2026-12-04 實作,Gitea #281) | 預設行為改變:四角 slot 之錨點預設 `'arc'`(`opt.defNodeOuterCornerAnchor` / `node.outerCornerAnchor`,R10.5);矩形且圓角由本套件給之節點,四角區內移.無圓角、圓角未知或非矩形者位置不變 | 要舊位置者設 `opt.defNodeOuterCornerAnchor: 'box'`;README〈Breaking changes〉 |
+| 未提交(2026-12-04 實作,Gitea #297) | 行為改變:四角 slot 之錨點改以外框線(中心線,距外緣 bw/2)為準(R10.5),`'arc'` 與 `'box'` 皆然;有外框之矩形節點,四角區每軸往內:直角(`'box'`、未給圓角)bw/2,圓角(`'arc'`,半徑 r ≥ bw/2)bw/(2√2)、r 更小者 bw/2 − r(1 − 1/√2)(預設外框 1px 為 0.5／0.35px).菱形、橢圓、三角(外框寬 0)、四邊區、節點尺寸、連線端點、`fitView`、框選不變 | 無選項可回外緣;須舊位置者由宿主以自身 CSS 位移角區內容;README〈Breaking changes〉 |
 | 未提交(2026-12-04 實作,Gitea #278) | `fitView()` 回傳值由 `undefined` 改為布林(是否已套用或開始套用新視口);其餘為新增(`opt.defNodeBorderRadius`、`node.borderRadius`、`opt.nodesInfoPopupEnabled`、`opt.connsInfoPopupEnabled`、節點 scoped slot、`fitView` 第 2 參數),未給者外觀與行為不變 | 依賴回傳值為 `undefined` 者改判布林;不留相容層 |
 | 未提交(2026-11-25 實作,排程第 632 項) | 無對外 API 或行為變更:僅 e2e 測試端——受管瀏覽器集中取得(`ensureE2eBrowser()`)、啟動不安裝;頁面不連 CDN(`createCdnLocal`;`devDependencies` 之 `w-package-tools-e2e` 升為 `^1.0.51`,連帶 `package-lock.json` 之 `wsemi` 由 1.9.74 升為 1.9.75〔滿足 `^1.9.74`,隨共用庫之相依帶入〕);`src`／`dist`／`public/index.html` 不動,標準圖 0 改變 | 不適用 |
 | 未提交(2026-11-13 實作,排程第 442 項) | 無對外 API 或行為變更:僅 e2e 測試啟動瀏覽器改經 `w-playwright`(`devDependencies` 新增 `w-playwright ^1.0.1`;`test/tools/e2eLaunch.mjs`),`src`／`dist` 不動 | 不適用;`w-package-tools-e2e` 之 `launchChromium` 不再被本套件引用 |

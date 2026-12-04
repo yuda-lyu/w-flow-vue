@@ -16,7 +16,7 @@ export const NODE_DEFAULTS = {
     //矩形之圓角: null = 未給, 不寫行內樣式, 由 NodeWrapper 樣式表之 3px 決定(宿主以 CSS 覆寫者照常作用);
     //給值(opt.defNodeBorderRadius / node.borderRadius, 解析見 nodeStyle.parseBorderRadius)才寫行內樣式; 菱形/橢圓/三角不適用
     borderRadius: null,
-    //外圍四角區(node-top-left 等 slot)之錨點: 'arc' = 圓角弧線上 45° 之點(預設, 見 nodeStyle.outerCornerInsets), 'box' = 外框盒之直角角點
+    //外圍四角區(node-top-left 等 slot)之錨點: 'arc' = 外框線(中心線)之圓弧上 45° 之點(預設, 見 nodeStyle.outerCornerInsets), 'box' = 外框線(中心線)之直角角點
     outerCornerAnchor: 'arc',
     popupDirection: 'right',
     //連接點(把手)樣式: 節點四邊中點各一, 無連出/連入之分, 故單一組樣式

@@ -2677,9 +2677,11 @@ const CASES = [
             near(R.top.bottom, A.top) && near(R.top.cx, A.cx) && near(R.bottom.top, A.bottom) && near(R.bottom.cx, A.cx) &&
             near(R.left.right, A.left) && near(R.left.cy, A.cy) && near(R.right.left, A.right) && near(R.right.cy, A.cy),
             JSON.stringify({ A, top: R.top, bottom: R.bottom, left: R.left, right: R.right }))
-        expectOk('E2E-055 四角區中心對齊外框之角',
-            near(R['top-left'].cx, A.left) && near(R['top-left'].cy, A.top) && near(R['top-right'].cx, A.right) && near(R['top-right'].cy, A.top) &&
-            near(R['bottom-right'].cx, A.right) && near(R['bottom-right'].cy, A.bottom) && near(R['bottom-left'].cx, A.left) && near(R['bottom-left'].cy, A.bottom),
+        //spec §13.2: 四角以外框線(中心線)為準; A 未給圓角 → 預設 'arc' 退回直角, 中心在外框線之直角角點(外框寬 3 → 外框盒之角往內 1.5)
+        const hb = 3 / 2
+        expectOk('E2E-055 四角區中心對齊外框線之直角角點(外框盒之角往內 bw/2)',
+            near(R['top-left'].cx, A.left + hb) && near(R['top-left'].cy, A.top + hb) && near(R['top-right'].cx, A.right - hb) && near(R['top-right'].cy, A.top + hb) &&
+            near(R['bottom-right'].cx, A.right - hb) && near(R['bottom-right'].cy, A.bottom - hb) && near(R['bottom-left'].cx, A.left + hb) && near(R['bottom-left'].cy, A.bottom - hb),
             JSON.stringify({ A, tl: R['top-left'], br: R['bottom-right'] }))
         const C = await hostRect(page, nodeSel('c'))
         const CR = await hostRect(page, `${nodeSel('c')} .vue-flow__node-outer--right`)
@@ -2804,14 +2806,17 @@ const CASES = [
     }),
 
     mkCase('E2E-058', 'node-outer-corner-arc', async (page) => {
-        //四角半徑、寬高、外框寬逐一相異; s 之相鄰半徑和超過邊長(瀏覽器等比縮小, f = 50/60); u 於節點層指定 'arc', o 指定 'box'
+        //四角半徑、寬高、外框寬逐一相異; s 之相鄰半徑和超過邊長(瀏覽器等比縮小, f = 50/60); u 於節點層指定 'arc', o 指定 'box'; n 之外框寬 0
         const RECTS = {
             p: { r: [14, 14, 14, 14], w: 64, h: 64, bw: 2 },
             q: { r: [32, 12, 12, 32], w: 64, h: 64, bw: 2 },
             s: { r: [40, 32, 12, 20], w: 64, h: 50, bw: 1 },
             t: { r: [18, 6, 10, 14], w: 120, h: 50, bw: 3 },
             u: { r: [20, 16, 8, 4], w: 90, h: 56, bw: 2, anchor: 'arc' },
+            n: { r: [14, 14, 14, 14], w: 64, h: 64, bw: 0 },
         }
+        //w: 半徑與外框寬 4 之界線(左上 1 < 2、右下 2 = bw/2 → 外框線之角為直角; 右上 6、左下 14 → 在弧上)
+        const SMALL = { r: [1, 6, 2, 14], w: 80, h: 60, bw: 4 }
         const nodes = [
             ...Object.entries(RECTS).map(([id, o], i) => ({ id, name: id.toUpperCase(), position: { x: 40 + i * 150, y: 80 }, width: o.w, height: o.h, edgeWidth: o.bw, borderRadius: o.r, ...(o.anchor ? { outerCornerAnchor: o.anchor } : {}) })),
             { id: 'd', name: 'D', position: { x: 40, y: 260 }, width: 80, height: 80, shape: 'diamond', borderRadius: 12 },
@@ -2819,8 +2824,11 @@ const CASES = [
             { id: 'o', name: 'O', position: { x: 360, y: 260 }, width: 80, height: 60, edgeWidth: 2, borderRadius: 14, outerCornerAnchor: 'box' },
             //宿主以 node.style 之 max-width 使外框盒窄於宣告寬(100 → 60): 縮放須依實際外框盒(f = 60/100 → r = 30), 非宣告值(r = 40)
             { id: 'm', name: 'M', position: { x: 520, y: 260 }, width: 100, height: 80, borderRadius: 50, style: { maxWidth: '60px' } },
+            { id: 'w', name: 'W', position: { x: 680, y: 260 }, width: SMALL.w, height: SMALL.h, edgeWidth: SMALL.bw, borderRadius: SMALL.r },
         ]
         const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
+        //各節點之外框寬(錨點以外框線〔中心線, 距外緣 bw/2〕為準): 未給 edgeWidth 者為預設 1, 菱形之容器無外框(0)
+        const BW = { ...Object.fromEntries(Object.entries(RECTS).map(([id, o]) => [id, o.bw])), d: 0, z: 1, o: 2, m: 1, w: SMALL.bw }
         const opt = (anchor) => ({ width: 900, height: 500, nodes: JSON.parse(JSON.stringify(nodes)), conns: [], fitViewOnInit: false, ...(anchor ? { defNodeOuterCornerAnchor: anchor } : {}) })
         //各角區之中心與節點外框盒(client 座標; 視口 zoom 1)
         const centers = () => page.evaluate((corners) => {
@@ -2843,6 +2851,8 @@ const CASES = [
             return centers()
         }
         const near = (p, q, tol = 0.5) => Math.abs(p - q) <= tol
+        //外框線之錨點與外緣之錨點之差: 直角每軸 bw/2、圓角徑向 bw/2(每軸 bw/(2√2)); bw 1 時 0.5px／0.35px, 0.5px 之容差分不出, 以 0.2px 判定(實測誤差見下方之量測輸出)
+        const TOL = 0.2
         //oracle(另算, 不取原始碼): CSS 實際之半徑 = 宣告值 × f, f = min(1, 各邊長 / 該邊兩角半徑和)
         const effR = (o) => {
             const [tl, tr, br, bl] = o.r
@@ -2858,56 +2868,71 @@ const CASES = [
             return { cx: L + r, cy: B - r, ux: -1, uy: 1 }
         }
         const cornerOf = (b, c) => [c.includes('left') ? b[0] : b[2], c.includes('top') ? b[1] : b[3]]
-        const atSquare = (m, id) => CORNERS.every(c => {
+        //某角之中心是否在「外框盒之角往內 h(兩軸)」之點; h = bw/2 即外框線之直角角點, h = 0 即外緣之直角角點
+        const atInset = (m, id, c, h) => {
             const [x, y] = cornerOf(m[id].box, c)
-            return near(m[id][c][0], x) && near(m[id][c][1], y)
-        })
+            return near(m[id][c][0], x + (c.includes('left') ? h : -h), TOL) && near(m[id][c][1], y + (c.includes('top') ? h : -h), TOL)
+        }
+        //外框線之直角角點: 外框盒之角往內 bw/2(兩軸)
+        const atSquare = (m, id, bw = BW[id]) => CORNERS.every(c => atInset(m, id, c, bw / 2))
+        //外緣之直角角點(1.1.64 以前之 'box'): 供「已不在外緣」之負向判定
+        const atOuterSquare = (m, id) => CORNERS.every(c => atInset(m, id, c, 0))
 
         //(1) 未給選項(預設)與明確 'arc': 兩者逐值相同
         const plain = await mountAt(null)
         const arc = await mountAt('arc')
         expectOk(`E2E-058 未給選項(預設)與 'arc' 之各區位置逐值相同`, JSON.stringify(arc) === JSON.stringify(plain), `${JSON.stringify(plain)} → ${JSON.stringify(arc)}`)
 
-        //(2) 'arc': 中心距弧心 = 實際半徑(誤差 ≤ 0.5px), 方向為 45°
+        //(2) 'arc': 中心在外框線(中心線)之圓弧上——距弧心 = 實際外緣半徑 − bw/2(各角之 r 皆 > bw/2), 方向為 45°
+        //    弧心同外緣圓弧之心(外框盒之角往內 r); 外框線之半徑比外緣小 bw/2
+        //arcErr: 某角之中心對該弧(半徑 rc、心在往內 r 處)之偏差
+        const arcErr = (m, id, c, r, bw) => {
+            const g = arcGeom(m[id].box, c, r)
+            const [x, y] = m[id][c]
+            const dx = (x - g.cx) * g.ux
+            const dy = (y - g.cy) * g.uy
+            const dist = Math.hypot(dx, dy)
+            const rc = r - bw / 2
+            return { dist, dx, dy, rc, ok: near(dist, rc, TOL) && near(dx, dy, TOL) && dx >= -TOL && dy >= -TOL }
+        }
         const bad = []
         let maxDistErr = 0
         let maxAxisDiff = 0
+        let minOuterGap = Infinity
         for (const [id, o] of Object.entries(RECTS)) {
             const r = effR(o)
             CORNERS.forEach((c, i) => {
-                const g = arcGeom(plain[id].box, c, r[i])
-                const [x, y] = plain[id][c]
-                const dx = (x - g.cx) * g.ux
-                const dy = (y - g.cy) * g.uy
-                const dist = Math.hypot(dx, dy)
-                maxDistErr = Math.max(maxDistErr, Math.abs(dist - r[i]))
-                maxAxisDiff = Math.max(maxAxisDiff, Math.abs(dx - dy))
-                if (!(near(dist, r[i]) && near(dx, dy) && dx >= -0.5 && dy >= -0.5)) bad.push({ id, c, r: r[i], dist, dx, dy })
+                const a = arcErr(plain, id, c, r[i], o.bw)
+                maxDistErr = Math.max(maxDistErr, Math.abs(a.dist - a.rc))
+                maxAxisDiff = Math.max(maxAxisDiff, Math.abs(a.dx - a.dy))
+                if (o.bw > 0) minOuterGap = Math.min(minOuterGap, r[i] - a.dist) //距外緣圓弧之距離(應 = bw/2 > 0)
+                if (!a.ok) bad.push({ id, c, r: r[i], rc: a.rc, dist: a.dist, dx: a.dx, dy: a.dy })
             })
         }
-        console.log(`      量測(預設 'arc', ${Object.keys(RECTS).length * 4} 角): |距弧心 − 實際半徑| 最大 ${maxDistErr.toFixed(4)}px, |Δx − Δy| 最大 ${maxAxisDiff.toFixed(4)}px`)
-        expectOk(`E2E-058 預設: 四角區中心在圓角弧線上(距弧心 = 實際半徑 ±0.5px, 45° 方向; 含需縮放與節點層 'arc')`, bad.length === 0, JSON.stringify(bad))
-        expectOk(`E2E-058 預設: 菱形(外接矩形)、未給圓角、節點層 'box' 之節點仍在外框盒之角`, atSquare(plain, 'd') && atSquare(plain, 'z') && atSquare(plain, 'o'), JSON.stringify({ d: plain.d, z: plain.z, o: plain.o }))
+        console.log(`      量測(預設 'arc', ${Object.keys(RECTS).length * 4} 角): |距弧心 − 外框線半徑| 最大 ${maxDistErr.toFixed(4)}px, |Δx − Δy| 最大 ${maxAxisDiff.toFixed(4)}px, 有外框者距外緣圓弧最小 ${minOuterGap.toFixed(4)}px`)
+        expectOk(`E2E-058 預設: 四角區中心在外框線之圓弧上(距弧心 = 實際半徑 − bw/2 ±${TOL}px, 45° 方向; 含需縮放與節點層 'arc', bw 0/1/2/3)`, bad.length === 0, JSON.stringify(bad))
+        expectOk(`E2E-058 預設: 菱形(外接矩形)、未給圓角、節點層 'box' 之節點在外框線之直角角點`, atSquare(plain, 'd') && atSquare(plain, 'z') && atSquare(plain, 'o'), JSON.stringify({ d: plain.d, z: plain.z, o: plain.o }))
+        expectOk(`E2E-058 預設: 有外框之直角錨點已不在外緣之角(未給圓角 z 之 bw 1、節點層 'box' 之 o 之 bw 2)`, !atOuterSquare(plain, 'z') && !atOuterSquare(plain, 'o'), JSON.stringify({ z: plain.z, o: plain.o }))
+        //w: r ≤ bw/2 之角(左上、右下)在外框線之直角角點(內縮 0), 其餘角(右上、左下)在外框線之弧上
+        const smallBad = CORNERS.filter((c, i) => {
+            const r = SMALL.r[i]
+            return !(r <= SMALL.bw / 2 ? atInset(plain, 'w', c, SMALL.bw / 2) : arcErr(plain, 'w', c, r, SMALL.bw).ok)
+        })
+        expectOk(`E2E-058 預設: 外框寬 4 之節點, 半徑 ≤ bw/2 之角在外框線之直角角點、半徑大者在外框線之弧上`, smallBad.length === 0 && plain.w.size === `${SMALL.w}x${SMALL.h}`, JSON.stringify({ w: plain.w, smallBad }))
         //m: 外框盒以實測(60×80)為準, 半徑依實際寬高縮放(宣告 100×80、半徑 50 → f = min(60/100, 80/100) = 0.6)
         const mR = 50 * Math.min((plain.m.box[2] - plain.m.box[0]) / 100, (plain.m.box[3] - plain.m.box[1]) / 100, 1)
-        const mBad = CORNERS.filter((c) => {
-            const g = arcGeom(plain.m.box, c, mR)
-            const [x, y] = plain.m[c]
-            const dx = (x - g.cx) * g.ux
-            const dy = (y - g.cy) * g.uy
-            return !(near(Math.hypot(dx, dy), mR) && near(dx, dy))
-        })
+        const mBad = CORNERS.filter(c => !arcErr(plain, 'm', c, mR, BW.m).ok)
         expectOk(`E2E-058 預設: 宿主 max-width 使外框盒窄於宣告時, 角區依實際外框盒之圓弧(寬 ${plain.m.box[2] - plain.m.box[0]}, r=${mR})`, plain.m.box[2] - plain.m.box[0] === 60 && mBad.length === 0, JSON.stringify({ m: plain.m, mBad }))
         expectOk(`E2E-058 各矩形節點之實測尺寸等於宣告值`, Object.entries(RECTS).every(([id, o]) => plain[id].size === `${o.w}x${o.h}`), JSON.stringify(Object.keys(RECTS).map(id => [id, plain[id].size])))
 
-        //(3) 'box': 全部在外框盒之角(含 bw 2/3 之節點; 節點層 'arc' 之 u 仍在弧上)
+        //(3) 'box': 全部在外框線之直角角點(含 bw 0/1/2/3/4 之節點; 節點層 'arc' 之 u 仍在弧上)
         const box = await mountAt('box')
         const squares = Object.keys(box).filter(id => id !== 'u')
-        expectOk(`E2E-058 'box': 四角區中心在外框盒之角(節點層 'arc' 者除外)`, squares.every(id => atSquare(box, id)), JSON.stringify(box))
+        expectOk(`E2E-058 'box': 四角區中心在外框線之直角角點(外框盒之角往內 bw/2; 節點層 'arc' 者除外)`, squares.every(id => atSquare(box, id)), JSON.stringify(box))
         expectOk(`E2E-058 'box': 節點層 'arc' 之節點仍在弧上(覆寫 opt)`, JSON.stringify(box.u) === JSON.stringify(plain.u) && !atSquare(box, 'u'), JSON.stringify({ box: box.u, plain: plain.u }))
         expectOk(`E2E-058 兩種錨點下節點實測尺寸與外框矩形相同`, Object.keys(box).every(id => box[id].size === plain[id].size && JSON.stringify(box[id].box) === JSON.stringify(plain[id].box)), JSON.stringify({ plain, box }))
 
-        //(4) 以瀏覽器自身之圓角命中判定另證(不經上列公式): 預設 'arc' 之中心沿 45° 往內 2px 命中節點、往外 2px 不命中
+        //(4) 以瀏覽器自身之圓角命中判定作旁證(不經上列公式; 中心在外緣上之舊基準亦通過, 鑑別力在上列之量測斷言): 預設 'arc' 之中心沿 45° 往內 2px 命中節點、往外不命中
         //    先量各角區中心, 再暫把節點之子元素設 display: none, 只留節點本身(其行內 width/height 固定, 外框盒不變)受命中判定:
         //    節點之內容(資訊 popup 之觸發區所包之節點本體)於右、下兩側超出內距盒約一個外框寬, 子元素即使 pointer-events: none,
         //    右下角弧外 1.5 倍外框寬內仍命中節點本身(既有現象, 與本選項無關; 實測外框寬 2 → 3px、3 → 4.5px)。
@@ -2916,29 +2941,31 @@ const CASES = [
         //    弧上點與直角角點相距 r(√2 − 1)(半徑 14 為 5.8px), 故 2px 仍分得出兩種錨點。
         //    半徑過小之角(u 之左下 4px: 弧上點距直角角點僅 1.66px)分不出兩種錨點, 只取半徑 ≥ 8 之角
         await mountAt(null)
-        const HIT_CORNERS = Object.entries(RECTS).flatMap(([id, o]) => CORNERS.filter((c, i) => effR(o)[i] >= 8).map(c => ({ id, c })))
+        //    中心在外框線上(距外緣圓弧 bw/2): 往外取 2 + bw/2, 使該點仍在外緣之外 2px(與改前同一判定距離)
+        const HIT_CORNERS = Object.entries(RECTS).flatMap(([id, o]) => CORNERS.filter((c, i) => effR(o)[i] >= 8).map(c => ({ id, c, bw: o.bw })))
         const hits = await page.evaluate((list) => {
-            const pts = list.map(({ id, c }) => {
+            const pts = list.map(({ id, c, bw }) => {
                 const el = document.querySelector(`#host-box .vue-flow__node[data-id="${id}"]`)
                 const r = el.querySelector('.vue-flow__node-outer--' + c).getBoundingClientRect()
-                return { id, el, c, x: r.left + r.width / 2, y: r.top + r.height / 2 }
+                return { id, el, c, bw, x: r.left + r.width / 2, y: r.top + r.height / 2 }
             })
             const st = document.createElement('style')
             st.textContent = '#host-box .vue-flow__node > * { display: none !important; }'
             document.head.appendChild(st)
             const out = []
             const k = Math.SQRT1_2 * 2
-            for (const { id, el, c, x, y } of pts) {
+            for (const { id, el, c, bw, x, y } of pts) {
                 const ux = c.includes('left') ? -1 : 1
                 const uy = c.includes('top') ? -1 : 1
+                const kOut = Math.SQRT1_2 * (2 + bw / 2)
                 const inEl = document.elementFromPoint(x - ux * k, y - uy * k)
-                const outEl = document.elementFromPoint(x + ux * k, y + uy * k)
+                const outEl = document.elementFromPoint(x + ux * kOut, y + uy * kOut)
                 out.push({ id, c, inside: inEl === el, outside: outEl === el })
             }
             st.remove()
             return out
         }, HIT_CORNERS)
-        expectOk(`E2E-058 預設: 中心內側 2px 屬節點、外側 2px 不屬節點(瀏覽器之圓角命中, ${hits.length} 角)`, hits.length > 12 && hits.every(h => h.inside && !h.outside), JSON.stringify(hits.filter(h => !h.inside || h.outside)))
+        expectOk(`E2E-058 預設: 中心內側 2px 屬節點、外緣外側 2px 不屬節點(瀏覽器之圓角命中, ${hits.length} 角)`, hits.length > 12 && hits.every(h => h.inside && !h.outside), JSON.stringify(hits.filter(h => !h.inside || h.outside)))
 
         //(5) 巢狀: 'arc' 節點之內另有節點(如 node-content 內放另一個圖台)時, 內層節點之角區不得繼承外層之內縮量
         //    (CSS 自訂屬性會繼承; 樣式表於 .vue-flow__node 重設四個變數)。以同一 scoped 屬性之元素模擬內層節點(只帶 --vf-node-bw)
@@ -2968,8 +2995,8 @@ const CASES = [
             inner.remove()
             return res
         })
-        expectOk(`E2E-058 'arc' 節點內之巢狀節點: 角區不繼承外層之內縮量(仍在自身外框盒之角)`,
-            nested.scope > 0 && parseFloat(nested.outerVar) > 1 && near(nested.dx, 0) && near(nested.dy, 0), JSON.stringify(nested))
+        expectOk(`E2E-058 'arc' 節點內之巢狀節點: 角區不繼承外層之內縮量(仍在自身外框線之直角角點, 外框寬 1 → 往內 0.5)`,
+            nested.scope > 0 && parseFloat(nested.outerVar) > 1 && near(nested.dx, 0.5, TOL) && near(nested.dy, 0.5, TOL), JSON.stringify(nested))
 
         //(6) 執行期改為 'box' 再改回 'arc': [未走 UI] 改 opt 為宿主程式呼叫
         await evalHost(page, 'host.$set(host.opt, "defNodeOuterCornerAnchor", "box"); return true')
@@ -2979,6 +3006,19 @@ const CASES = [
         await page.waitForTimeout(150)
         const toArc = await centers()
         expectOk(`E2E-058 執行期改 'box' 回直角角點, 改回 'arc' 回弧上`, JSON.stringify(toBox) === JSON.stringify(box) && atSquare(toBox, 'p') && JSON.stringify(toArc) === JSON.stringify(plain) && !atSquare(toArc, 'p'), JSON.stringify({ toBox, toArc }))
+
+        //(7) 執行期改外框寬: 角區隨新外框寬移動('arc' 之 p 在新外框線之弧上、'box' 之 o 往內新的 bw/2); 改回即復原。[未走 UI] 宿主改節點資料
+        const setEdgeWidth = async (v) => {
+            await evalHost(page, 'for (const n of flow.nodes) if (n.id === "p" || n.id === "o") flow.$set(n, "edgeWidth", arg); return true', v)
+            await page.waitForTimeout(150)
+            return centers()
+        }
+        const wide = await setEdgeWidth(8)
+        const wideBad = CORNERS.filter((c, i) => !arcErr(wide, 'p', c, effR(RECTS.p)[i], 8).ok)
+        expectOk(`E2E-058 執行期把外框寬 2 改 8: 'arc' 之角區在新外框線之弧上、'box' 者往內 4; 節點尺寸不變`,
+            wideBad.length === 0 && atSquare(wide, 'o', 8) && wide.p.size === plain.p.size && wide.o.size === plain.o.size, JSON.stringify({ p: wide.p, o: wide.o, wideBad }))
+        const back = await setEdgeWidth(2)
+        expectOk(`E2E-058 外框寬改回 2: 各區位置與先前逐值相同`, JSON.stringify(back) === JSON.stringify(toArc), JSON.stringify({ back, toArc }))
     }),
 
     mkCase('E2E-059', 'marker-straight', async (page) => {

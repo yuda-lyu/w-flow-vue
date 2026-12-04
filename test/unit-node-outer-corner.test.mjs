@@ -3,15 +3,16 @@
  * C1 錨點來源: node.outerCornerAnchor → opt.defNodeOuterCornerAnchor → 'arc'(預設); 值域 'box' | 'arc', 其餘(含大小寫不同、前後空白、非字串、原型鏈名稱)視為未給。
  * C2 CSS 實際採用之圓角: 相鄰兩角半徑和超過邊長時四角同乘 f = min(1, W/(左上+右上), H/(右上+右下), W/(右下+左下), H/(左上+左下));
  *    W/H 為外框盒寬高, 非有限正數之邊不參與。
- * C3 內縮量: 'arc' 時各角 = r_eff × (1 − cos45°)(圓角弧線上 45° 之點距外框盒兩邊之距離); 'box'、非矩形、node.style 自給圓角、
- *    兩層皆未給圓角 → null(依外框盒之直角角點)。
- * C4 注入: 只為有渲染之角區寫 --vf-node-oc-tl/tr/br/bl(px); 'box'、無角區、無外圍區、圓角未知時節點根之行內樣式不含任何此類變數,
- *    且與明確 'box' 逐字相同。
+ * C3 內縮量: 'arc' 時各角 = max(0, r_eff − bw/2) × (1 − cos45°)(外框線〔中心線, 距外緣 bw/2〕之圓弧上 45° 之點,
+ *    距外框線之直角角點之距離; bw 為外框寬, 未給或無效以 0 計); 'box'、非矩形、node.style 自給圓角、兩層皆未給圓角 → null
+ *    (依外框線之直角角點)。
+ * C4 注入: 只為有渲染之角區寫 --vf-node-oc-tl/tr/br/bl(px), 值依該節點之外框寬(nodeBorderWidth: node.edgeWidth → opt.defNodeEdgeWidth → 1);
+ *    'box'、無角區、無外圍區、圓角未知時節點根之行內樣式不含任何此類變數, 且與明確 'box' 逐字相同。
  * C5 尺寸: 佈局尺寸為數值或 px 字串者依之縮放, 其餘(百分比、無單位字串〔CSS 不採用〕)取實測值。
  * C6 誤用之可觀察性: opt 層經 collectOptIssues、節點層經 reportOptIssue, 皆以 console.warn 每實例每則一次(不含傳入之值), 值仍視為未給。
  *
- * jsdom 無版面且 SFC 之 scoped 樣式不注入文件, 故「角區中心落在弧上(距弧心 = r_eff, 方向 45°)」「'box' 在直角角點」由真瀏覽器驗
- * (E2E-058); 本檔驗純函式與注入之變數。測試資料之四角半徑與寬高逐一相異, 角之錯置、邊之錯置皆可觀察。
+ * jsdom 無版面且 SFC 之 scoped 樣式不注入文件, 故「角區中心落在外框線之弧上(距弧心 = r_eff − bw/2, 方向 45°)」「'box' 在外框線之直角角點」
+ * 由真瀏覽器驗(E2E-058); 本檔驗純函式與注入之變數。測試資料之四角半徑與寬高逐一相異, 角之錯置、邊之錯置皆可觀察。
  */
 import { mount } from '@vue/test-utils'
 import WFlowVue from '../src/components/WFlowVue.vue'
@@ -24,6 +25,8 @@ import { NODE_DEFAULTS, NODE_OUTER_CORNER_ANCHORS, NODE_SETTING_KEYS } from '../
 
 //oracle: 圓角弧線上 45° 之點距兩邊之距離比例(以三角函數另算, 不取實作所用之 Math.SQRT1_2)
 const K = 1 - Math.cos(Math.PI / 4)
+//oracle: 外框線(中心線)之半徑 rc = max(0, r − bw/2) 之內縮量; 掛載之節點未給 edgeWidth 時外框寬為預設 1
+const KB = (r, bw = 1) => Math.max(0, r - bw / 2) * K
 const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
 const VAR = { 'top-left': '--vf-node-oc-tl', 'top-right': '--vf-node-oc-tr', 'bottom-right': '--vf-node-oc-br', 'bottom-left': '--vf-node-oc-bl' }
 //非預期之錨點值(大小寫、空白、非字串、陣列包裝、原型鏈名稱、空字串)
@@ -120,7 +123,7 @@ describe('C3 內縮量 outerCornerInsets', () => {
     test('半徑 0: 內縮 0(與直角同位)', () => {
         expectArrClose(outerCornerInsets({ borderRadius: 0 }, arc, 64, 50), [0, 0, 0, 0])
     })
-    test('依外框盒之直角角點(null)之情形', () => {
+    test('依外框線之直角角點(null)之情形', () => {
         expect(outerCornerInsets({ borderRadius: 14 }, { outerCornerAnchor: 'box' }, 64, 64)).toBeNull() //[box] opt 層 box
         expect(outerCornerInsets({ borderRadius: 14, outerCornerAnchor: 'box' }, arc, 64, 64)).toBeNull() //[box] node 指定 box
         for (const shape of ['diamond', 'ellipse', 'triangle-up', 'triangle-right', 'triangle-down', 'triangle-left']) {
@@ -132,6 +135,26 @@ describe('C3 內縮量 outerCornerInsets', () => {
         expect(outerCornerInsets({ borderRadius: 14, style: { 'border-radius': '9px' } }, arc, 64, 64)).toBeNull() //[style 圓角] 連字號寫法
         expect(outerCornerInsets({}, arc, 64, 64)).toBeNull() //[未給圓角] 樣式表 3px 或宿主 CSS → box
         expect(outerCornerInsets({ borderRadius: '8px' }, arc, 64, 64)).toBeNull() //[未給圓角] 無效之圓角視為未給
+    })
+    test('外框寬 bw: 依外框線(中心線)之半徑 max(0, r − bw/2)', () => {
+        const ins = outerCornerInsets({ borderRadius: 14 }, arc, 64, 64, 2)
+        expectArrClose(ins, [13 * K, 13 * K, 13 * K, 13 * K]) //[外框線] r 14、bw 2 → rc 13
+        expect(ins[0]).toBeCloseTo(3.8076, 4) //[外框線] 數值核對(距外緣共 1 + 3.8076 = 4.8076)
+        //四角相異、bw 3: 各角各自減 1.5(不錯置)
+        expectArrClose(outerCornerInsets({ borderRadius: [18, 6, 10, 14] }, arc, 120, 50, 3), [16.5, 4.5, 8.5, 12.5].map(x => x * K))
+        //需縮放: 先依 CSS 縮放外緣半徑, 再減 bw/2(f = 50/60)。若先減再縮放, 值為 (r − 1) × f, 與此不同
+        expectArrClose(outerCornerInsets({ borderRadius: [40, 32, 12, 20] }, arc, 64, 50, 2), [40, 32, 12, 20].map(x => (x * 50 / 60 - 1) * K))
+    })
+    test('外框寬 bw: r ≤ bw/2 之角內縮 0(外框線之角為直角), 他角照算; 恰高於界線者 > 0', () => {
+        expectArrClose(outerCornerInsets({ borderRadius: [1, 6, 2, 14] }, arc, 120, 50, 4), [0, 4 * K, 0, 12 * K]) //[界線] r 1 < 2 → 0; r 2 = bw/2 → 0
+        expectArrClose(outerCornerInsets({ borderRadius: [2.5, 2, 1.5, 3] }, arc, 120, 50, 4), [0.5 * K, 0, 0, 1 * K]) //[界線] 恰高於 bw/2 者照算, 不取整
+        expectArrClose(outerCornerInsets({ borderRadius: 0 }, arc, 64, 50, 3), [0, 0, 0, 0]) //[界線] 半徑 0
+    })
+    test('外框寬 bw: 未給、0 或無效 → 以 0 計(外緣之圓弧, 與舊算法同值)', () => {
+        const want = [18, 6, 10, 14].map(x => x * K)
+        for (const bw of [undefined, null, 0, -1, NaN, Infinity, -Infinity, '2', {}, true, [2]]) {
+            expectArrClose(outerCornerInsets({ borderRadius: [18, 6, 10, 14] }, arc, 120, 50, bw), want) //[無效 bw] 以 0 計
+        }
     })
     test('node.style 之空值圓角鍵不算給了(照用本套件之圓角)', () => {
         expectArrClose(outerCornerInsets({ borderRadius: [18, 6, 10, 14], style: { borderTopLeftRadius: null } }, arc, 120, 50), [18, 6, 10, 14].map(x => x * K))
@@ -159,6 +182,11 @@ describe('C4 outerCornerVars 與 C5 sizePx', () => {
     test('數值格式: 小數 4 位、去尾零', () => {
         expect(outerCornerVars({ borderRadius: 14 }, arc, ['top-right'], 64, 64)).toEqual({ '--vf-node-oc-tr': '4.1005px' }) //[格式]
         expect(outerCornerVars({ borderRadius: 0 }, arc, ['top-right'], 64, 64)).toEqual({ '--vf-node-oc-tr': '0px' }) //[格式] 0
+    })
+    test('外框寬傳入 outerCornerInsets: 值依外框線之半徑', () => {
+        expect(outerCornerVars({ borderRadius: 14 }, arc, ['top-right'], 64, 64, 2)).toEqual({ '--vf-node-oc-tr': '3.8076px' }) //[外框線] rc 13
+        const v = outerCornerVars({ borderRadius: [18, 6, 10, 14] }, arc, CORNERS, 120, 50, 3)
+        CORNERS.forEach((r, i) => expect(parseFloat(v[VAR[r]])).toBeCloseTo(KB([18, 6, 10, 14][i], 3), 4)) //[外框線] 四角各自減 1.5
     })
     test('不寫任何變數之情形: box、無角區、無外圍區、圓角未知', () => {
         expect(outerCornerVars({ borderRadius: 14 }, { outerCornerAnchor: 'box' }, CORNERS, 64, 64)).toEqual({}) //[box]
@@ -197,6 +225,9 @@ const nodes = () => [
     { id: 'e', name: 'E', position: { x: 300, y: 200 }, width: 90, height: 60, borderRadius: 15, style: { borderTopLeftRadius: '9px' } },
     { id: 'f', name: 'F', position: { x: 600, y: 200 }, width: '64px', height: '50px', borderRadius: [40, 32, 12, 20] }, //px 字串尺寸
     { id: 'g', name: 'G', position: { x: 0, y: 400 }, width: '50%', height: 50, borderRadius: [40, 32, 12, 20] }, //寬為百分比
+    { id: 'h', name: 'H', position: { x: 300, y: 400 }, width: 120, height: 50, edgeWidth: 3, borderRadius: [18, 6, 1, 14] }, //外框寬 3(右下 r 1 < 1.5 → 0)
+    { id: 'i', name: 'I', position: { x: 600, y: 400 }, width: 120, height: 50, edgeWidth: 0, borderRadius: [18, 6, 10, 14] }, //外框寬 0(外緣之圓弧)
+    { id: 'j', name: 'J', position: { x: 0, y: 600 }, width: 120, height: 50, edgeWidth: '4', borderRadius: [18, 6, 10, 14] }, //外框寬為數字字串
 ]
 const cornerSlot = (r) => function (p) {
     return this.$createElement('i', { class: `host-${r}` }, `${r}:${p.node.id}`)
@@ -227,14 +258,21 @@ describe('C4 掛載: 注入之變數', () => {
         const w = mountFlow(slotsOf(CORNERS))
         await tick(w)
         CORNERS.forEach((r, i) => {
-            expect(parseFloat(varOf(w, 'a', VAR[r]))).toBeCloseTo([18, 6, 10, 14][i] * K, 4) //[注入] a 四角各自之值
-            expect(parseFloat(varOf(w, 'b', VAR[r]))).toBeCloseTo([40, 32, 12, 20][i] * (50 / 60) * K, 4) //[注入] b 依縮放後之半徑
-            expect(parseFloat(varOf(w, 'f', VAR[r]))).toBeCloseTo([40, 32, 12, 20][i] * (50 / 60) * K, 4) //[尺寸] px 字串照樣縮放
+            expect(parseFloat(varOf(w, 'a', VAR[r]))).toBeCloseTo(KB([18, 6, 10, 14][i]), 4) //[注入] a 四角各自之值(外框寬預設 1)
+            expect(parseFloat(varOf(w, 'b', VAR[r]))).toBeCloseTo(KB([40, 32, 12, 20][i] * (50 / 60)), 4) //[注入] b 依縮放後之半徑
+            expect(parseFloat(varOf(w, 'f', VAR[r]))).toBeCloseTo(KB([40, 32, 12, 20][i] * (50 / 60)), 4) //[尺寸] px 字串照樣縮放
             //g: 寬 50% 取實測寬(jsdom offsetWidth 0 → 視為未知, 寬向不參與), 高 50 → 左邊 50/60 最緊
-            expect(parseFloat(varOf(w, 'g', VAR[r]))).toBeCloseTo([40, 32, 12, 20][i] * (50 / 60) * K, 4) //[尺寸] 非 px 寬不致出錯
+            expect(parseFloat(varOf(w, 'g', VAR[r]))).toBeCloseTo(KB([40, 32, 12, 20][i] * (50 / 60)), 4) //[尺寸] 非 px 寬不致出錯
+            expect(parseFloat(varOf(w, 'h', VAR[r]))).toBeCloseTo(KB([18, 6, 1, 14][i], 3), 4) //[外框寬] edgeWidth 3 → 各角減 1.5, 右下為 0
+            expect(parseFloat(varOf(w, 'i', VAR[r]))).toBeCloseTo([18, 6, 10, 14][i] * K, 4) //[外框寬] edgeWidth 0 → 外緣之圓弧
+            expect(parseFloat(varOf(w, 'j', VAR[r]))).toBeCloseTo(KB([18, 6, 10, 14][i], 4), 4) //[外框寬] 數字字串 '4' → 減 2(與 --vf-node-bw 同一解析)
             for (const id of ['c', 'd', 'e']) expect(varOf(w, id, VAR[r])).toBe('') //[box] 菱形、未給圓角、style 自給圓角 → 不注入
         })
+        expect(varOf(w, 'h', '--vf-node-oc-br')).toBe('0px') //[界線] r ≤ bw/2 之角寫 0px(非不寫)
         expect(varOf(w, 'a', '--vf-node-bw')).toBe('1px') //[不變] --vf-node-bw 照舊注入
+        expect(varOf(w, 'h', '--vf-node-bw')).toBe('3px') //[不變] 角區之 CSS 以同一外框寬減其一半
+        expect(varOf(w, 'j', '--vf-node-bw')).toBe('4px')
+        expect(varOf(w, 'c', '--vf-node-bw')).toBe('0px') //[SVG 形狀] 容器外框寬 0 → 角區之 CSS 減 0
         //g: 實測寬(jsdom 無版面, 以該節點根元素之 offsetWidth 模擬量得 54px; 經 reportDimensions 寫入實測快取)→ 上邊 54/72 = 0.75 成為最緊之邊
         const gw = w.findAllComponents(NodeWrapper).wrappers.find(x => x.props('node').id === 'g')
         Object.defineProperty(gw.element, 'offsetWidth', { configurable: true, get: () => 54 })
@@ -242,7 +280,7 @@ describe('C4 掛載: 注入之變數', () => {
         await tick(w, 3)
         expect(gw.vm.cachedW).toBe(54) //前提: 實測快取已為 54
         CORNERS.forEach((r, i) => {
-            expect(parseFloat(varOf(w, 'g', VAR[r]))).toBeCloseTo([40, 32, 12, 20][i] * 0.75 * K, 4) //[尺寸] 非 px 寬取實測值參與縮放
+            expect(parseFloat(varOf(w, 'g', VAR[r]))).toBeCloseTo(KB([40, 32, 12, 20][i] * 0.75), 4) //[尺寸] 非 px 寬取實測值參與縮放
         })
         //f: 宣告寬 64px 而實測 40px(宿主 max-width 之類)→ 以實測 40 縮放(上邊 40/72 最緊), 不用宣告值
         const fw = w.findAllComponents(NodeWrapper).wrappers.find(x => x.props('node').id === 'f')
@@ -251,7 +289,7 @@ describe('C4 掛載: 注入之變數', () => {
         await tick(w, 3)
         expect(fw.vm.cachedW).toBe(40) //前提
         CORNERS.forEach((r, i) => {
-            expect(parseFloat(varOf(w, 'f', VAR[r]))).toBeCloseTo([40, 32, 12, 20][i] * (40 / 72) * K, 4) //[尺寸] 實測為準
+            expect(parseFloat(varOf(w, 'f', VAR[r]))).toBeCloseTo(KB([40, 32, 12, 20][i] * (40 / 72)), 4) //[尺寸] 實測為準
         })
         w.destroy()
     })
@@ -267,8 +305,8 @@ describe('C4 掛載: 注入之變數', () => {
     test('只給兩角: 只注入該兩角', async () => {
         const w = mountFlow(slotsOf(['top-right', 'bottom-left', 'top']))
         await tick(w)
-        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tr'))).toBeCloseTo(6 * K, 4) //[注入] 右上
-        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-bl'))).toBeCloseTo(14 * K, 4) //[注入] 左下
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tr'))).toBeCloseTo(KB(6), 4) //[注入] 右上
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-bl'))).toBeCloseTo(KB(14), 4) //[注入] 左下
         expect(varOf(w, 'a', '--vf-node-oc-tl')).toBe('') //[注入] 未渲染之角不寫
         expect(varOf(w, 'a', '--vf-node-oc-br')).toBe('') //[注入] 未渲染之角不寫
         w.destroy()
@@ -285,7 +323,7 @@ describe('C4 掛載: 注入之變數', () => {
         ns2[0].outerCornerAnchor = 'arc' //opt box, 節點 arc
         const w2 = mountFlow(slotsOf(CORNERS), { defNodeOuterCornerAnchor: 'box' }, ns2)
         await tick(w2)
-        expect(parseFloat(varOf(w2, 'a', '--vf-node-oc-tl'))).toBeCloseTo(18 * K, 4) //[來源] node arc 蓋 opt box
+        expect(parseFloat(varOf(w2, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(18), 4) //[來源] node arc 蓋 opt box
         expect(varOf(w2, 'b', '--vf-node-oc-tl')).toBe('') //對照: 他節點照 opt box
         w2.destroy()
     })
@@ -297,10 +335,30 @@ describe('C4 掛載: 注入之變數', () => {
         expect(varOf(w, 'a', '--vf-node-oc-tl')).toBe('') //前提: box
         w.vm.nodes[0].outerCornerAnchor = 'arc'
         await tick(w)
-        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(18 * K, 4) //[反應性] 改為 arc
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(18), 4) //[反應性] 改為 arc
         w.vm.nodes[0].borderRadius = [24, 6, 10, 14]
         await tick(w)
-        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(24 * K, 4) //[反應性] 半徑改變
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(24), 4) //[反應性] 半徑改變
+        w.vm.$set(w.vm.nodes[0], 'edgeWidth', 5)
+        await tick(w)
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(24, 5), 4) //[反應性] 外框寬改變亦即時反映
+        expect(varOf(w, 'a', '--vf-node-bw')).toBe('5px') //[反應性] 與 CSS 所減之寬同步
+        w.destroy()
+    })
+    test('外框寬之來源: node.edgeWidth → opt.defNodeEdgeWidth → 1; 執行期改 opt 即時反映', async () => {
+        const ns = nodes() //a 未給 edgeWidth(取 opt 層), h 自給 3(蓋過 opt 層)
+        const w = mountFlow(slotsOf(CORNERS), { defNodeEdgeWidth: 4 }, ns)
+        await tick(w)
+        CORNERS.forEach((r, i) => {
+            expect(parseFloat(varOf(w, 'a', VAR[r]))).toBeCloseTo(KB([18, 6, 10, 14][i], 4), 4) //[外框寬] opt 層 4 → 減 2
+            expect(parseFloat(varOf(w, 'h', VAR[r]))).toBeCloseTo(KB([18, 6, 1, 14][i], 3), 4) //[外框寬] node 層 3 蓋 opt 層 4
+        })
+        expect(varOf(w, 'a', '--vf-node-bw')).toBe('4px')
+        w.vm.opt.defNodeEdgeWidth = 6
+        await tick(w)
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(18, 6), 4) //[反應性] opt 層改變
+        expect(varOf(w, 'a', '--vf-node-bw')).toBe('6px')
+        expect(parseFloat(varOf(w, 'h', '--vf-node-oc-tl'))).toBeCloseTo(KB(18, 3), 4) //[反應性] node 層自給者不受影響
         w.destroy()
     })
     test(`'box'、無外圍區、只有邊區、只有 node-content: 不寫任何角區變數, 行內樣式與明確 'box' 逐字相同`, async () => {
@@ -333,6 +391,8 @@ describe('C6 誤用之可觀察性(不靜默回退)', () => {
     const OPT_MSG = `invalid opt.defNodeOuterCornerAnchor: must be one of 'box', 'arc', using default 'arc'`
     const NODE_MSG = `invalid node.outerCornerAnchor: must be one of 'box', 'arc', using opt.defNodeOuterCornerAnchor`
     const mine = (warn) => warn.mock.calls.map(c => String(c[0])).filter(m => m.indexOf('OuterCornerAnchor') >= 0)
+    //案末之 mockRestore 於斷言失敗時不會執行, 後續案讀到殘留之警告而連帶失敗; 於每案後一律還原
+    afterEach(() => jest.restoreAllMocks())
 
     test('collectOptIssues: 無效值一則訊息; 有效值、未給、null 無訊息; 不含傳入之值', () => {
         for (const v of BAD_ANCHORS) expect(collectOptIssues({ defNodeOuterCornerAnchor: v })).toEqual([OPT_MSG]) //[誤用] 無效值
@@ -350,7 +410,7 @@ describe('C6 誤用之可觀察性(不靜默回退)', () => {
         const w = mountFlow(slotsOf(CORNERS), { defNodeOuterCornerAnchor: 'Box' })
         await tick(w)
         expect(mine(warn)).toEqual(['[w-flow-vue] ' + OPT_MSG]) //[誤用] 一則、一次
-        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(18 * K, 4) //[誤用] 值視為未給 → 預設 arc
+        expect(parseFloat(varOf(w, 'a', '--vf-node-oc-tl'))).toBeCloseTo(KB(18), 4) //[誤用] 值視為未給 → 預設 arc
         w.destroy()
         warn.mockRestore()
     })

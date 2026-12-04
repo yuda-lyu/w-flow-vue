@@ -77,5 +77,8 @@
 - **真瀏覽器量箭頭進入角,用 `getPointAtLength` 自尖端量弧長,不讀 `d` 字串**(2026-12-04):尖端 = 端點;距尖端 L(L 取自頁面上 `<marker>` 之 `markerWidth × (refX − 底邊x) / viewBox 寬`,不經原始碼函式)之點應在中軸上;切線取 L 與 L+0.5 兩點(曲率造成約 1° 之餘量,容差取 2°),關閉選項時同法量得相鄰列 40°,有鑑別力.
 - **CSS 變數預設會繼承**(2026-12-04,四角錨點):節點根寫的 `--vf-node-oc-*` 會傳給巢狀於其內之另一個圖台之節點,樣式表須在 `.vue-flow__node` 先歸零;e2e 以插入同 scoped 屬性之元素模擬巢狀並附前提斷言(外層變數 > 1px).
 - **無單位之數字字串(`node.width: '64'`)CSS 不採用**:`style.width = '64'` 在標準模式被忽略,實際寬為 auto;凡把宣告尺寸當實際尺寸用之計算,只收數值與帶 `px` 之字串,其餘取實測.
+- **「在框線上」的基準是外框中心線,不是外框盒外緣**(2026-12-04,Gitea #297):角標中心要壓在使用者看得到的線上;以外緣起算者偏外 bw/2(直角)或 bw/(2√2)(圓角).改基準時要掃**全部敘述**——原型漏了 spec §13.2 slot 表格列「即外框盒之角」.量測容差須小於兩種基準之差(bw 1 時只差 0.5px,舊容差 0.5px 分不出).
+- **CSS 站點只有真瀏覽器分得出**:jsdom 不套 scoped 樣式,`calc` 之 4 角 × 2 軸共 8 個站點逐一變異、以 e2e 擊殺(2026-12-04,13 項);單元測試只能守「寫了什麼變數」.
+- **瀏覽器把非整數外框寬取整**(headless shell 實測:`border-width` 0.5px → used 1px、1.5px → 1px,與 `deviceScaleFactor` 無關):以宣告值定位者偏差 < 0.65px;整數寬 ≤ 0.011px.探測以 `setContent` + `addScriptTag(content)` 掛 UMD、`--host-resolver-rules=MAP * ~NOTFOUND`,不連網.
 - **demo 沒有的用法,e2e 可在 demo 頁內另掛一個以 render 函式給 slot 之實例**(2026-12-04,`test/tools/e2eHostFlow.mjs`):元件建構子取自 demo 之 WFlowVue 實例(`vm.constructor`),Vue 取自根實例,樣式沿用 dev server 之同一份編譯產物;不必新增示範分頁(新增分頁會改動全頁標準圖).
 - **並行首次安裝**:兩個入口(jest 之兩個 api 檔各一子行程)同時於空夾首次啟動時,Playwright 之安裝鎖使只有一個行程真下載(3 項:headless shell、FFmpeg、Winldd),另一個等候後 0 項;模擬時以 `PLAYWRIGHT_BROWSERS_PATH` 指空夾,不動使用者層之 `%LOCALAPPDATA%/ms-playwright`.
