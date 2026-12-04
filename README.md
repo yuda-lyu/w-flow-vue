@@ -122,6 +122,20 @@ import { NODE_SETTING_GROUPS, CONN_SETTING_GROUPS, visibleGroups } from 'w-flow-
 - `settingsGroups.mjs` — the grouping definition (`{ key, title, fields }`, array order is display order) plus `visibleGroups(groups, excludes)`. Import it to drive your own layout, or to decide which fields to exclude.
 These are `.vue` / `.mjs` sources, so your build must handle Vue 2 SFCs (the same way this package consumes `w-component-vue`). The prebuilt `dist/w-flow-vue.umd.js` bundle only exports the `WFlowVue` component itself.
 
+## Arrows on bezier connections
+
+A bezier connection enters its arrow head straight: the curve stops at the arrow's base and the last arrow-length segment (`size × 10 / 12`) is drawn straight along the side's normal, so the line goes into the triangle through the middle of its base instead of cutting in through a slanted side or a corner.
+
+| Option | Field | Default | Description |
+|---|---|---|---|
+| `opt.defConnMarkerStraight` | `conn.markerStraight` | `true` | `false` draws the curve all the way to the endpoint (the old look). `true` / `false` only. |
+
+- Applies only to `bezier` connections (including those with waypoints), and only to an end that has an arrow (`arrow` or `arrowclosed`). `straight`, `step` and `smoothstep` are unaffected, as is the preview line while you draw a connection (it has no arrow).
+- The label keeps its usual formula, computed from the shortened curve, so it moves by a few pixels.
+- The connection settings popup has no switch for it; set it in your data or with `opt`.
+- `undefined` / `null` mean "not set" and are silent. Any other value (`'true'`, `1`, …) is also treated as not set — the connection falls back to `opt`, `opt` falls back to `true` — and is reported once with `console.warn` (`[w-flow-vue] invalid opt.defConnMarkerStraight: …` / `invalid conn.markerStraight: …`).
+- When two ends are closer than about twice the arrow length, the curve may overlap the straight segment; the line still enters the arrow straight.
+
 ## Node appearance, custom node content, info popups and fitView
 
 ### Options
@@ -129,9 +143,11 @@ These are `.vue` / `.mjs` sources, so your build must handle Vue 2 SFCs (the sam
 | Key | Default | Description |
 |---|---|---|
 | `opt.defNodeBorderRadius` | not set | Corner radius of rectangle nodes in px: one number, or `[topLeft, topRight, bottomRight, bottomLeft]`. Per node: `node.borderRadius` (same forms). |
+| `opt.defNodeOuterCornerAnchor` | `'arc'` | Where the four corner slots (`node-top-left` …) are centered: `'arc'` = the point at 45° on the rounded corner's arc, `'box'` = the square corner of the node's outer border. Per node: `node.outerCornerAnchor` (same values). |
 | `opt.nodesInfoPopupEnabled` | `true` | Set `false` to stop node clicks from opening the info popup. |
 | `opt.connsInfoPopupEnabled` | `true` | Same for connection labels. |
 
+- **Corner slot anchor**: with `'arc'` each corner slot moves inward along the diagonal by `r × (1 − 1/√2)` (`r` = that corner's radius; about 4.1px for 14px), so a badge sits on the visible outline instead of floating outside it. When adjacent radii add up to more than a side, they are scaled down the way CSS does it, and the anchor follows the scaled arc. Only rectangle nodes whose radius comes from `node.borderRadius` / `opt.defNodeBorderRadius` move; when the package does not know the radius (only the stylesheet's 3px, your own CSS, or a radius in `node.style`) and for diamond, ellipse and triangle shapes, the anchor stays on the square corner. `undefined` / `null` mean "not set" and are silent; any other value is treated as not set — the node falls back to `opt`, `opt` falls back to `'arc'` — and is reported once with `console.warn`. The settings popups have no field for it. Nested flows are not affected by an outer flow's setting.
 - **Corner radius**: values are numbers `>= 0` (numeric strings are accepted). When neither the node nor `opt` gives a valid value, nothing is written inline and the stylesheet default (3px) applies, so your own CSS keeps working. If `node.style` sets a border radius (shorthand or any single corner), it wins and these options are skipped for that node. Diamond, ellipse and triangle shapes ignore both.
 - **Info popup switches**: only an explicit `false` turns a popup off. Clicks still select the element and emit `node-click` / `conn-click`; `openNodeInfoPopup()` / `openConnInfoPopup()` return `false`; `panToNode(id, { openPopup: true })` pans without opening. Turning a switch off at runtime closes an open popup. Declare the key in `opt` from the start if you plan to change it later (Vue 2 cannot detect new properties).
 
@@ -157,7 +173,7 @@ All slots are scoped slots with the scope `{ node, selected, hovered }`:
 |---|---|
 | `node-content` | Inside the node box, replacing the `node.name` text. The content area has no padding, centers its children (flex) and does not clip. |
 | `node-top`, `node-right`, `node-bottom`, `node-left` | Outside that side, touching it and centered on it. The box is `width: max-content`; set `max-width` on your own element to wrap. |
-| `node-top-left`, `node-top-right`, `node-bottom-right`, `node-bottom-left` | Centered on that corner (for status badges). |
+| `node-top-left`, `node-top-right`, `node-bottom-right`, `node-bottom-left` | Centered on that corner (for status badges): on the rounded corner's arc by default, on the square corner with `opt.defNodeOuterCornerAnchor: 'box'` or when the node has no rounded corner given to the package. |
 
 - Slots you do not provide render nothing; without `node-content` the node shows `node.name` as before.
 - The eight outer slots never change the node's size: connection endpoints, `fitView`, `panToNode` and box selection still use the node box. Outer content can therefore extend past the area `fitView` frames — leave room with `opt.fitViewPadding`. Positions are measured from the node's outer border using its declared `edgeWidth`. For non-rectangle shapes they follow the bounding box (like the resize corners), so diamond/ellipse corner badges sit away from the outline.
@@ -180,6 +196,11 @@ flow.fitView(40, {
 - `nodeIds`, `maxZoom` and `duration` accept numeric strings where numbers are expected; an invalid value is ignored (the default is used) — pass `debug: true` to be warned about it. `padding` follows its existing rule (numbers only).
 - If `opt.width` / `opt.height` changes while a `fitView` animation is running, the target is recomputed for the new size and the animation continues for the remaining time. The `resize` event emitted at that moment carries the current mid-animation `viewport`; the final value arrives with the following `viewport-change`. Any later gesture, `fitView` or `panToNode` takes over (`setViewport` does not stop an animation, as before). Without a running `fitView` animation, a resize keeps the old center as before.
 - The `resize` event is emitted before the canvas is re-rendered at the new size. If your handler calls `fitView` or `panToNode`, wrap it in `this.$nextTick(...)` so it measures the new size.
+
+## Breaking changes
+
+- **Bezier connections with arrows now enter the arrow straight** (`conn.markerStraight` / `opt.defConnMarkerStraight`, default `true`). The curve ends at the arrow's base, so such connections look slightly different and their labels move by a few pixels. To keep the old geometry, set `opt.defConnMarkerStraight: false` (a connection that sets `markerStraight: true` still overrides it; see [Arrows on bezier connections](#arrows-on-bezier-connections)).
+- **Corner slots follow rounded corners** (`opt.defNodeOuterCornerAnchor`, default `'arc'`). On rectangle nodes with a radius from `node.borderRadius` / `opt.defNodeBorderRadius`, the contents of `node-top-left` … move inward onto the corner arc. To keep them on the square corner, set `opt.defNodeOuterCornerAnchor: 'box'` (a node that sets `outerCornerAnchor: 'arc'` still overrides it).
 
 ## Touch support
 

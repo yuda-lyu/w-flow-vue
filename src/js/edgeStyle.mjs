@@ -46,6 +46,18 @@ export function effectiveAnimated(conn, defConn) {
     return c.animated !== undefined ? !!c.animated : !!d.animated
 }
 
+/**
+ * markerStraight(箭頭段取直): conn → defConn → CONN_DEFAULTS.markerStraight; 只認布林,
+ * undefined / null / 其他型別視為未給(回退下一層; 誤用之告知由 EdgeWrapper 與 collectOptIssues 處理)
+ */
+export function effectiveMarkerStraight(conn, defConn) {
+    const c = conn || {}
+    const d = defConn || {}
+    if (typeof c.markerStraight === 'boolean') return c.markerStraight
+    if (typeof d.markerStraight === 'boolean') return d.markerStraight
+    return CONN_DEFAULTS.markerStraight
+}
+
 /** 根 <g> 之 class 陣列 */
 export function computeEdgeClasses(conn, defConn, state) {
     const c = conn || {}

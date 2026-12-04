@@ -128,7 +128,8 @@ import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
 import pointerGesture from '../mixins/pointerGesture.mjs'
-import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius } from '../../js/nodeStyle.mjs'
+import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius, isOuterCornerAnchor, outerCornerVars, boxSide } from '../../js/nodeStyle.mjs'
+import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
 
 export default {
@@ -142,6 +143,8 @@ export default {
         getViewportZoom: { default: () => () => 1 },
         //進行中手勢(一次一手勢, spec/流程_互動契約.md §5): 有手勢時不啟動縮放/拖曳
         getActiveGesture: { default: () => () => null },
+        //資料欄位誤用之告知(WFlowVue.warnOptIssues, 每實例同一則一次; 單獨掛載時不告知)
+        reportOptIssue: { default: () => () => {} },
     },
     props: {
         node: { type: Object, required: true },
@@ -219,6 +222,11 @@ export default {
             if (!fns) return []
             return OUTER_REGIONS.filter(r => typeof fns[r] === 'function')
         },
+        //node.outerCornerAnchor 給了而無效(undefined / null 為未給): 回退 opt 層, 另經 reportOptIssue 告知(見 watch)
+        outerCornerAnchorInvalid() {
+            const v = this.node.outerCornerAnchor
+            return v !== undefined && v !== null && !isOuterCornerAnchor(v)
+        },
         //宿主 slot 之 scope: 節點資料與本節點之選取/hover 態(供宿主依態變化呈現)
         slotScope() {
             return { node: this.node, selected: this.selected, hovered: this.hovered }
@@ -253,6 +261,11 @@ export default {
             const h = (g && g.height !== undefined) ? g.height : (n.height || declared.height)
             //圓角(僅矩形, 有給才寫; nodeStyle.nodeBorderRadius): 宿主以 node.style 給任一圓角者整組不寫(宿主優先)
             const radius = hasStyleRadius(n.style) ? null : nodeBorderRadius(n, d)
+            //外圍四角區之錨點變數(nodeStyle.outerCornerVars): 只在 'arc' 且有角區、圓角已知時寫出, 否則為空物件。
+            //圓角之縮放依外框盒寬高(nodeStyle.boxSide: 實測為準, cachedW/H 為 offsetWidth/Height 即外框盒; 未量到時取宣告之 px 值)
+            const cornerVars = this.outerRegions.length
+                ? outerCornerVars(n, d, this.outerRegions, boxSide(w, this.cachedW), boxSide(h, this.cachedH))
+                : {}
             const style = {
                 transform: `translate(${px}px, ${py}px)`,
                 zIndex: n.zIndex || 0,
@@ -262,6 +275,7 @@ export default {
                 ...(radius !== null ? { borderRadius: radius } : {}),
                 //容器外框(CSS border)寬(只在有外圍區時注入): 外圍區以此外推至外框盒之外緣(SVG 形狀為 0, 見 nodeStyle.nodeBorderWidth)
                 ...(this.outerRegions.length ? { '--vf-node-bw': nodeBorderWidth(n, d) + 'px' } : {}),
+                ...cornerVars,
                 ...(radius !== null ? omitEmptyRadius(n.style) : (n.style || {})),
             }
             if (w) style.width = typeof w === 'number' ? `${w}px` : w
@@ -296,6 +310,13 @@ export default {
         //上鎖切換(契約 §5): 本節點持有之 document 手勢(拖曳追蹤/縮放)取消提交——縮放經 node-resize-cancel 通知 WFlowVue 清手勢與 ghost
         locked(val) {
             if (val) this.cancelLocalGestures()
+        },
+        //node.outerCornerAnchor 無效: 視為未給(回退 opt 層)之外另告知一次, 不靜默回退(訊息不含傳入之值)
+        outerCornerAnchorInvalid: {
+            immediate: true,
+            handler(val) {
+                if (val) this.reportOptIssue(FIELD_ISSUES.nodeOuterCornerAnchor)
+            },
         },
     },
     mounted() {
@@ -567,6 +588,11 @@ export default {
   text-align: center;
   white-space: nowrap;
   transition: border-color 0.2s ease, box-shadow 0.3s ease;
+  /* 外圍四角區之內縮量('arc' 時以行內樣式覆寫): 每個節點先歸零, 使巢狀於節點內之另一圖台不繼承外層節點之值(CSS 變數預設會繼承) */
+  --vf-node-oc-tl: 0px;
+  --vf-node-oc-tr: 0px;
+  --vf-node-oc-br: 0px;
+  --vf-node-oc-bl: 0px;
 }
 .vue-flow__node:hover {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
@@ -598,10 +624,12 @@ export default {
 .vue-flow__node-outer--bottom { top: calc(100% + var(--vf-node-bw, 1px)); left: 50%; transform: translateX(-50%); }
 .vue-flow__node-outer--left { right: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: right; }
 .vue-flow__node-outer--right { left: calc(100% + var(--vf-node-bw, 1px)); top: 50%; transform: translateY(-50%); text-align: left; }
-.vue-flow__node-outer--top-left { top: calc(-1 * var(--vf-node-bw, 1px)); left: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(-50%, -50%); }
-.vue-flow__node-outer--top-right { top: calc(-1 * var(--vf-node-bw, 1px)); right: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(50%, -50%); }
-.vue-flow__node-outer--bottom-right { bottom: calc(-1 * var(--vf-node-bw, 1px)); right: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(50%, 50%); }
-.vue-flow__node-outer--bottom-left { bottom: calc(-1 * var(--vf-node-bw, 1px)); left: calc(-1 * var(--vf-node-bw, 1px)); transform: translate(-50%, 50%); }
+/* 四角: --vf-node-oc-xx 為該角之內縮量(opt.defNodeOuterCornerAnchor / node.outerCornerAnchor 為 'arc' 且圓角已知時由 wrapperStyle 注入,
+   = 圓角弧線上 45° 之點距外框盒兩邊之距離), 未注入即 0(中心對齊外框盒之直角角點) */
+.vue-flow__node-outer--top-left { top: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px)); left: calc(var(--vf-node-oc-tl, 0px) - var(--vf-node-bw, 1px)); transform: translate(-50%, -50%); }
+.vue-flow__node-outer--top-right { top: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px)); right: calc(var(--vf-node-oc-tr, 0px) - var(--vf-node-bw, 1px)); transform: translate(50%, -50%); }
+.vue-flow__node-outer--bottom-right { bottom: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px)); right: calc(var(--vf-node-oc-br, 0px) - var(--vf-node-bw, 1px)); transform: translate(50%, 50%); }
+.vue-flow__node-outer--bottom-left { bottom: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px)); left: calc(var(--vf-node-oc-bl, 0px) - var(--vf-node-bw, 1px)); transform: translate(-50%, 50%); }
 
 /* Settings icon anchor (positioning only) */
 /* click/dblclick 模式: 錨區只供 popup 定位, 齒輪 icon 不可見亦不可點 */

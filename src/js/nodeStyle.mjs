@@ -4,6 +4,7 @@
 import isenum from 'wsemi/src/isenum.mjs'
 import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { resolveNodeSize } from './geometry.mjs'
+import { NODE_DEFAULTS, NODE_OUTER_CORNER_ANCHORS } from './defaults.mjs'
 
 export const SHAPES = ['rectangle', 'diamond', 'ellipse', 'triangle-up', 'triangle-right', 'triangle-down', 'triangle-left']
 
@@ -30,14 +31,119 @@ export function parseBorderRadius(v) {
 }
 
 /**
- * 節點之圓角(CSS 簡寫字串): node.borderRadius → defNode.borderRadius(opt.defNodeBorderRadius); 僅矩形適用。
- * 回傳 null 表示不寫行內樣式: 非矩形(菱形/橢圓/三角之外框由 SVG 繪製, 容器圓角固定為 0), 或兩層皆未給/無效
- * (此時由 NodeWrapper 樣式表之預設 3px 決定, 宿主自身之 CSS 亦照常作用)
+ * 節點之圓角四值(px, [左上, 右上, 右下, 左下]): node.borderRadius → defNode.borderRadius(opt.defNodeBorderRadius); 僅矩形適用。
+ * 回傳 null: 非矩形(菱形/橢圓/三角之外框由 SVG 繪製, 容器圓角固定為 0), 或兩層皆未給/無效
+ */
+export function nodeBorderRadii(node, defNode) {
+    if (nodeShape(node, defNode) !== 'rectangle') return null
+    return parseBorderRadius(node && node.borderRadius) || parseBorderRadius(defNode && defNode.borderRadius)
+}
+
+/**
+ * 節點之圓角(CSS 簡寫字串, 由 nodeBorderRadii 組成)。
+ * 回傳 null 表示不寫行內樣式(此時由 NodeWrapper 樣式表之預設 3px 決定, 宿主自身之 CSS 亦照常作用)
  */
 export function nodeBorderRadius(node, defNode) {
-    if (nodeShape(node, defNode) !== 'rectangle') return null
-    const r = parseBorderRadius(node && node.borderRadius) || parseBorderRadius(defNode && defNode.borderRadius)
+    const r = nodeBorderRadii(node, defNode)
     return r ? r.map(x => x + 'px').join(' ') : null
+}
+
+/** 外圍四角區之錨點值是否有效('box' | 'arc'; 只認值域內之字串) */
+export function isOuterCornerAnchor(v) {
+    return typeof v === 'string' && NODE_OUTER_CORNER_ANCHORS.indexOf(v) >= 0
+}
+
+/**
+ * 外圍四角區之錨點: node.outerCornerAnchor → defNode.outerCornerAnchor(opt.defNodeOuterCornerAnchor)→ NODE_DEFAULTS;
+ * 無效值視為未給(回退上一層)。'arc' = 圓角弧線上 45° 之點(見 outerCornerInsets); 'box' = 外框盒之直角角點
+ */
+export function nodeOuterCornerAnchor(node, defNode) {
+    const v = node && node.outerCornerAnchor
+    if (isOuterCornerAnchor(v)) return v
+    const d = defNode && defNode.outerCornerAnchor
+    if (isOuterCornerAnchor(d)) return d
+    return NODE_DEFAULTS.outerCornerAnchor
+}
+
+/**
+ * CSS 實際採用之圓角(px, [左上, 右上, 右下, 左下]): 相鄰兩角之半徑和超過所在邊長時, 四角同乘一個比例
+ * f = min(1, W/(左上+右上), H/(右上+右下), W/(右下+左下), H/(左上+左下))(CSS Backgrounds 3〈Overlapping Curves〉);
+ * W / H 為外框盒(border-box)寬高, 非有限正數之邊不參與(視為不限制)
+ */
+export function effectiveBorderRadii(radii, w, h) {
+    const len = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? v : null
+    const W = len(w)
+    const H = len(h)
+    let f = 1
+    const side = (l, a, b) => {
+        if (l !== null && a + b > 0) f = Math.min(f, l / (a + b))
+    }
+    side(W, radii[0], radii[1])
+    side(H, radii[1], radii[2])
+    side(W, radii[2], radii[3])
+    side(H, radii[0], radii[3])
+    return radii.map(x => x * f)
+}
+
+/**
+ * 外圍四角區之內縮量(px, [左上, 右上, 右下, 左下]): 圓角弧線上 45° 之點距外框盒兩邊之距離 = r × (1 − 1/√2), r 為 CSS 實際採用之半徑。
+ * 回傳 null 表示依外框盒之直角角點('box'): 錨點為 'box'、非矩形(SVG 形狀以外接矩形為準)、node.style 自給圓角(實際值未知),
+ * 或兩層皆未給圓角(由樣式表或宿主 CSS 決定, 實際值未知)
+ */
+export function outerCornerInsets(node, defNode, w, h) {
+    if (nodeOuterCornerAnchor(node, defNode) !== 'arc') return null
+    if (hasStyleRadius(node && node.style)) return null
+    const r = nodeBorderRadii(node, defNode)
+    if (!r) return null
+    const k = 1 - Math.SQRT1_2
+    return effectiveBorderRadii(r, w, h).map(x => x * k)
+}
+
+//外圍四角區 → [CSS 變數名, 內縮量陣列之索引]
+const OUTER_CORNER_VARS = {
+    'top-left': ['--vf-node-oc-tl', 0],
+    'top-right': ['--vf-node-oc-tr', 1],
+    'bottom-right': ['--vf-node-oc-br', 2],
+    'bottom-left': ['--vf-node-oc-bl', 3],
+}
+
+/**
+ * 外圍四角區之定位變數(供 NodeWrapper 行內注入): 只為 regions 中有渲染之角區、且 outerCornerInsets 不為 null 時寫出,
+ * 否則回傳空物件(不寫任何行內樣式, 角區照樣式表依外框盒之角定位)
+ */
+export function outerCornerVars(node, defNode, regions, w, h) {
+    const corners = (regions || []).filter(r => Object.prototype.hasOwnProperty.call(OUTER_CORNER_VARS, r))
+    if (corners.length === 0) return {}
+    const ins = outerCornerInsets(node, defNode, w, h)
+    if (!ins) return {}
+    const out = {}
+    for (const r of corners) {
+        const [name, i] = OUTER_CORNER_VARS[r]
+        out[name] = `${ins[i].toFixed(4).replace(/\.?0+$/, '')}px`
+    }
+    return out
+}
+
+/**
+ * 外框盒之一邊(px): 實測值(offsetWidth / offsetHeight)為準——宿主之 min/max-width 等 CSS 可使實際外框盒異於宣告值
+ * (與 geometry.resolveNodeSize 之「實測 → 宣告」同一優先序); 兩者相差不足 1px(整數化之誤差)時取宣告值保留小數;
+ * 未量到(0 / null)時取宣告值。回傳 null 表示未知
+ */
+export function boxSide(declared, measured) {
+    const d = sizePx(declared)
+    if (typeof measured !== 'number' || !(measured > 0)) return d
+    return (d !== null && Math.abs(measured - d) < 1) ? d : measured
+}
+
+/**
+ * 佈局尺寸值 → px 數值: 數值, 或帶 'px' 單位之字串; 其餘回傳 null(百分比、auto, 以及無單位之數字字串——
+ * 後者於 CSS 為無效值, 瀏覽器不採用, 須改取實測值)
+ */
+export function sizePx(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null
+    if (typeof v !== 'string') return null
+    const m = /^\s*(\d+(?:\.\d+)?|\.\d+)px\s*$/i.exec(v)
+    return m ? Number(m[1]) : null
 }
 
 //圓角類之 style 鍵(簡寫或任一分角, camelCase 或連字號寫法)

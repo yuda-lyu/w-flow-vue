@@ -116,6 +116,15 @@ export function markerDef(spec) {
     }
 }
 
+/**
+ * 箭頭長度(圖面 px): 尖端至底邊沿中軸之距離。與 markerDef 同一幾何——三角形於 viewBox 12 中佔 x=1..11、尖端 refX=11,
+ * 故長度 = size × 10 / 12; 改 markerDef 之 path、viewBox 或 refX 時須同步本式。無箭頭回 0。
+ * 供箭頭段取直(conn.markerStraight)使用: 曲線畫到此長度處即為底邊中點。
+ */
+export function markerLength(spec) {
+    return spec ? spec.size * 10 / 12 : 0
+}
+
 /** url(#id) 供 path 之 marker-start/marker-end; 無箭頭回 null */
 export function markerUrl(spec) {
     return spec ? `url(#${spec.id})` : null

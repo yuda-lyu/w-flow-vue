@@ -145,7 +145,20 @@ function getControlOffset(distance, position) {
 }
 
 /**
+ * 箭頭段取直之位移: 該端沿外向法線退出 len(px); 0、非數值、負值或方位無法向量者回 null(不取直)
+ */
+function straightOffset(len, position) {
+    const n = Number(len)
+    if (!Number.isFinite(n) || n <= 0) return null
+    const o = getControlOffset(n, position)
+    return (o.x === 0 && o.y === 0) ? null : o
+}
+
+/**
  * Get bezier curve path.
+ * sourceStraight / targetStraight(px, 預設 0): 該端之箭頭段取直長度。曲線只畫到距端點該長度處(沿該端外向法線),
+ * 其後以直線接到端點, 使線由箭頭底邊中點、沿箭頭中軸進入三角形; 未給或 0 即曲線直達端點。
+ * 控制點距離 max(兩曲線端點距離 × curvature, 25) 與標籤皆以取直後之曲線端點計算。
  * @returns {{ path: string, labelX: number, labelY: number }}
  */
 export function getBezierPath({
@@ -153,16 +166,26 @@ export function getBezierPath({
     targetX, targetY, targetPosition = 'top',
     curvature = 0.25,
     points,
+    sourceStraight = 0,
+    targetStraight = 0,
 }) {
+    //箭頭段取直: 曲線端點(cs / ct)內縮至箭頭底邊, head / tail 為兩端之直線段(不取直時 cs / ct 即原端點, 兩段為空字串)
+    const so = straightOffset(sourceStraight, sourcePosition)
+    const to = straightOffset(targetStraight, targetPosition)
+    const cs = { x: sourceX + (so ? so.x : 0), y: sourceY + (so ? so.y : 0) }
+    const ct = { x: targetX + (to ? to.x : 0), y: targetY + (to ? to.y : 0) }
+    const head = so ? ` L ${cs.x},${cs.y}` : ''
+    const tail = to ? ` L ${targetX},${targetY}` : ''
+
     // Forced waypoints: smooth curve passing exactly through each point (Catmull-Rom → cubic)
     const wps = parseWaypoints(points)
     if (wps) {
-        const pts = [{ x: sourceX, y: sourceY }, ...wps, { x: targetX, y: targetY }]
+        const pts = [cs, ...wps, ct]
         //兩端切線沿外向法線(方向契約), 中間點沿 Catmull-Rom
         const sn = sideNormal(sourcePosition)
         const tn = sideNormal(targetPosition)
         const segLen = (a, b) => Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2)
-        let path = `M ${pts[0].x},${pts[0].y}`
+        let path = `M ${sourceX},${sourceY}${head}`
         for (let i = 0; i < pts.length - 1; i++) {
             const p0 = pts[i - 1] || pts[i]
             const p1 = pts[i]
@@ -184,25 +207,26 @@ export function getBezierPath({
             }
             path += ` C ${c1x},${c1y} ${c2x},${c2y} ${p2.x},${p2.y}`
         }
+        path += tail
         const label = labelAtHalfLength(pts)
         return { path, labelX: label.x, labelY: label.y }
     }
 
-    const dist = Math.sqrt(Math.pow(targetX - sourceX, 2) + Math.pow(targetY - sourceY, 2))
+    const dist = Math.sqrt(Math.pow(ct.x - cs.x, 2) + Math.pow(ct.y - cs.y, 2))
     const offset = Math.max(dist * curvature, 25)
 
     const s = getControlOffset(offset, sourcePosition)
     const t = getControlOffset(offset, targetPosition)
 
-    const controlX1 = sourceX + s.x
-    const controlY1 = sourceY + s.y
-    const controlX2 = targetX + t.x
-    const controlY2 = targetY + t.y
+    const controlX1 = cs.x + s.x
+    const controlY1 = cs.y + s.y
+    const controlX2 = ct.x + t.x
+    const controlY2 = ct.y + t.y
 
-    const path = `M ${sourceX},${sourceY} C ${controlX1},${controlY1} ${controlX2},${controlY2} ${targetX},${targetY}`
+    const path = `M ${sourceX},${sourceY}${head} C ${controlX1},${controlY1} ${controlX2},${controlY2} ${ct.x},${ct.y}${tail}`
 
-    const labelX = (sourceX + controlX1 + controlX2 + targetX) / 4
-    const labelY = (sourceY + controlY1 + controlY2 + targetY) / 4
+    const labelX = (cs.x + controlX1 + controlX2 + ct.x) / 4
+    const labelY = (cs.y + controlY1 + controlY2 + ct.y) / 4
 
     return { path, labelX, labelY }
 }

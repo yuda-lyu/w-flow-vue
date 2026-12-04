@@ -156,10 +156,11 @@
 
 <script>
 import { getPathFunction, parseWaypoints } from '../../js/edgePath.mjs'
-import { effectiveEdgeType, effectiveAnimated, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
+import { effectiveEdgeType, effectiveAnimated, effectiveMarkerStraight, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
 import { getHandlePosition } from '../../js/geometry.mjs'
 import { connSourceSide, connTargetSide } from '../../js/anchorPolicy.mjs'
-import { resolveMarker, markerUrl } from '../../js/edgeMarker.mjs'
+import { resolveMarker, markerUrl, markerLength } from '../../js/edgeMarker.mjs'
+import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
 import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
@@ -183,6 +184,8 @@ export default {
         getViewportZoom: { default: () => () => 1 },
         //進行中手勢(一次一手勢)與 popup 開啟閘門: 判準與 NodeWrapper 一致(spec/流程_互動契約.md §5-§6)
         getActiveGesture: { default: () => () => null },
+        //資料欄位誤用之告知(WFlowVue.warnOptIssues, 每實例同一則一次; 單獨掛載時不告知)
+        reportOptIssue: { default: () => () => {} },
     },
     props: {
         conn: { type: Object, required: true },
@@ -225,6 +228,13 @@ export default {
         //上鎖切換(契約 §5): 本連線持有之 document 手勢(轉折點拖曳/label 追蹤)取消提交
         locked(val) {
             if (val) this.cancelLocalGestures()
+        },
+        //conn.markerStraight 給了而非布林: 視為未給(回退 opt 層)之外另告知一次, 不靜默回退(訊息不含傳入之值)
+        markerStraightInvalid: {
+            immediate: true,
+            handler(val) {
+                if (val) this.reportOptIssue(FIELD_ISSUES.connMarkerStraight)
+            },
         },
     },
     beforeDestroy() {
@@ -327,6 +337,20 @@ export default {
         classes() {
             return computeEdgeClasses(this.conn, this.dc, { selected: this.selected, hovered: this.hovered })
         },
+        //conn.markerStraight 給了而非布林(undefined / null 為未給): 回退 opt 層, 另經 reportOptIssue 告知(見 watch)
+        markerStraightInvalid() {
+            const v = this.conn.markerStraight
+            return v !== undefined && v !== null && typeof v !== 'boolean'
+        },
+        //箭頭段取直(effectiveMarkerStraight: conn → defConn → true): 開啟時各端之取直長度 = 該端箭頭長度(edgeMarker.markerLength,
+        //與 marker 繪製同一幾何), 無箭頭之端為 0; 只有 bezier 使用(其他邊型之路徑函式不讀此二參數)
+        straightLens() {
+            if (!effectiveMarkerStraight(this.conn, this.dc)) return { from: 0, to: 0 }
+            return {
+                from: markerLength(resolveMarker(this.conn, this.dc, 'from')),
+                to: markerLength(resolveMarker(this.conn, this.dc, 'to')),
+            }
+        },
         pathData() {
             const fn = getPathFunction(this.edgeType)
             return fn({
@@ -337,6 +361,8 @@ export default {
                 targetY: this.targetY,
                 targetPosition: this.targetPosition,
                 curvature: this.conn.curvature,
+                sourceStraight: this.straightLens.from,
+                targetStraight: this.straightLens.to,
                 points: this.effPoints, //強制轉折點([[x,y],...]或[{x,y},...]), 有給即取代自動路由(兩端錨點方位仍生效); 拖曳中為ghost座標
                 allNodes: this.routingNodes, //僅起訖兩節點且含ghost, 修拖曳中路徑與放開後不一致(見routingNodes說明)
 

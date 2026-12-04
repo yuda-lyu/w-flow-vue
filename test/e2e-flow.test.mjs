@@ -2590,7 +2590,7 @@ const CASES = [
         await shotInCanvas('flow-E2E-053-conn-popup-direction-top', unionClip(sT))
     }),
 
-    //─── E2E-054~057: 節點圓角、節點 slot、fitView 續行(語意斷言, 無標準圖; 宿主掛載見 test/tools/e2eHostFlow.mjs)───
+    //─── E2E-054~059: 節點圓角、節點 slot、fitView 續行、四角區之錨點、箭頭段取直(語意斷言, 無標準圖; 宿主掛載見 test/tools/e2eHostFlow.mjs)───
 
     mkCase('E2E-054', 'node-border-radius', async (page) => {
         const nodes = [
@@ -2801,6 +2801,287 @@ const CASES = [
             Math.abs(end.zoom - t300.zoom) < 1e-3 && Math.abs(end.x - t300.x) < 0.5 && Math.abs(end.y - t300.y) < 0.5,
             JSON.stringify({ end, t300, t600 }))
         expectOk('E2E-057 結束時只發一次 viewport-change', (await hostEvents(page)).filter(e => e[0] === 'viewport-change').length === 1, 'count!=1')
+    }),
+
+    mkCase('E2E-058', 'node-outer-corner-arc', async (page) => {
+        //四角半徑、寬高、外框寬逐一相異; s 之相鄰半徑和超過邊長(瀏覽器等比縮小, f = 50/60); u 於節點層指定 'arc', o 指定 'box'
+        const RECTS = {
+            p: { r: [14, 14, 14, 14], w: 64, h: 64, bw: 2 },
+            q: { r: [32, 12, 12, 32], w: 64, h: 64, bw: 2 },
+            s: { r: [40, 32, 12, 20], w: 64, h: 50, bw: 1 },
+            t: { r: [18, 6, 10, 14], w: 120, h: 50, bw: 3 },
+            u: { r: [20, 16, 8, 4], w: 90, h: 56, bw: 2, anchor: 'arc' },
+        }
+        const nodes = [
+            ...Object.entries(RECTS).map(([id, o], i) => ({ id, name: id.toUpperCase(), position: { x: 40 + i * 150, y: 80 }, width: o.w, height: o.h, edgeWidth: o.bw, borderRadius: o.r, ...(o.anchor ? { outerCornerAnchor: o.anchor } : {}) })),
+            { id: 'd', name: 'D', position: { x: 40, y: 260 }, width: 80, height: 80, shape: 'diamond', borderRadius: 12 },
+            { id: 'z', name: 'Z', position: { x: 200, y: 260 }, width: 100, height: 40 }, //未給圓角(樣式表 3px)
+            { id: 'o', name: 'O', position: { x: 360, y: 260 }, width: 80, height: 60, edgeWidth: 2, borderRadius: 14, outerCornerAnchor: 'box' },
+            //宿主以 node.style 之 max-width 使外框盒窄於宣告寬(100 → 60): 縮放須依實際外框盒(f = 60/100 → r = 30), 非宣告值(r = 40)
+            { id: 'm', name: 'M', position: { x: 520, y: 260 }, width: 100, height: 80, borderRadius: 50, style: { maxWidth: '60px' } },
+        ]
+        const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
+        const opt = (anchor) => ({ width: 900, height: 500, nodes: JSON.parse(JSON.stringify(nodes)), conns: [], fitViewOnInit: false, ...(anchor ? { defNodeOuterCornerAnchor: anchor } : {}) })
+        //各角區之中心與節點外框盒(client 座標; 視口 zoom 1)
+        const centers = () => page.evaluate((corners) => {
+            const out = {}
+            for (const el of document.querySelectorAll('#host-box .vue-flow__node')) {
+                const id = el.getAttribute('data-id')
+                const b = el.getBoundingClientRect()
+                out[id] = { box: [b.left, b.top, b.right, b.bottom], size: `${el.offsetWidth}x${el.offsetHeight}` }
+                for (const c of corners) {
+                    const r = el.querySelector('.vue-flow__node-outer--' + c).getBoundingClientRect()
+                    out[id][c] = [r.left + r.width / 2, r.top + r.height / 2]
+                }
+            }
+            return out
+        }, CORNERS)
+        const mountAt = async (anchor) => {
+            await mountHostFlow(page, { opt: opt(anchor), outer: CORNERS, outerSize: [10, 10] })
+            await evalHost(page, 'flow.setViewport({ x: 0, y: 0, zoom: 1 }); return true')
+            await page.waitForTimeout(100)
+            return centers()
+        }
+        const near = (p, q, tol = 0.5) => Math.abs(p - q) <= tol
+        //oracle(另算, 不取原始碼): CSS 實際之半徑 = 宣告值 × f, f = min(1, 各邊長 / 該邊兩角半徑和)
+        const effR = (o) => {
+            const [tl, tr, br, bl] = o.r
+            const f = Math.min(1, o.w / (tl + tr), o.h / (tr + br), o.w / (br + bl), o.h / (tl + bl))
+            return o.r.map(x => x * f)
+        }
+        //各角之弧心(client 座標)與「向外」之 45° 單位方向
+        const arcGeom = (box, corner, r) => {
+            const [L, T, R, B] = box
+            if (corner === 'top-left') return { cx: L + r, cy: T + r, ux: -1, uy: -1 }
+            if (corner === 'top-right') return { cx: R - r, cy: T + r, ux: 1, uy: -1 }
+            if (corner === 'bottom-right') return { cx: R - r, cy: B - r, ux: 1, uy: 1 }
+            return { cx: L + r, cy: B - r, ux: -1, uy: 1 }
+        }
+        const cornerOf = (b, c) => [c.includes('left') ? b[0] : b[2], c.includes('top') ? b[1] : b[3]]
+        const atSquare = (m, id) => CORNERS.every(c => {
+            const [x, y] = cornerOf(m[id].box, c)
+            return near(m[id][c][0], x) && near(m[id][c][1], y)
+        })
+
+        //(1) 未給選項(預設)與明確 'arc': 兩者逐值相同
+        const plain = await mountAt(null)
+        const arc = await mountAt('arc')
+        expectOk(`E2E-058 未給選項(預設)與 'arc' 之各區位置逐值相同`, JSON.stringify(arc) === JSON.stringify(plain), `${JSON.stringify(plain)} → ${JSON.stringify(arc)}`)
+
+        //(2) 'arc': 中心距弧心 = 實際半徑(誤差 ≤ 0.5px), 方向為 45°
+        const bad = []
+        let maxDistErr = 0
+        let maxAxisDiff = 0
+        for (const [id, o] of Object.entries(RECTS)) {
+            const r = effR(o)
+            CORNERS.forEach((c, i) => {
+                const g = arcGeom(plain[id].box, c, r[i])
+                const [x, y] = plain[id][c]
+                const dx = (x - g.cx) * g.ux
+                const dy = (y - g.cy) * g.uy
+                const dist = Math.hypot(dx, dy)
+                maxDistErr = Math.max(maxDistErr, Math.abs(dist - r[i]))
+                maxAxisDiff = Math.max(maxAxisDiff, Math.abs(dx - dy))
+                if (!(near(dist, r[i]) && near(dx, dy) && dx >= -0.5 && dy >= -0.5)) bad.push({ id, c, r: r[i], dist, dx, dy })
+            })
+        }
+        console.log(`      量測(預設 'arc', ${Object.keys(RECTS).length * 4} 角): |距弧心 − 實際半徑| 最大 ${maxDistErr.toFixed(4)}px, |Δx − Δy| 最大 ${maxAxisDiff.toFixed(4)}px`)
+        expectOk(`E2E-058 預設: 四角區中心在圓角弧線上(距弧心 = 實際半徑 ±0.5px, 45° 方向; 含需縮放與節點層 'arc')`, bad.length === 0, JSON.stringify(bad))
+        expectOk(`E2E-058 預設: 菱形(外接矩形)、未給圓角、節點層 'box' 之節點仍在外框盒之角`, atSquare(plain, 'd') && atSquare(plain, 'z') && atSquare(plain, 'o'), JSON.stringify({ d: plain.d, z: plain.z, o: plain.o }))
+        //m: 外框盒以實測(60×80)為準, 半徑依實際寬高縮放(宣告 100×80、半徑 50 → f = min(60/100, 80/100) = 0.6)
+        const mR = 50 * Math.min((plain.m.box[2] - plain.m.box[0]) / 100, (plain.m.box[3] - plain.m.box[1]) / 100, 1)
+        const mBad = CORNERS.filter((c) => {
+            const g = arcGeom(plain.m.box, c, mR)
+            const [x, y] = plain.m[c]
+            const dx = (x - g.cx) * g.ux
+            const dy = (y - g.cy) * g.uy
+            return !(near(Math.hypot(dx, dy), mR) && near(dx, dy))
+        })
+        expectOk(`E2E-058 預設: 宿主 max-width 使外框盒窄於宣告時, 角區依實際外框盒之圓弧(寬 ${plain.m.box[2] - plain.m.box[0]}, r=${mR})`, plain.m.box[2] - plain.m.box[0] === 60 && mBad.length === 0, JSON.stringify({ m: plain.m, mBad }))
+        expectOk(`E2E-058 各矩形節點之實測尺寸等於宣告值`, Object.entries(RECTS).every(([id, o]) => plain[id].size === `${o.w}x${o.h}`), JSON.stringify(Object.keys(RECTS).map(id => [id, plain[id].size])))
+
+        //(3) 'box': 全部在外框盒之角(含 bw 2/3 之節點; 節點層 'arc' 之 u 仍在弧上)
+        const box = await mountAt('box')
+        const squares = Object.keys(box).filter(id => id !== 'u')
+        expectOk(`E2E-058 'box': 四角區中心在外框盒之角(節點層 'arc' 者除外)`, squares.every(id => atSquare(box, id)), JSON.stringify(box))
+        expectOk(`E2E-058 'box': 節點層 'arc' 之節點仍在弧上(覆寫 opt)`, JSON.stringify(box.u) === JSON.stringify(plain.u) && !atSquare(box, 'u'), JSON.stringify({ box: box.u, plain: plain.u }))
+        expectOk(`E2E-058 兩種錨點下節點實測尺寸與外框矩形相同`, Object.keys(box).every(id => box[id].size === plain[id].size && JSON.stringify(box[id].box) === JSON.stringify(plain[id].box)), JSON.stringify({ plain, box }))
+
+        //(4) 以瀏覽器自身之圓角命中判定另證(不經上列公式): 預設 'arc' 之中心沿 45° 往內 2px 命中節點、往外 2px 不命中
+        //    先量各角區中心, 再暫把節點之子元素設 display: none, 只留節點本身(其行內 width/height 固定, 外框盒不變)受命中判定:
+        //    節點之內容(資訊 popup 之觸發區所包之節點本體)於右、下兩側超出內距盒約一個外框寬, 子元素即使 pointer-events: none,
+        //    右下角弧外 1.5 倍外框寬內仍命中節點本身(既有現象, 與本選項無關; 實測外框寬 2 → 3px、3 → 4.5px)。
+        //    取 2px 而非 1px: Chromium 之 elementFromPoint 於圓角弧線附近有約 1px 之不對稱寬容(純 HTML 之 64×64、半徑 14 實測:
+        //    往外 1px 時部分角仍命中, 2px 時四角皆不命中), 1px 會使正確之位置被判為在外。
+        //    弧上點與直角角點相距 r(√2 − 1)(半徑 14 為 5.8px), 故 2px 仍分得出兩種錨點。
+        //    半徑過小之角(u 之左下 4px: 弧上點距直角角點僅 1.66px)分不出兩種錨點, 只取半徑 ≥ 8 之角
+        await mountAt(null)
+        const HIT_CORNERS = Object.entries(RECTS).flatMap(([id, o]) => CORNERS.filter((c, i) => effR(o)[i] >= 8).map(c => ({ id, c })))
+        const hits = await page.evaluate((list) => {
+            const pts = list.map(({ id, c }) => {
+                const el = document.querySelector(`#host-box .vue-flow__node[data-id="${id}"]`)
+                const r = el.querySelector('.vue-flow__node-outer--' + c).getBoundingClientRect()
+                return { id, el, c, x: r.left + r.width / 2, y: r.top + r.height / 2 }
+            })
+            const st = document.createElement('style')
+            st.textContent = '#host-box .vue-flow__node > * { display: none !important; }'
+            document.head.appendChild(st)
+            const out = []
+            const k = Math.SQRT1_2 * 2
+            for (const { id, el, c, x, y } of pts) {
+                const ux = c.includes('left') ? -1 : 1
+                const uy = c.includes('top') ? -1 : 1
+                const inEl = document.elementFromPoint(x - ux * k, y - uy * k)
+                const outEl = document.elementFromPoint(x + ux * k, y + uy * k)
+                out.push({ id, c, inside: inEl === el, outside: outEl === el })
+            }
+            st.remove()
+            return out
+        }, HIT_CORNERS)
+        expectOk(`E2E-058 預設: 中心內側 2px 屬節點、外側 2px 不屬節點(瀏覽器之圓角命中, ${hits.length} 角)`, hits.length > 12 && hits.every(h => h.inside && !h.outside), JSON.stringify(hits.filter(h => !h.inside || h.outside)))
+
+        //(5) 巢狀: 'arc' 節點之內另有節點(如 node-content 內放另一個圖台)時, 內層節點之角區不得繼承外層之內縮量
+        //    (CSS 自訂屬性會繼承; 樣式表於 .vue-flow__node 重設四個變數)。以同一 scoped 屬性之元素模擬內層節點(只帶 --vf-node-bw)
+        const nested = await page.evaluate(() => {
+            const outer = document.querySelector('#host-box .vue-flow__node[data-id="p"]')
+            const scope = outer.querySelector('.vue-flow__node-outer--top-left').getAttributeNames().filter(a => a.startsWith('data-v-'))
+            const inner = document.createElement('div')
+            inner.className = 'vue-flow__node'
+            inner.setAttribute('style', 'left: 10px; top: 10px; width: 40px; height: 40px; border: 1px solid #999; box-sizing: border-box; --vf-node-bw: 1px;')
+            const ir = document.createElement('div')
+            ir.className = 'vue-flow__node-outer vue-flow__node-outer--top-left'
+            ir.setAttribute('style', 'width: 6px; height: 6px;')
+            for (const a of scope) {
+                inner.setAttribute(a, '')
+                ir.setAttribute(a, '')
+            }
+            inner.appendChild(ir)
+            outer.appendChild(inner)
+            const b = inner.getBoundingClientRect()
+            const r = ir.getBoundingClientRect()
+            const res = {
+                scope: scope.length,
+                outerVar: getComputedStyle(outer).getPropertyValue('--vf-node-oc-tl').trim(),
+                dx: r.left + r.width / 2 - b.left,
+                dy: r.top + r.height / 2 - b.top,
+            }
+            inner.remove()
+            return res
+        })
+        expectOk(`E2E-058 'arc' 節點內之巢狀節點: 角區不繼承外層之內縮量(仍在自身外框盒之角)`,
+            nested.scope > 0 && parseFloat(nested.outerVar) > 1 && near(nested.dx, 0) && near(nested.dy, 0), JSON.stringify(nested))
+
+        //(6) 執行期改為 'box' 再改回 'arc': [未走 UI] 改 opt 為宿主程式呼叫
+        await evalHost(page, 'host.$set(host.opt, "defNodeOuterCornerAnchor", "box"); return true')
+        await page.waitForTimeout(150)
+        const toBox = await centers()
+        await evalHost(page, 'host.$set(host.opt, "defNodeOuterCornerAnchor", "arc"); return true')
+        await page.waitForTimeout(150)
+        const toArc = await centers()
+        expectOk(`E2E-058 執行期改 'box' 回直角角點, 改回 'arc' 回弧上`, JSON.stringify(toBox) === JSON.stringify(box) && atSquare(toBox, 'p') && JSON.stringify(toArc) === JSON.stringify(plain) && !atSquare(toArc, 'p'), JSON.stringify({ toBox, toArc }))
+    }),
+
+    mkCase('E2E-059', 'marker-straight', async (page) => {
+        const N = (id, x, y) => ({ id, name: id.toUpperCase(), position: { x, y }, width: 100, height: 40 })
+        const nodes = [
+            N('a', 40, 40), N('b', 212, 158), //相鄰列: 起點右側(140,60) → 終點左側(212,178), dx 72 dy 118
+            N('c', 360, 40), N('d', 380, 200), //起點下 → 終點上
+            N('e', 560, 240), N('f', 640, 40), //起點上 → 終點下
+            N('g', 360, 320), N('h', 200, 420), //起點左 → 終點右, 兩端箭頭 24px
+            N('i', 560, 340), N('j', 760, 470), //含轉折點, 兩端箭頭
+            N('k', 40, 380), N('l', 40, 520), //smoothstep 對照
+        ]
+        const C = (id, from, to, fromPosition, toPosition, extra = {}) => ({ id, from, to, fromPosition, toPosition, markerTo: 'arrowclosed', markerToSize: 14, ...extra })
+        const WP = [700, 400]
+        const conns = [
+            C('e1', 'a', 'b', 'right', 'left'),
+            C('e2', 'c', 'd', 'bottom', 'top'),
+            C('e3', 'e', 'f', 'top', 'bottom'),
+            C('e4', 'g', 'h', 'left', 'right', { markerFrom: 'arrow', markerFromSize: 24, markerToSize: 24 }),
+            C('e5', 'i', 'j', 'right', 'left', { markerFrom: 'arrow', markerFromSize: 14, points: [WP] }),
+            C('s1', 'k', 'l', 'bottom', 'top', { type: 'smoothstep' }),
+        ]
+        const NORMAL = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] }
+        const sidePoint = (id, side) => {
+            const n = nodes.find(x => x.id === id)
+            if (side === 'top') return [n.position.x + n.width / 2, n.position.y]
+            if (side === 'bottom') return [n.position.x + n.width / 2, n.position.y + n.height]
+            if (side === 'left') return [n.position.x, n.position.y + n.height / 2]
+            return [n.position.x + n.width, n.position.y + n.height / 2]
+        }
+        const ENDS = conns.filter(c => c.type !== 'smoothstep').flatMap(c => [
+            ...(c.markerFrom ? [{ id: c.id, end: 'from', n: NORMAL[c.fromPosition], tip: sidePoint(c.from, c.fromPosition) }] : []),
+            ...(c.markerTo ? [{ id: c.id, end: 'to', n: NORMAL[c.toPosition], tip: sidePoint(c.to, c.toPosition) }] : []),
+        ])
+        await mountHostFlow(page, { opt: { width: 900, height: 600, nodes, conns, fitViewOnInit: false } })
+        await evalHost(page, 'flow.setViewport({ x: 0, y: 0, zoom: 1 }); return true')
+        await page.waitForTimeout(150)
+
+        //以瀏覽器自身之路徑幾何(getPointAtLength)量; 箭頭長度 L 取自頁面上該端引用之 <marker>(不經原始碼之函式)
+        const measure = () => page.evaluate((ends) => {
+            const root = document.querySelector('#host-box')
+            return ends.map(({ id, end, n, tip }) => {
+                const path = root.querySelector(`.vue-flow__edge[data-id="${id}"] path:not(.vue-flow__edge-interaction)`)
+                const url = path.getAttribute(end === 'from' ? 'marker-start' : 'marker-end')
+                const mid = url.slice(url.indexOf('#') + 1, -1)
+                const mk = [...root.querySelectorAll('marker')].find(m => m.id === mid)
+                const xs = (mk.querySelector('path').getAttribute('d').match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((_, i) => i % 2 === 0)
+                const L = mk.markerWidth.baseVal.value * (mk.refX.baseVal.value - Math.min(...xs)) / mk.viewBox.baseVal.width
+                //箭頭朝向取自路徑切線且起點端反向(量的是路徑方向, 朝向正確須由此屬性保證)
+                const orient = mk.getAttribute('orient')
+                const total = path.getTotalLength()
+                const at = (s) => path.getPointAtLength(s)
+                const S = (s) => end === 'from' ? at(s) : at(total - s) //s = 自尖端沿路徑往曲線方向之弧長
+                const T = S(0)
+                const base = S(L) //距尖端 L 處 = 箭頭底邊
+                const inner = S(L + 0.5)
+                //底邊點應在中軸上: 尖端 + L × 外向法線
+                const offAxis = Math.hypot(base.x - (T.x + L * n[0]), base.y - (T.y + L * n[1]))
+                //底邊處切線(自曲線內側指向底邊點之反向 = 沿外向法線離開尖端)與法線之夾角
+                const vx = inner.x - base.x
+                const vy = inner.y - base.y
+                const ang = Math.acos(Math.max(-1, Math.min(1, (vx * n[0] + vy * n[1]) / Math.hypot(vx, vy)))) * 180 / Math.PI
+                return { id, end, L, orient, tipErr: Math.hypot(T.x - tip[0], T.y - tip[1]), offAxis, ang }
+            })
+        }, ENDS)
+        const fmt = (m) => m.map(x => `${x.id}.${x.end}: L=${x.L.toFixed(2)} off=${x.offAxis.toFixed(3)} ang=${x.ang.toFixed(3)}`).join('; ')
+        const dOf = (id) => page.evaluate((id) => document.querySelector(`#host-box .vue-flow__edge[data-id="${id}"] path:not(.vue-flow__edge-interaction)`).getAttribute('d'), id)
+        const wpDist = () => page.evaluate((wp) => {
+            const path = document.querySelector('#host-box .vue-flow__edge[data-id="e5"] path:not(.vue-flow__edge-interaction)')
+            let best = Infinity
+            for (let s = 0; s <= path.getTotalLength(); s += 0.25) {
+                const p = path.getPointAtLength(s)
+                best = Math.min(best, Math.hypot(p.x - wp[0], p.y - wp[1]))
+            }
+            return best
+        }, WP)
+
+        //(1) 預設(未給任何設定): 各有箭頭之端皆由底邊中點沿中軸進入
+        const on = await measure()
+        console.log(`      量測(預設取直, ${on.length} 端): ${fmt(on)}`)
+        const sdOn = await dOf('s1')
+        const wpOn = await wpDist()
+        expectOk(`E2E-059 尖端在節點該邊中點(誤差 ≤ 0.5px)`, on.every(x => x.tipErr <= 0.5), JSON.stringify(on.map(x => [x.id, x.end, x.tipErr])))
+        expectOk(`E2E-059 各端引用之箭頭朝向依路徑切線(orient=auto-start-reverse, 起點端反向)`, on.every(x => x.orient === 'auto-start-reverse'), JSON.stringify(on.map(x => [x.id, x.end, x.orient])))
+        expectOk(`E2E-059 預設: 箭頭底邊點在中軸上(≤ 0.5px)`, on.every(x => x.offAxis <= 0.5), fmt(on))
+        expectOk(`E2E-059 預設: 底邊處路徑切線與中軸夾角 ≤ 2°`, on.every(x => x.ang <= 2), fmt(on))
+        expectOk(`E2E-059 強制轉折點仍通過轉折點(最近距離 ≤ 1px)`, wpOn <= 1, `dist=${wpOn}`)
+
+        //(2) 關閉(取直功能加入前之行為): 相鄰列那條於底邊處夾角 > 15°(問題重現, 亦為本量法之鑑別力前提)
+        //[未走 UI] 改 opt 為宿主程式呼叫
+        await evalHost(page, 'host.$set(host.opt, "defConnMarkerStraight", false); return true')
+        await page.waitForTimeout(150)
+        const off = await measure()
+        console.log(`      量測(關閉取直): ${fmt(off)}`)
+        const e1off = off.find(x => x.id === 'e1')
+        expectOk(`E2E-059 關閉後: 相鄰列連線底邊處夾角 > 15° 且離軸 > 2px`, e1off.ang > 15 && e1off.offAxis > 2, fmt(off))
+        expectOk(`E2E-059 smoothstep 之路徑兩種設定逐字相同`, (await dOf('s1')) === sdOn, `${sdOn} → ${await dOf('s1')}`)
+
+        //(3) 改回: 數值復原
+        await evalHost(page, 'host.$set(host.opt, "defConnMarkerStraight", true); return true')
+        await page.waitForTimeout(150)
+        const back = await measure()
+        expectOk(`E2E-059 改回取直: 量測值與預設相同且底邊點在中軸上`, JSON.stringify(back) === JSON.stringify(on) && back.every(x => x.offAxis <= 0.5 && x.ang <= 2), `${fmt(on)} → ${fmt(back)}`)
     }),
 
 ]

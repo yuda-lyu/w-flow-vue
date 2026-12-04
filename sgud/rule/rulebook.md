@@ -172,6 +172,14 @@
 - **單一擁有者**:`edgeMarker.resolveMarker`.
 - **測試**:`unit-edge-marker` M7、K5;E2E-043.
 
+### R5.4 箭頭段取直(bezier;2026-12-04,Gitea #280;契約 `spec/流程_互動契約.md` §4.3.1)
+
+- **規則**:`markerStraight` 解析順序 `conn.markerStraight` → `defConn.markerStraight`(`opt.defConnMarkerStraight`)→ `CONN_DEFAULTS.markerStraight = true`;只認布林,其餘視為未給(誤用依契約 §12 第 7 項告知).取直只作用於 bezier:有箭頭之端,曲線端點內縮「箭頭長度」(沿外向法線),以直線段接到端點,控制點與標籤以內縮後之曲線端點計算.箭頭長度只由 `edgeMarker.markerLength` 給(= size × 10 / 12,與 `markerDef` 之三角形同一幾何:改 `markerDef` 之 path、viewBox 或 `refX` 時同步改,`unit-marker-straight` S2 以 `markerDef` 輸出反算).建線預覽線無箭頭,不取直.
+- **單一擁有者**:取值 `edgeStyle.effectiveMarkerStraight`;長度 `edgeMarker.markerLength`;幾何 `edgePath.getBezierPath`(`sourceStraight` / `targetStraight`);接線 `EdgeWrapper` computed `straightLens`.
+- **盤點**:`git grep -nE "markerStraight|markerLength|sourceStraight|targetStraight|straightLens" -- src`(取直參數寫入 1 處:`EdgeWrapper.pathData`;取直實作 1 處:`getBezierPath`)
+- **測試**:`unit-marker-straight` S1~S7;E2E-059.
+- **已知限制**:①兩端相距小於箭頭長度兩倍時直線段與曲線段重疊(外觀仍為直線);②`step` / `smoothstep` 不在本規則範圍:末段直線約 `defOffset`(24px,smoothstep 另扣圓角 5px),箭頭尺寸大於約 23px(smoothstep)或 29px(step)時箭頭長度超過末段直線,線仍可能由側面進入(既有行為,未動);③設定表單與 `CONN_SETTING_KEYS` 不含此欄(比照 `curvature`).
+
 ### R5.3 形狀值域
 
 - **規則**:`SHAPES` 七種;三角形四向一律帶方向(`triangle-up/right/down/left`),不得有裸 `triangle`.
@@ -183,7 +191,7 @@
 
 ### R6.1 純量 opt 一律登記於 `OPT_SPEC`
 
-- **規則**:純量 opt 登記於 `src/js/resolveOpt.mjs` 之 `OPT_SPEC`(`kind`: `defined` / `truthy` / `enum` / `nonneg` / `padding` / `notFalse` / `nullable` / `fn` / `text`,依 kind 附 `def`),由 `optComputeds()` 各產一個同名 computed;群組型(defNode / defConn / menu)以具名解析函式提供.設定彈窗之 74 個文字鍵由 `settingsTexts.settingsTextOptSpec()` 展開進 OPT_SPEC(kind `text`,R4.4).元件內不逐鍵手寫 fallback.opt 之誤用(已移除鍵 `REMOVED_OPT_KEYS`、設定類鍵族之未知鍵、文字鍵非字串)由 `collectOptIssues` 單一判定.
+- **規則**:純量 opt 登記於 `src/js/resolveOpt.mjs` 之 `OPT_SPEC`(`kind`: `defined` / `truthy` / `enum` / `nonneg` / `padding` / `notFalse` / `nullable` / `fn` / `text`,依 kind 附 `def`),由 `optComputeds()` 各產一個同名 computed;群組型(defNode / defConn / menu)以具名解析函式提供.設定彈窗之 74 個文字鍵由 `settingsTexts.settingsTextOptSpec()` 展開進 OPT_SPEC(kind `text`,R4.4).元件內不逐鍵手寫 fallback.opt 之誤用(已移除鍵 `REMOVED_OPT_KEYS`、設定類鍵族之未知鍵、文字鍵非字串、群組值域鍵之值不在值域內 `GROUP_VALUE_CHECKS`)由 `collectOptIssues` 單一判定.值域鍵(群組型 defNode / defConn 之列舉或布林,給了而無效即告知):登記於 `GROUP_VALUE_CHECKS`(值域判定與預設取自 `defaults.mjs`),訊息格式只由 `invalidValueMsg` 產生(`invalid <名稱>: must be <種類>, using <預設>`,不含值);資料欄位之同類誤用(`node.outerCornerAnchor`、`conn.markerStraight`)由各 wrapper 之 `*Invalid` computed 經 `inject.reportOptIssue` 回報(`WFlowVue.warnOptIssues`,每實例每則一次).新增值域鍵時三處同步:`GROUP_VALUE_CHECKS`、`resolveDefNode`／`resolveDefConn`、(若有資料欄位)wrapper 之回報.
 - **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
 - **測試**:`unit-resolve-opt` O1 起.
 
@@ -194,7 +202,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
+- 基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
+- 前一基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
 - 前一基準(2026-11-25,e2e 取得集中、測試不連 CDN 後,排程第 632 項):53 suites / 2675 tests 全綠(新增 `unit-e2eCdn`、`api-e2eCdn`;`unit-e2eLaunch` 增 EL-6 與路由斷言;發布包解開之目錄同為 53 / 2675).
 - 前一基準(2026-11-13,e2e 啟動經 w-playwright 後):51 suites / 2644 tests 全綠(新增 `unit-e2eLaunch`、`api-e2eLaunch` 共 14 案;其間 2026-11-05 為 49 / 2630).
 - 前一基準(2026-10-06,連線 popupDirection 補齊後):48 suites / 2615 tests 全綠(設定彈窗文字扁平鍵 + 節點 popupDirection 時為 48 / 2604;更早為 47 / 2544).
@@ -214,7 +223,7 @@
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
 | 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`) |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-04,含 E2E-054~057 之全跑) | 57 案例 / 397 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(E2E-054~057 只做語意斷言;2026-10-06 為 53 / 363 / 77) |
+| 基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 416 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;E2E-054~059 只做語意斷言;#278 時為 57 / 397 / 77) |
 
 #### 契約映射
 
@@ -249,7 +258,8 @@
 
 #### 改動範圍 → e2e 檔
 
-本套件只有一個 e2e 檔 `test/e2e-flow.test.mjs`(自帶 runner,`--names E2E-NNN[,…]` 可只跑部分案例):任何 `src/` 改動一律全跑(案例共用 demo 頁與同一元件,難以安全切分);只改某案之斷言或 `test/tools/e2eHostFlow.mjs` 時,可只跑受影響案例(E2E-054~057),收尾仍須全跑一次.
+本套件只有一個 e2e 檔 `test/e2e-flow.test.mjs`(自帶 runner,`--names E2E-NNN[,…]` 可只跑部分案例):任何 `src/` 改動一律全跑(案例共用 demo 頁與同一元件,難以安全切分);只改某案之斷言或 `test/tools/e2eHostFlow.mjs` 時,可只跑受影響案例(E2E-054~059),收尾仍須全跑一次.
+- 改預設外觀時之標準圖影響:改 `src/` 前以 `E2E_BASELINE_OUT_DIR=<tmp 夾> node test/e2e-flow.test.mjs --baseline` 先拍一套改前圖,改後再拍一套逐張比(同機同環境,避開版控標準圖本身之雜訊底);要證明差異只來自某一項預設,暫把該預設翻回舊值重拍一套,應與改前一致(僅雜訊).
 
 #### 已知缺口
 
@@ -260,7 +270,7 @@
 ### 7.3 規格與測試之對應
 
 - `spec/流程_互動契約.md`:行為契約,各節之驗收欄指向單元測試代號.
-- `spec/流程_圖台互動.md`:E2E-001~057(054~057 只做語意斷言、無標準圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
+- `spec/流程_圖台互動.md`:E2E-001~059(054~059 只做語意斷言、無標準圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
 - 測試共用之 spec 抄本與配套工具放 `test/tools/`(不帶 `.test.`,jest `testMatch` 只收 `unit-*` / `api-*`):`settingsTextsSpec.mjs` 為互動契約 §12 之文字鍵與預設表;`pendingAudit.mjs` 為 `./testPending` 失敗證據之盤點(判斷哪些事件已處理完可清);`e2ePorts.mjs` 為 e2e 基準埠與埠保留(R-E2E-PORT-01);`e2eLaunch.mjs` 為 e2e 唯一啟動點(R-WPW-LAUNCH-01),`e2eLaunchChild.mjs` 為 `unit-e2eLaunch`／`api-e2eLaunch` 之子行程配套;`e2ePortsChild.mjs`、`e2eServicesChild.mjs`、`e2eFakeDevServer.mjs`、`e2ePortsOccupier.mjs` 為 `unit-e2ePorts` 之真實子行程／假服務／占用者配套;`e2eCdn.mjs` 為頁面不連 CDN 之橋接(R-CDN-01),`cdn.roots.json`／`cdn.manifest.json` 為其清單之根與產物,`e2eCdnChild.mjs` 為 `unit-e2eCdn`／`api-e2eCdn` 之子行程配套,`e2eEnsureChild.mjs` 為 `unit-e2eLaunch` EL-6 驗取得點之子行程配套(R-WPW-INSTALL-01).
 
 ### 7.4 R-E2E-PORT-01 e2e 埠、前端服務起停與下殺(排程第 309 項,2026-11-05 fv309)
@@ -374,6 +384,16 @@
 
 ---
 
+### R10.5 外圍四角區之錨點(2026-12-04,Gitea #281;契約 §13.2〈四角之錨點〉)
+
+- **規則**:值域只定義於 `defaults.mjs`(`NODE_OUTER_CORNER_ANCHORS`;`NODE_DEFAULTS.outerCornerAnchor = 'arc'`);取值一律經 `nodeStyle.nodeOuterCornerAnchor`(node → defNode → `'arc'`,無效即回退上一層).`'arc'` 之內縮量只由 `outerCornerInsets` 算(圓角來源同 R10.1 之 `nodeBorderRadii`;`node.style` 給圓角、非矩形、兩層皆未給圓角即 null;半徑先經 `effectiveBorderRadii` 依 CSS 等比縮小,再乘 `1 − 1/√2`),只由 `outerCornerVars` 轉為 `--vf-node-oc-*`(只為有渲染之角區),只由 `NodeWrapper.wrapperStyle` 寫入(且只在有外圍區時呼叫).`'box'`、無角區、只有邊區、圓角未知時不寫任何變數(R10.1).樣式表於 `.vue-flow__node` 把四個變數重設為 0px(CSS 變數會繼承,避免巢狀圖台沿用外層).寬高經 `boxSide`:實測值(`offsetWidth` / `offsetHeight`)為準(宿主之 `max-width` 等可使外框盒異於宣告;與 `resolveNodeSize` 之「實測 → 宣告」同序),與宣告之 px 值(數值或帶 `px` 之字串;無單位字串 CSS 不採用)相差不足 1px 取宣告值,未量到取宣告值.無效值之告知見 R6.1;未渲染之元素不回報.
+- **單一擁有者**:`src/js/nodeStyle.mjs`(`nodeBorderRadii` / `nodeOuterCornerAnchor` / `effectiveBorderRadii` / `outerCornerInsets` / `outerCornerVars` / `sizePx` / `boxSide`).
+- **盤點**:`git grep -nE "outerCornerAnchor|OuterCornerAnchor|--vf-node-oc-|outerCornerVars|outerCornerInsets|effectiveBorderRadii" -- src`(寫入變數 1 處:`wrapperStyle`;讀變數與重設:`NodeWrapper.vue` 樣式表)
+- **測試**:`unit-node-outer-corner` C1~C6;E2E-058.
+- **已知限制**:①圓角不由本套件給(樣式表 3px、宿主 CSS、`node.style`)時照 `'box'`(本套件不知其值);②菱形、橢圓、三角以外接矩形定位(與 R10.2 同);③設定表單與 `NODE_SETTING_KEYS` 不含此欄(同 `borderRadius`);④節點本體於右、下兩側超出內距盒約一個外框寬,右下角圓弧外約 1.5 倍外框寬內點擊仍命中節點(既有,與本選項無關);⑤實測值只在節點掛載與自身重渲染時更新(`reportDimensions`,連線端點亦依同一快取):百分比尺寸之節點若僅因外部佈局改變(如畫布改寬)而改變大小,內縮量與連線端點同樣停在舊值.
+
+---
+
 ## 8. 已知限制(設計限制,刻意不做)
 
 | 項目 | 依據 |
@@ -405,6 +425,8 @@
 | `267426a`(2026-08-31) | `markerStartColor` / `markerEndColor` → `markerFromFaceColor` / `markerToFaceColor`;另增 `markerFromEdgeColor` / `markerToEdgeColor` | 鍵名替換,無相容層 |
 | `267426a`(2026-08-31) | 形狀 `'triangle'` → `'triangle-up'` | 值替換,無相容層 |
 | 未提交(2026-10-06 實作) | 移除 `opt.settingsColorConfirmText`(兩表單共用一句),改為 `opt.nodesSettingsColorConfirmText` / `opt.connsSettingsColorConfirmText`(節點與連線分開命名).`nodesSettingsDeleteText` / `connsSettingsDeleteText` 鍵名不變 | 鍵名替換;給了舊鍵會 `console.warn` 一次點名兩個新鍵,但值不生效(非相容層);README〈Migration〉 |
+| 未提交(2026-12-04 實作,Gitea #280) | 預設行為改變:bezier 連線有箭頭之端改為末段取直(`conn.markerStraight` / `opt.defConnMarkerStraight` 預設 `true`,R5.4);有箭頭之 bezier 路徑與標籤位置隨之改變.選項可關 | 要舊外觀者設 `opt.defConnMarkerStraight: false`;README〈Breaking changes〉 |
+| 未提交(2026-12-04 實作,Gitea #281) | 預設行為改變:四角 slot 之錨點預設 `'arc'`(`opt.defNodeOuterCornerAnchor` / `node.outerCornerAnchor`,R10.5);矩形且圓角由本套件給之節點,四角區內移.無圓角、圓角未知或非矩形者位置不變 | 要舊位置者設 `opt.defNodeOuterCornerAnchor: 'box'`;README〈Breaking changes〉 |
 | 未提交(2026-12-04 實作,Gitea #278) | `fitView()` 回傳值由 `undefined` 改為布林(是否已套用或開始套用新視口);其餘為新增(`opt.defNodeBorderRadius`、`node.borderRadius`、`opt.nodesInfoPopupEnabled`、`opt.connsInfoPopupEnabled`、節點 scoped slot、`fitView` 第 2 參數),未給者外觀與行為不變 | 依賴回傳值為 `undefined` 者改判布林;不留相容層 |
 | 未提交(2026-11-25 實作,排程第 632 項) | 無對外 API 或行為變更:僅 e2e 測試端——受管瀏覽器集中取得(`ensureE2eBrowser()`)、啟動不安裝;頁面不連 CDN(`createCdnLocal`;`devDependencies` 之 `w-package-tools-e2e` 升為 `^1.0.51`,連帶 `package-lock.json` 之 `wsemi` 由 1.9.74 升為 1.9.75〔滿足 `^1.9.74`,隨共用庫之相依帶入〕);`src`／`dist`／`public/index.html` 不動,標準圖 0 改變 | 不適用 |
 | 未提交(2026-11-13 實作,排程第 442 項) | 無對外 API 或行為變更:僅 e2e 測試啟動瀏覽器改經 `w-playwright`(`devDependencies` 新增 `w-playwright ^1.0.1`;`test/tools/e2eLaunch.mjs`),`src`／`dist` 不動 | 不適用;`w-package-tools-e2e` 之 `launchChromium` 不再被本套件引用 |

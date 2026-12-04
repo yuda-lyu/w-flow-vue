@@ -13,10 +13,10 @@
  *   fn       : 須為函式, 否則 null
  *   text     : 非空字串即採用, 否則(非字串、空字串)回退 def; 純空白照收(顯示文字用)
  */
-import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS } from './defaults.mjs'
+import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
-import { parseBorderRadius } from './nodeStyle.mjs'
+import { parseBorderRadius, isOuterCornerAnchor } from './nodeStyle.mjs'
 
 export const OPT_SPEC = {
     //尺寸
@@ -116,8 +116,28 @@ export const REMOVED_OPT_KEYS = Object.freeze({
 //拼錯即無聲失效之鍵族: 以此前綴開頭而不在 OPT_SPEC 者視為未知鍵(其他 opt 鍵另有具名解析, 不在此檢查範圍)
 const CHECKED_PREFIXES = ['nodesSettings', 'connsSettings', 'settings']
 
+/** 值域不符之訊息(依輸入參數檢測規範: `invalid <名稱>: must be <種類描述>`; 不含傳入之值); using 為所採之預設之描述 */
+function invalidValueMsg(name, desc, using) {
+    return `invalid ${name}: must be ${desc}, using ${using}`
+}
+
+const ANCHOR_DESC = 'one of ' + NODE_OUTER_CORNER_ANCHORS.map(v => `'${v}'`).join(', ')
+const BOOLEAN_DESC = 'a boolean'
+
+//群組解析(resolveDefNode / resolveDefConn)之值域鍵: 給了而不在值域內即告知(值仍視為未給、取預設); 鍵 → [值域判定, 種類描述, 預設]
+const GROUP_VALUE_CHECKS = {
+    defNodeOuterCornerAnchor: [isOuterCornerAnchor, ANCHOR_DESC, `'${NODE_DEFAULTS.outerCornerAnchor}'`],
+    defConnMarkerStraight: [(v) => typeof v === 'boolean', BOOLEAN_DESC, String(CONN_DEFAULTS.markerStraight)],
+}
+
+/** 資料欄位(node.* / conn.*)值域不符之訊息: 由 Node / EdgeWrapper 經 reportOptIssue 告知(每實例同一則一次) */
+export const FIELD_ISSUES = Object.freeze({
+    nodeOuterCornerAnchor: invalidValueMsg('node.outerCornerAnchor', ANCHOR_DESC, 'opt.defNodeOuterCornerAnchor'),
+    connMarkerStraight: invalidValueMsg('conn.markerStraight', BOOLEAN_DESC, 'opt.defConnMarkerStraight'),
+})
+
 /**
- * opt 之誤用(供 WFlowVue 逐則警告一次): 已移除之鍵、上列鍵族中之未知鍵、顯示文字鍵之值非字串。
+ * opt 之誤用(供 WFlowVue 逐則警告一次): 已移除之鍵、上列鍵族中之未知鍵、顯示文字鍵之值非字串、群組值域鍵之值不在值域內。
  * 只讀取需檢查之鍵之值(不碰 nodes / conns 等資料鍵), 避免警告之 computed 依賴到圖資料。
  */
 export function collectOptIssues(opt) {
@@ -130,6 +150,12 @@ export function collectOptIssues(opt) {
     for (const k of Object.keys(o)) {
         if (Object.prototype.hasOwnProperty.call(REMOVED_OPT_KEYS, k)) {
             if (o[k] !== undefined) msgs.push(`opt.${k} has been removed and has no effect; use ${REMOVED_OPT_KEYS[k]} instead`)
+            continue
+        }
+        if (Object.prototype.hasOwnProperty.call(GROUP_VALUE_CHECKS, k)) {
+            const v = o[k]
+            const [isValid, desc, def] = GROUP_VALUE_CHECKS[k]
+            if (v !== undefined && v !== null && !isValid(v)) msgs.push(invalidValueMsg(`opt.${k}`, desc, `default ${def}`))
             continue
         }
         const spec = Object.prototype.hasOwnProperty.call(specByKey, k) ? specByKey[k] : null
@@ -182,6 +208,8 @@ export function resolveDefNode(opt) {
         edgeWidth: o.defNodeEdgeWidth !== undefined ? o.defNodeEdgeWidth : d.edgeWidth,
         //圓角: 解析為四值陣列(單值/陣列; 0 為合法之直角), 未給或無效即 null(同 d.borderRadius), 解析見 nodeStyle.parseBorderRadius
         borderRadius: parseBorderRadius(o.defNodeBorderRadius) || d.borderRadius,
+        //外圍四角區之錨點('box' | 'arc'): 無效視為未給(誤用之告知見 collectOptIssues)
+        outerCornerAnchor: isOuterCornerAnchor(o.defNodeOuterCornerAnchor) ? o.defNodeOuterCornerAnchor : d.outerCornerAnchor,
         popupDirection: o.defNodePopupDirection || d.popupDirection,
         //連接點(把手)樣式(四把手同一組)
         handleFaceColor: o.defHandleFaceColor || d.handleFaceColor,
@@ -214,6 +242,8 @@ export function resolveDefConn(opt) {
         markerToSize: o.defConnMarkerToSize || d.markerToSize,
         markerToFaceColor: o.defConnMarkerToFaceColor || d.markerToFaceColor,
         markerToEdgeColor: o.defConnMarkerToEdgeColor || d.markerToEdgeColor,
+        //箭頭段取直: 只認布林, 其餘視為未給(誤用之告知見 collectOptIssues)
+        markerStraight: typeof o.defConnMarkerStraight === 'boolean' ? o.defConnMarkerStraight : d.markerStraight,
         animated: o.defConnAnimated !== undefined ? o.defConnAnimated : d.animated,
         defOffset: o.defOffset != null ? o.defOffset : d.defOffset,
         popupDirection: o.defConnPopupDirection || d.popupDirection,

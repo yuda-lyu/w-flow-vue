@@ -16,6 +16,8 @@ export const NODE_DEFAULTS = {
     //矩形之圓角: null = 未給, 不寫行內樣式, 由 NodeWrapper 樣式表之 3px 決定(宿主以 CSS 覆寫者照常作用);
     //給值(opt.defNodeBorderRadius / node.borderRadius, 解析見 nodeStyle.parseBorderRadius)才寫行內樣式; 菱形/橢圓/三角不適用
     borderRadius: null,
+    //外圍四角區(node-top-left 等 slot)之錨點: 'arc' = 圓角弧線上 45° 之點(預設, 見 nodeStyle.outerCornerInsets), 'box' = 外框盒之直角角點
+    outerCornerAnchor: 'arc',
     popupDirection: 'right',
     //連接點(把手)樣式: 節點四邊中點各一, 無連出/連入之分, 故單一組樣式
     //Size 為外徑(含框線, box-sizing:border-box)
@@ -30,6 +32,9 @@ export const NODE_DEFAULTS = {
  */
 export const NODE_OUTER_REGIONS = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
 export const NODE_SLOT_KEYS = ['content', ...NODE_OUTER_REGIONS]
+
+/** 外圍四角區之錨點值域(opt.defNodeOuterCornerAnchor / node.outerCornerAnchor) */
+export const NODE_OUTER_CORNER_ANCHORS = ['box', 'arc']
 
 export const CONN_DEFAULTS = {
     type: 'bezier',
@@ -54,6 +59,9 @@ export const CONN_DEFAULTS = {
     markerToSize: 10,
     markerToFaceColor: '',
     markerToEdgeColor: '',
+    //箭頭段取直(僅 bezier): true(預設)時有箭頭之一端, 曲線只畫到箭頭底邊, 最後一段(長同箭頭)沿該端法線取直,
+    //線由底邊中點沿箭頭中軸進入三角形; false = 曲線直達端點
+    markerStraight: true,
     animated: false,
     defOffset: 24,
     //設定 popup 之開啟方向(相對 label; 與節點之 popupDirection 同一語義, 見 popupPolicy.settingsPopupLayout)

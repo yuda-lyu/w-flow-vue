@@ -182,8 +182,8 @@ import isenum from 'wsemi/src/isenum.mjs'
  *   center at the new center (zoom unchanged) and emits 'resize' — see @event resize.
  * @prop {number}   [opt.height=600]                      Canvas height (px). Same resize behavior as opt.width.
  * @prop {Array}    [opt.nodes=[]]                        Node data array. Appearance fields include node.borderRadius (px; see
- *   opt.defNodeBorderRadius) and node.style (CSS object applied to the node root).
- * @prop {Array}    [opt.conns=[]]                        Connection data array
+ *   opt.defNodeBorderRadius), node.outerCornerAnchor (see opt.defNodeOuterCornerAnchor) and node.style (CSS object applied to the node root).
+ * @prop {Array}    [opt.conns=[]]                        Connection data array. Path fields include conn.markerStraight (see opt.defConnMarkerStraight)
  *
  * ─── Interaction ───────────────────────────────────────────────────────
  * @prop {boolean}  [opt.nodesDraggable=true]             Allow node dragging
@@ -420,7 +420,7 @@ import isenum from 'wsemi/src/isenum.mjs'
  * @slot node-top | node-right | node-bottom | node-left
  *   節點外之四邊: 貼齊該邊之外側並於該邊置中(width:max-content, 宿主於自身內容設 max-width 控制換行)
  * @slot node-top-left | node-top-right | node-bottom-right | node-bottom-left
- *   節點外框之四角: 內容之中心對齊外框之角(如狀態角標)
+ *   節點外框之四角: 內容之中心對齊角之錨點(如狀態角標); 圓角節點預設對齊圓角弧線上 45° 之點, 見 opt.defNodeOuterCornerAnchor
  * 外圍區不改變節點之實測尺寸: 連線端點、fitView 範圍、框選判定與 panToNode 仍以節點盒為準(外圍內容可能超出 fit 範圍, 以 fitViewPadding 預留);
  * 非矩形節點以外接矩形定位(與四角縮放把手、齒輪錨點同基準), 菱形/橢圓之角落區會離開外形;
  * 按下拖曳、點擊、雙擊、右鍵外圍區視同節點(移動節點、發 node-click 等, click / dblclick 設定模式照常開設定), 但不開資訊 popup;
@@ -442,6 +442,14 @@ import isenum from 'wsemi/src/isenum.mjs'
  *   Numbers >= 0 or numeric strings (0 = square corners). Not given (or invalid) at both levels: no inline radius is written and the
  *   stylesheet default of 3px applies, so host CSS keeps working. If node.style sets any border radius (shorthand or a corner), it wins
  *   and this option is not applied to that node. Not used by diamond / ellipse / triangle shapes.
+ * @prop {string}   [opt.defNodeOuterCornerAnchor='arc']  Where the corner slots (node-top-left / node-top-right / node-bottom-right /
+ *   node-bottom-left) center their content: 'arc' = the point at 45° on the rounded corner's arc, i.e. inset r × (1 − 1/√2) from both
+ *   edges, where r is the radius the browser actually draws (the CSS scale-down when adjacent radii exceed a side is applied) |
+ *   'box' = the square corner of the node's border box. Per-node override: node.outerCornerAnchor (same values).
+ *   'arc' only takes effect on rectangle nodes whose radius comes from node.borderRadius / opt.defNodeBorderRadius; with no radius
+ *   given (stylesheet 3px or host CSS), a radius in node.style, or a diamond / ellipse / triangle shape, the square corner is used.
+ *   undefined / null mean not given (silent); any other value is treated as not given and is reported once with console.warn
+ *   ('[w-flow-vue] invalid opt.… / node.…').
  * @prop {string}   [opt.defNodePopupDirection='right']   Side of the node where its settings popup opens: 'top' | 'right' | 'bottom' | 'left'
  *   (per-node override: node.popupDirection, also editable in the popup's Advanced group; any other value means 'right').
  *   The settings anchor (the gear in hover mode) sits on the matching corner — top-right for 'right' / 'top', top-left for
@@ -541,6 +549,12 @@ import isenum from 'wsemi/src/isenum.mjs'
  * @prop {number}   [opt.defConnMarkerToSize=10]        Default end arrow size (px)
  * @prop {string}   [opt.defConnMarkerToFaceColor='']   Default end arrow fill (arrowclosed only; '' = line color darkened 20%)
  * @prop {string}   [opt.defConnMarkerToEdgeColor='']   Default end arrow outline colour (arrow and arrowclosed; '' = follows line colour)
+ * @prop {boolean}  [opt.defConnMarkerStraight=true]    Default for conn.markerStraight (bezier only): at each end that has an arrow, the curve
+ *   stops at the arrow's base and the last arrow-length segment (size × 10/12) is drawn straight along that side's normal, so the line
+ *   enters the arrow through the centre of its base instead of cutting in through a slanted side; false draws the curve to the endpoint.
+ *   Per-conn override: conn.markerStraight. Only true / false are accepted; undefined / null mean not given (silent), any other value is
+ *   treated as not given and is reported once with console.warn ('[w-flow-vue] invalid opt.… / conn.…'). Not editable in the connection
+ *   settings popup.
  * @prop {boolean}  [opt.defConnAnimated=false]           Default conn animation (dashed flow)
  * @prop {number}   [opt.defOffset=24]                    Step/smoothstep routing buffer (px)
  * @prop {string}   [opt.defConnPopupDirection='right']   Side of the conn label where its settings popup opens: 'top' | 'right' | 'bottom' | 'left'
@@ -582,6 +596,8 @@ export default {
             getCanOpenPopup: () => this.canOpenPopup(),
             //刪除確認進行中(getter注入, 同上慣例): 供設定表單之刪除鈕呈現 pending
             getDeleteConfirming: () => this.deleteConfirming,
+            //資料欄位誤用之告知(node.outerCornerAnchor、conn.markerStraight 值域不符): 與 opt 誤用同一通道, 每實例同一則只警告一次
+            reportOptIssue: (msg) => this.warnOptIssues([msg]),
         }
     },
     data() {
