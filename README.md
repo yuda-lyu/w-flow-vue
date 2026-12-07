@@ -9,8 +9,26 @@ A vue component for flowchart and workflow diagram editing.
 [![npm download](https://img.shields.io/npm/dm/w-flow-vue.svg)](https://npmjs.org/package/w-flow-vue) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-flow-vue.svg)](https://www.jsdelivr.com/package/npm/w-flow-vue)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-flow-vue/module-WFlowVue.html).
+## 定位
+
+可拖曳連線與編輯節點之互動式流程圖Vue2元件
+
+## 何時用 / 不適用
+
+- 適用:讓使用者在網頁上拖曳節點、由把手拉出連線、縮放節點、框選多選,並以內建彈窗編輯節點與連線
+- 適用:以 `opt.nodes`、`opt.conns` 呈現流程或相依關係圖,需要平移縮放、`fitView` 與各種操作事件
+- 不適用:只要由資料自動佈局、產出靜態 PNG 或 SVG 者,請用 w-flowchart
+- 不適用:甘特圖請用 w-ganttchart
+
+## API 一覽
+
+<!-- wpt:api:start files=components/WFlowVue.vue -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WFlowVue |  | WFlowVue — Vue 2 flow/graph editor component. |
+
+<!-- wpt:api:end -->
 
 ## Example
 To view some examples for more understanding, visit examples:
@@ -34,6 +52,41 @@ Add script for vue.
 Add script for w-flow-vue.
 ```alias
 <script src="https://yuda-lyu.github.io/w-flow-vue/dist/w-flow-vue.umd.js"></script>
+```
+
+## 用法
+
+以 `opt.nodes`、`opt.conns` 給節點與連線(改寫自 `src/AppBasic.vue`,只留三個節點):
+
+```vue
+<template>
+    <w-flow-vue :opt="opt"></w-flow-vue>
+</template>
+
+<script>
+import WFlowVue from 'w-flow-vue'
+
+export default {
+    components: { WFlowVue },
+    data: function() {
+        return {
+            opt: {
+                width: 800,
+                height: 600,
+                nodes: [
+                    { id: '1', name: '資料來源', position: { x: 260, y: 40 } },
+                    { id: '2', name: '資料驗證', position: { x: 100, y: 180 } },
+                    { id: '3', name: '資料轉換', position: { x: 420, y: 180 } },
+                ],
+                conns: [
+                    { id: 'e1-2', from: '1', to: '2', type: 'bezier', name: '原始資料' },
+                    { id: 'e1-3', from: '1', to: '3', type: 'step', name: '備份資料' },
+                ],
+            },
+        }
+    },
+}
+</script>
 ```
 
 ## Settings popup texts
@@ -249,3 +302,6 @@ The mixin only clears the inherited namespace on component boundaries; SVG tags 
 - **System Chrome / Edge**: not used by these tests. If you adapt them to `channel: 'chrome'` or `'msedge'`, Google Chrome / Microsoft Edge must be installed on the machine; `wpw.findSystemChrome()` only checks that the executable exists.
 - **Launch-guard flag, always added**: on Windows, Chromium 153 and later makes one `LogonUser` call with an invalid password for the current user each time a new browser root process starts (security event 4625). Ten of them within ten minutes lock the account. Every launch through `w-playwright` therefore carries exactly one `--disable-features` switch (Playwright's default list, `AutofillAiWalletPrivatePasses`, and anything the caller adds), because Chromium only honours the last such switch. There is no option to turn this off. `PWDEBUG` (inspector mode) and `SELENIUM_REMOTE_URL` are rejected because they bypass it.
 - **Optional launch check**: set the environment variable `W_PLAYWRIGHT_LOGON_GUARD=1` and `w-playwright` refuses to start any non-headless-shell browser while the current Windows user already has a bad-password count of 1 or more.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-flow-vue/module-WFlowVue.html).

@@ -1,11 +1,12 @@
 {
   "name": "w-flow-vue",
-  "version": "1.1.68",
+  "version": "1.1.69",
+  "description": "可拖曳連線與編輯節點之互動式流程圖Vue2元件",
   "main": "dist/w-flow-vue.umd.js",
   "dependencies": {
-    "w-component-vue": "^2.5.92",
-    "w-jsonview-tree": "^1.0.52",
-    "wsemi": "^1.9.106"
+    "w-component-vue": "^2.5.93",
+    "w-jsonview-tree": "^1.0.53",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -24,10 +25,10 @@
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "vue": "^2.7.16",
-    "w-package-tools": "^1.1.36",
-    "w-package-tools-e2e": "^1.0.77",
-    "w-playwright": "^1.0.11",
-    "w-screenctl": "^1.0.88"
+    "w-package-tools": "^1.1.37",
+    "w-package-tools-e2e": "^1.0.78",
+    "w-playwright": "^1.0.12",
+    "w-screenctl": "^1.0.89"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
@@ -70,7 +71,12 @@
     "flowchart",
     "workflow",
     "diagram",
-    "editor"
+    "editor",
+    "node-editor",
+    "graph-editor",
+    "流程圖",
+    "流程編輯器",
+    "節點連線"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"
