@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-EdgeMarkerDefs.html">EdgeMarkerDefs</a></li><li><a href="module-Handle.html">Handle</a></li><li><a href="module-NodeBody.html">NodeBody</a></li><li><a href="module-NodePorts.html">NodePorts</a></li><li><a href="module-NodeSettingsForm.html">NodeSettingsForm</a></li><li><a href="module-SettingsGroup.html">SettingsGroup</a></li><li><a href="module-SettingsSelect.html">SettingsSelect</a></li><li><a href="module-SettingsText.html">SettingsText</a></li></ul><h3>Events</h3><ul><li><a href="global.html#event:elements-deleted%25E6%2589%2580%25E6%259C%2589%25E5%2588%25AA%25E9%2599%25A4%25E8%25B7%25AF%25E5%25BE%2591%25E5%25AE%258C%25E6%2588%2590%25E5%25BE%258C%25E7%259A%2586%25E7%2599%25BC%25E5%2587%25BA(%25E6%2596%25BCupdate:*%25E4%25B9%258B%25E5%25BE%258C%25E3%2580%2581%25E6%259C%2580%25E5%25BE%258C%25E7%2599%25BC%25E5%2587%25BA),payload:%257Bfrom,requested:%257BnodeIds,connIds%257D,deleted:%257BnodeIds,connIds,nodes,conns%257D,cascades:%255B%257BnodeId,connIds%257D%255D,notFound:%257BnodeIds,connIds%257D,excluded:%257BnodeIds,connIds%257D%257D-deleted.nodes/conns%25E7%2582%25BA%25E8%25A2%25AB%25E5%2588%25AA%25E7%2595%25B6%25E4%25B8%258B%25E4%25B9%258B%25E6%25B7%25B1%25E8%25A4%2587%25E8%25A3%25BD%25E5%25BF%25AB%25E7%2585%25A7(JSON%25E5%25BE%2580%25E8%25BF%2594,%25E5%2590%258CgetFlowData);id%25E6%25B8%2585%25E5%2596%25AE%25E4%25BE%259B%25E8%25BC%2595%25E9%2587%258F%25E8%25A8%2598%25E5%25B8%25B3;-cascades%25E5%258F%25AA%25E6%258F%258F%25E8%25BF%25B0%25E5%259B%25A0%25E6%259E%259C(%25E5%2593%25AA%25E6%25A2%259D%25E9%2582%258A%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA),%25E8%25A8%2598%25E5%25B8%25B3%25E4%25BB%25A5deleted.*Ids%25E7%2582%25BA%25E6%25BA%2596(%25E5%25B7%25B2%25E5%258E%25BB%25E9%2587%258D);-%25E4%25B8%258D%25E5%2590%25AB%25E5%2588%25AA%25E5%25BE%258C%25E5%2585%25A8%25E9%2587%258F%25E5%25BF%25AB%25E7%2585%25A7(remain):%25E9%259C%2580%25E8%25A6%2581%25E8%2580%2585%25E5%2591%25BC%25E5%258F%25ABgetFlowData()%25E6%2588%2596%25E6%25B2%25BF%25E7%2594%25A8update:nodes/update:conns%25E3%2580%2582%25E5%2588%25AA%25E9%2599%25A4%25E5%258F%25AA%25E6%259C%2589%25E9%2580%2599%25E4%25B8%2580%25E5%2580%258B%25E5%25AE%258C%25E6%2588%2590%25E4%25BA%258B%25E4%25BB%25B6%25E3%2580%2582%25E6%2589%2580%25E6%259C%2589%25E5%2585%25A5%25E5%258F%25A3%25E5%2590%258C%25E4%25B8%2580%25E5%25BA%258F%25E5%2588%2597:(%25E5%2583%2585%25E5%25AF%25A6%25E9%259A%259B%25E8%25AE%258A%25E5%258B%2595%25E4%25B9%258B%25E9%259B%2586%25E5%2590%2588)update:nodes%25E2%2586%2592update:conns%25E2%2586%2592elements-deleted%25E3%2580%2582">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    notFound:{nodeIds,connIds}, excluded:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</a></li></ul><h3>Global</h3><ul><li><a href="global.html#CARET_PATH">CARET_PATH</a></li><li><a href="global.html#CONN_SETTINGS_TEXTS">CONN_SETTINGS_TEXTS</a></li><li><a href="global.html#CONN_SETTING_GROUPS">CONN_SETTING_GROUPS</a></li><li><a href="global.html#CONN_SETTING_KEYS">CONN_SETTING_KEYS</a></li><li><a href="global.html#DEFAULT_OPEN_GROUPS">DEFAULT_OPEN_GROUPS</a></li><li><a href="global.html#DRAG_THRESHOLD_PX">DRAG_THRESHOLD_PX</a></li><li><a href="global.html#EDGE_TYPES">EDGE_TYPES</a></li><li><a href="global.html#EDGE_WIDTH_MAX">EDGE_WIDTH_MAX</a></li><li><a href="global.html#FIELD_ISSUES">FIELD_ISSUES</a></li><li><a href="global.html#FIELD_POLICY">FIELD_POLICY</a></li><li><a href="global.html#GEAR_PATH">GEAR_PATH</a></li><li><a href="global.html#INFO_POPUP_DEFER_MS">INFO_POPUP_DEFER_MS</a></li><li><a href="global.html#MARKER_TYPES">MARKER_TYPES</a></li><li><a href="global.html#MENU_OPT_KEYS">MENU_OPT_KEYS</a></li><li><a href="global.html#NODE_DEFAULTS">NODE_DEFAULTS</a></li><li><a href="global.html#NODE_OUTER_CORNER_ANCHORS">NODE_OUTER_CORNER_ANCHORS</a></li><li><a href="global.html#NODE_OUTER_REGIONS">NODE_OUTER_REGIONS</a></li><li><a href="global.html#NODE_SETTINGS_TEXTS">NODE_SETTINGS_TEXTS</a></li><li><a href="global.html#NODE_SETTING_GROUPS">NODE_SETTING_GROUPS</a></li><li><a href="global.html#NODE_SETTING_KEYS">NODE_SETTING_KEYS</a></li><li><a href="global.html#RECT_FRACTION">RECT_FRACTION</a></li><li><a href="global.html#REMOVED_OPT_KEYS">REMOVED_OPT_KEYS</a></li><li><a href="global.html#SETTINGS_POPUP_LAYOUTS">SETTINGS_POPUP_LAYOUTS</a></li><li><a href="global.html#SETTINGS_TRIGGERS">SETTINGS_TRIGGERS</a></li><li><a href="global.html#SIDES">SIDES</a></li><li><a href="global.html#applyDelete">applyDelete</a></li><li><a href="global.html#armPointerGesture">armPointerGesture</a></li><li><a href="global.html#assessConnection">assessConnection</a></li><li><a href="global.html#assessGraphConnection">assessGraphConnection</a></li><li><a href="global.html#boxSide">boxSide</a></li><li><a href="global.html#buildConnectionCandidate">buildConnectionCandidate</a></li><li><a href="global.html#buildRoundedPath">buildRoundedPath</a></li><li><a href="global.html#canOpenPopup">canOpenPopup</a></li><li><a href="global.html#canOpenSettings">canOpenSettings</a></li><li><a href="global.html#clampInsets">clampInsets</a></li><li><a href="global.html#clampPosition">clampPosition</a></li><li><a href="global.html#clampZoom">clampZoom</a></li><li><a href="global.html#classifyHit">classifyHit</a></li><li><a href="global.html#clientToLocal">clientToLocal</a></li><li><a href="global.html#collectOptIssues">collectOptIssues</a></li><li><a href="global.html#computeCenterView">computeCenterView</a></li><li><a href="global.html#computeConnStyle">computeConnStyle</a></li><li><a href="global.html#computeEdgeClasses">computeEdgeClasses</a></li><li><a href="global.html#computeFitView">computeFitView</a></li><li><a href="global.html#computeLabelStyle">computeLabelStyle</a></li><li><a href="global.html#computeResize">computeResize</a></li><li><a href="global.html#connSourceSide">connSourceSide</a></li><li><a href="global.html#connTargetSide">connTargetSide</a></li><li><a href="global.html#crossedThreshold">crossedThreshold</a></li><li><a href="global.html#darkenColor">darkenColor</a></li><li><a href="global.html#defaultOptionText">defaultOptionText</a></li><li><a href="global.html#describeHandleEndpoint">describeHandleEndpoint</a></li><li><a href="global.html#easeInOutCubic">easeInOutCubic</a></li><li><a href="global.html#effectiveAnimated">effectiveAnimated</a></li><li><a href="global.html#effectiveBorderRadii">effectiveBorderRadii</a></li><li><a href="global.html#effectiveEdgeType">effectiveEdgeType</a></li><li><a href="global.html#effectiveMarkerStraight">effectiveMarkerStraight</a></li><li><a href="global.html#fieldLabelProp">fieldLabelProp</a></li><li><a href="global.html#findDuplicateIds">findDuplicateIds</a></li><li><a href="global.html#findHandleElAt">findHandleElAt</a></li><li><a href="global.html#fixSvgNs">fixSvgNs</a></li><li><a href="global.html#flowToScreen">flowToScreen</a></li><li><a href="global.html#gearVisible">gearVisible</a></li><li><a href="global.html#generateId">generateId</a></li><li><a href="global.html#gestureBlockedReason">gestureBlockedReason</a></li><li><a href="global.html#getBezierPath">getBezierPath</a></li><li><a href="global.html#getControlOffset">getControlOffset</a></li><li><a href="global.html#getHandlePosition">getHandlePosition</a></li><li><a href="global.html#getOverlappingNodes">getOverlappingNodes</a></li><li><a href="global.html#getPathFunction">getPathFunction</a></li><li><a href="global.html#getSmoothStepPath">getSmoothStepPath</a></li><li><a href="global.html#getStepPath">getStepPath</a></li><li><a href="global.html#getStraightPath">getStraightPath</a></li><li><a href="global.html#groupTitleProp">groupTitleProp</a></li><li><a href="global.html#handlePlacementStyle">handlePlacementStyle</a></li><li><a href="global.html#handleStyleVars">handleStyleVars</a></li><li><a href="global.html#hasStyleRadius">hasStyleRadius</a></li><li><a href="global.html#infoOpenPlan">infoOpenPlan</a></li><li><a href="global.html#installGlobalCursor">installGlobalCursor</a></li><li><a href="global.html#invalidValueMsg">invalidValueMsg</a></li><li><a href="global.html#isAffordanceHit">isAffordanceHit</a></li><li><a href="global.html#isCanvasBlank">isCanvasBlank</a></li><li><a href="global.html#isDarkColor">isDarkColor</a></li><li><a href="global.html#isFromMouse">isFromMouse</a></li><li><a href="global.html#isOuterCornerAnchor">isOuterCornerAnchor</a></li><li><a href="global.html#isSide">isSide</a></li><li><a href="global.html#labelAtHalfLength">labelAtHalfLength</a></li><li><a href="global.html#labelOffsetStyle">labelOffsetStyle</a></li><li><a href="global.html#lookupRoute">lookupRoute</a></li><li><a href="global.html#markerDef">markerDef</a></li><li><a href="global.html#markerId">markerId</a></li><li><a href="global.html#markerLength">markerLength</a></li><li><a href="global.html#markerUrl">markerUrl</a></li><li><a href="global.html#nodeBorderRadii">nodeBorderRadii</a></li><li><a href="global.html#nodeBorderRadius">nodeBorderRadius</a></li><li><a href="global.html#nodeBorderWidth">nodeBorderWidth</a></li><li><a href="global.html#nodeOuterCornerAnchor">nodeOuterCornerAnchor</a></li><li><a href="global.html#nodeShape">nodeShape</a></li><li><a href="global.html#nodesBounds">nodesBounds</a></li><li><a href="global.html#omitEmptyRadius">omitEmptyRadius</a></li><li><a href="global.html#oppositeSide">oppositeSide</a></li><li><a href="global.html#optComputeds">optComputeds</a></li><li><a href="global.html#optionTextProp">optionTextProp</a></li><li><a href="global.html#orthogonalizeThroughPoints">orthogonalizeThroughPoints</a></li><li><a href="global.html#outerCornerInsets">outerCornerInsets</a></li><li><a href="global.html#outerCornerVars">outerCornerVars</a></li><li><a href="global.html#pairEndpoints">pairEndpoints</a></li><li><a href="global.html#parseBorderRadius">parseBorderRadius</a></li><li><a href="global.html#parseWaypoints">parseWaypoints</a></li><li><a href="global.html#pickMenuValue">pickMenuValue</a></li><li><a href="global.html#pickSettingsTexts">pickSettingsTexts</a></li><li><a href="global.html#preventNativeDefault">preventNativeDefault</a></li><li><a href="global.html#previewDelete">previewDelete</a></li><li><a href="global.html#recenterForResize">recenterForResize</a></li><li><a href="global.html#rectsOverlap">rectsOverlap</a></li><li><a href="global.html#resolveContainerSize">resolveContainerSize</a></li><li><a href="global.html#resolveDefConn">resolveDefConn</a></li><li><a href="global.html#resolveDefNode">resolveDefNode</a></li><li><a href="global.html#resolveLineStyle">resolveLineStyle</a></li><li><a href="global.html#resolveMarker">resolveMarker</a></li><li><a href="global.html#resolveNodeSize">resolveNodeSize</a></li><li><a href="global.html#resolveOpt">resolveOpt</a></li><li><a href="global.html#resolveOptValue">resolveOptValue</a></li><li><a href="global.html#resolvePadding">resolvePadding</a></li><li><a href="global.html#resolveSettingsTexts">resolveSettingsTexts</a></li><li><a href="global.html#screenToFlow">screenToFlow</a></li><li><a href="global.html#segmentFallback">segmentFallback</a></li><li><a href="global.html#setDomFlag">setDomFlag</a></li><li><a href="global.html#setHandleConnectRole">setHandleConnectRole</a></li><li><a href="global.html#setHandleConnectStatus">setHandleConnectStatus</a></li><li><a href="global.html#settingsOpensOn">settingsOpensOn</a></li><li><a href="global.html#settingsTextOptKey">settingsTextOptKey</a></li><li><a href="global.html#settingsTextOptSpec">settingsTextOptSpec</a></li><li><a href="global.html#settingsTextProps">settingsTextProps</a></li><li><a href="global.html#sideAnchorFraction">sideAnchorFraction</a></li><li><a href="global.html#sideNormal">sideNormal</a></li><li><a href="global.html#sizePx">sizePx</a></li><li><a href="global.html#snapPosition">snapPosition</a></li><li><a href="global.html#snapshotDeep">snapshotDeep</a></li><li><a href="global.html#startDocumentGesture">startDocumentGesture</a></li><li><a href="global.html#straightOffset">straightOffset</a></li><li><a href="global.html#stubFallback">stubFallback</a></li><li><a href="global.html#titleCase">titleCase</a></li><li><a href="global.html#uniq">uniq</a></li><li><a href="global.html#visibleGroups">visibleGroups</a></li><li><a href="global.html#zoomAroundPoint">zoomAroundPoint</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-EdgeMarkerDefs.html">EdgeMarkerDefs</a></li><li><a href="module-Handle.html">Handle</a></li><li><a href="module-NodeBody.html">NodeBody</a></li><li><a href="module-NodePorts.html">NodePorts</a></li><li><a href="module-NodeSettingsForm.html">NodeSettingsForm</a></li><li><a href="module-SettingsGroup.html">SettingsGroup</a></li><li><a href="module-SettingsSelect.html">SettingsSelect</a></li><li><a href="module-SettingsText.html">SettingsText</a></li></ul><h3>Events</h3><ul><li><a href="global.html#event:elements-deleted%25E6%2589%2580%25E6%259C%2589%25E5%2588%25AA%25E9%2599%25A4%25E8%25B7%25AF%25E5%25BE%2591%25E5%25AE%258C%25E6%2588%2590%25E5%25BE%258C%25E7%259A%2586%25E7%2599%25BC%25E5%2587%25BA(%25E6%2596%25BCupdate:*%25E4%25B9%258B%25E5%25BE%258C%25E3%2580%2581%25E6%259C%2580%25E5%25BE%258C%25E7%2599%25BC%25E5%2587%25BA),payload:%257Bfrom,requested:%257BnodeIds,connIds%257D,deleted:%257BnodeIds,connIds,nodes,conns%257D,cascades:%255B%257BnodeId,connIds%257D%255D,descendants:%255B%257BnodeId,nodeIds%257D%255D,notFound:%257BnodeIds,connIds%257D%257D-deleted.nodes/conns%25E7%2582%25BA%25E8%25A2%25AB%25E5%2588%25AA%25E7%2595%25B6%25E4%25B8%258B%25E4%25B9%258B%25E6%25B7%25B1%25E8%25A4%2587%25E8%25A3%25BD%25E5%25BF%25AB%25E7%2585%25A7(JSON%25E5%25BE%2580%25E8%25BF%2594,%25E5%2590%258CgetFlowData);id%25E6%25B8%2585%25E5%2596%25AE%25E4%25BE%259B%25E8%25BC%2595%25E9%2587%258F%25E8%25A8%2598%25E5%25B8%25B3;deleted%25E5%2590%25AB%25E9%2580%25A3%25E5%25B8%25B6%25E4%25B9%258B%25E5%25AD%2590%25E5%25AD%25AB;-cascades%25E5%258F%25AA%25E6%258F%258F%25E8%25BF%25B0%25E5%259B%25A0%25E6%259E%259C(%25E5%2593%25AA%25E6%25A2%259D%25E9%2582%258A%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA),%25E8%25A8%2598%25E5%25B8%25B3%25E4%25BB%25A5deleted.*Ids%25E7%2582%25BA%25E6%25BA%2596(%25E5%25B7%25B2%25E5%258E%25BB%25E9%2587%258D);-descendants%25E6%258F%258F%25E8%25BF%25B0%25E5%2593%25AA%25E4%25BA%259B%25E5%25AD%2590%25E5%25AD%25AB%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E4%25B9%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA(%25E5%25AD%2590%25E5%25AD%25AB%25E5%2590%258C%25E6%2599%2582%25E8%25A2%25AB%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E8%2580%2585%25E6%25AD%25B8%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A);%25E7%2584%25A1%25E5%25AD%2590%25E6%25B5%2581%25E7%25A8%258B%25E6%2599%2582%25E7%2582%25BA%25E7%25A9%25BA%25E9%2599%25A3%25E5%2588%2597;-%25E4%25B8%258D%25E5%2590%25AB%25E5%2588%25AA%25E5%25BE%258C%25E5%2585%25A8%25E9%2587%258F%25E5%25BF%25AB%25E7%2585%25A7(remain):%25E9%259C%2580%25E8%25A6%2581%25E8%2580%2585%25E5%2591%25BC%25E5%258F%25ABgetFlowData()%25E6%2588%2596%25E6%25B2%25BF%25E7%2594%25A8update:nodes/update:conns%25E3%2580%2582%25E5%2588%25AA%25E9%2599%25A4%25E5%258F%25AA%25E6%259C%2589%25E9%2580%2599%25E4%25B8%2580%25E5%2580%258B%25E5%25AE%258C%25E6%2588%2590%25E4%25BA%258B%25E4%25BB%25B6%25E3%2580%2582%25E6%2589%2580%25E6%259C%2589%25E5%2585%25A5%25E5%258F%25A3%25E5%2590%258C%25E4%25B8%2580%25E5%25BA%258F%25E5%2588%2597:(%25E5%2583%2585%25E5%25AF%25A6%25E9%259A%259B%25E8%25AE%258A%25E5%258B%2595%25E4%25B9%258B%25E9%259B%2586%25E5%2590%2588)update:nodes%25E2%2586%2592update:conns%25E2%2586%2592elements-deleted%25E3%2580%2582">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    descendants:[{nodeId,nodeIds}], notFound:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;deleted 含連帶之子孫;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - descendants 描述哪些子孫因哪個直接指定之節點而刪(子孫同時被直接指定者歸直接指定); 無子流程時為空陣列;  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</a></li></ul><h3>Global</h3><ul><li><a href="global.html#CARET_PATH">CARET_PATH</a></li><li><a href="global.html#CONN_SETTINGS_TEXTS">CONN_SETTINGS_TEXTS</a></li><li><a href="global.html#CONN_SETTING_GROUPS">CONN_SETTING_GROUPS</a></li><li><a href="global.html#CONN_SETTING_KEYS">CONN_SETTING_KEYS</a></li><li><a href="global.html#CORNER_BUTTON">CORNER_BUTTON</a></li><li><a href="global.html#DEFAULT_OPEN_GROUPS">DEFAULT_OPEN_GROUPS</a></li><li><a href="global.html#DRAG_THRESHOLD_PX">DRAG_THRESHOLD_PX</a></li><li><a href="global.html#EDGE_TYPES">EDGE_TYPES</a></li><li><a href="global.html#EDGE_WIDTH_MAX">EDGE_WIDTH_MAX</a></li><li><a href="global.html#FIELD_ISSUES">FIELD_ISSUES</a></li><li><a href="global.html#FIELD_POLICY">FIELD_POLICY</a></li><li><a href="global.html#GEAR_PATH">GEAR_PATH</a></li><li><a href="global.html#INFO_POPUP_DEFER_MS">INFO_POPUP_DEFER_MS</a></li><li><a href="global.html#MARKER_TYPES">MARKER_TYPES</a></li><li><a href="global.html#MENU_OPT_KEYS">MENU_OPT_KEYS</a></li><li><a href="global.html#NODE_CORNERS">NODE_CORNERS</a></li><li><a href="global.html#NODE_DEFAULTS">NODE_DEFAULTS</a></li><li><a href="global.html#NODE_OUTER_CORNER_ANCHORS">NODE_OUTER_CORNER_ANCHORS</a></li><li><a href="global.html#NODE_OUTER_REGIONS">NODE_OUTER_REGIONS</a></li><li><a href="global.html#NODE_SETTINGS_TEXTS">NODE_SETTINGS_TEXTS</a></li><li><a href="global.html#NODE_SETTING_GROUPS">NODE_SETTING_GROUPS</a></li><li><a href="global.html#NODE_SETTING_KEYS">NODE_SETTING_KEYS</a></li><li><a href="global.html#RECT_FRACTION">RECT_FRACTION</a></li><li><a href="global.html#REMOVED_OPT_KEYS">REMOVED_OPT_KEYS</a></li><li><a href="global.html#SETTINGS_POPUP_LAYOUTS">SETTINGS_POPUP_LAYOUTS</a></li><li><a href="global.html#SETTINGS_TRIGGERS">SETTINGS_TRIGGERS</a></li><li><a href="global.html#SIDES">SIDES</a></li><li><a href="global.html#SUBFLOW_LAYER_Z">SUBFLOW_LAYER_Z</a></li><li><a href="global.html#SUBFLOW_LAYOUT">SUBFLOW_LAYOUT</a></li><li><a href="global.html#ancestorIds">ancestorIds</a></li><li><a href="global.html#applyDelete">applyDelete</a></li><li><a href="global.html#armPointerGesture">armPointerGesture</a></li><li><a href="global.html#assessConnection">assessConnection</a></li><li><a href="global.html#assessGraphConnection">assessGraphConnection</a></li><li><a href="global.html#bboxOf">bboxOf</a></li><li><a href="global.html#boxSide">boxSide</a></li><li><a href="global.html#buildConnectionCandidate">buildConnectionCandidate</a></li><li><a href="global.html#buildRoundedPath">buildRoundedPath</a></li><li><a href="global.html#buildSubflowScene">buildSubflowScene</a></li><li><a href="global.html#buildSubflowTree">buildSubflowTree</a></li><li><a href="global.html#canOpenPopup">canOpenPopup</a></li><li><a href="global.html#canOpenSettings">canOpenSettings</a></li><li><a href="global.html#clampInsets">clampInsets</a></li><li><a href="global.html#clampPosition">clampPosition</a></li><li><a href="global.html#clampZoom">clampZoom</a></li><li><a href="global.html#classifyHit">classifyHit</a></li><li><a href="global.html#clientToLocal">clientToLocal</a></li><li><a href="global.html#collectOptIssues">collectOptIssues</a></li><li><a href="global.html#computeCenterView">computeCenterView</a></li><li><a href="global.html#computeConnStyle">computeConnStyle</a></li><li><a href="global.html#computeEdgeClasses">computeEdgeClasses</a></li><li><a href="global.html#computeFitView">computeFitView</a></li><li><a href="global.html#computeLabelStyle">computeLabelStyle</a></li><li><a href="global.html#computeResize">computeResize</a></li><li><a href="global.html#connSourceSide">connSourceSide</a></li><li><a href="global.html#connTargetSide">connTargetSide</a></li><li><a href="global.html#crossedThreshold">crossedThreshold</a></li><li><a href="global.html#darkenColor">darkenColor</a></li><li><a href="global.html#defaultOptionText">defaultOptionText</a></li><li><a href="global.html#descendantIds">descendantIds</a></li><li><a href="global.html#describeHandleEndpoint">describeHandleEndpoint</a></li><li><a href="global.html#easeInOutCubic">easeInOutCubic</a></li><li><a href="global.html#effectiveAnimated">effectiveAnimated</a></li><li><a href="global.html#effectiveBorderRadii">effectiveBorderRadii</a></li><li><a href="global.html#effectiveEdgeType">effectiveEdgeType</a></li><li><a href="global.html#effectiveMarkerStraight">effectiveMarkerStraight</a></li><li><a href="global.html#expandButtonShift">expandButtonShift</a></li><li><a href="global.html#fieldLabelProp">fieldLabelProp</a></li><li><a href="global.html#findDuplicateIds">findDuplicateIds</a></li><li><a href="global.html#findHandleElAt">findHandleElAt</a></li><li><a href="global.html#fixSvgNs">fixSvgNs</a></li><li><a href="global.html#flowToScreen">flowToScreen</a></li><li><a href="global.html#gearTakesCorner">gearTakesCorner</a></li><li><a href="global.html#gearVisible">gearVisible</a></li><li><a href="global.html#generateId">generateId</a></li><li><a href="global.html#gestureBlockedReason">gestureBlockedReason</a></li><li><a href="global.html#getBezierPath">getBezierPath</a></li><li><a href="global.html#getControlOffset">getControlOffset</a></li><li><a href="global.html#getHandlePosition">getHandlePosition</a></li><li><a href="global.html#getOverlappingNodes">getOverlappingNodes</a></li><li><a href="global.html#getPathFunction">getPathFunction</a></li><li><a href="global.html#getSmoothStepPath">getSmoothStepPath</a></li><li><a href="global.html#getStepPath">getStepPath</a></li><li><a href="global.html#getStraightPath">getStraightPath</a></li><li><a href="global.html#groupTitleProp">groupTitleProp</a></li><li><a href="global.html#handlePlacementStyle">handlePlacementStyle</a></li><li><a href="global.html#handleStyleVars">handleStyleVars</a></li><li><a href="global.html#hasStyleRadius">hasStyleRadius</a></li><li><a href="global.html#hasSubflow">hasSubflow</a></li><li><a href="global.html#infoOpenPlan">infoOpenPlan</a></li><li><a href="global.html#installGlobalCursor">installGlobalCursor</a></li><li><a href="global.html#invalidValueMsg">invalidValueMsg</a></li><li><a href="global.html#isAffordanceHit">isAffordanceHit</a></li><li><a href="global.html#isCanvasBlank">isCanvasBlank</a></li><li><a href="global.html#isDarkColor">isDarkColor</a></li><li><a href="global.html#isFromMouse">isFromMouse</a></li><li><a href="global.html#isId">isId</a></li><li><a href="global.html#isNodeCorner">isNodeCorner</a></li><li><a href="global.html#isOuterCornerAnchor">isOuterCornerAnchor</a></li><li><a href="global.html#isSide">isSide</a></li><li><a href="global.html#labelAtHalfLength">labelAtHalfLength</a></li><li><a href="global.html#labelOffsetStyle">labelOffsetStyle</a></li><li><a href="global.html#lookupRoute">lookupRoute</a></li><li><a href="global.html#markerDef">markerDef</a></li><li><a href="global.html#markerId">markerId</a></li><li><a href="global.html#markerLength">markerLength</a></li><li><a href="global.html#markerUrl">markerUrl</a></li><li><a href="global.html#nodeBorderRadii">nodeBorderRadii</a></li><li><a href="global.html#nodeBorderRadius">nodeBorderRadius</a></li><li><a href="global.html#nodeBorderWidth">nodeBorderWidth</a></li><li><a href="global.html#nodeOuterCornerAnchor">nodeOuterCornerAnchor</a></li><li><a href="global.html#nodeShape">nodeShape</a></li><li><a href="global.html#nodesBounds">nodesBounds</a></li><li><a href="global.html#omitEmptyRadius">omitEmptyRadius</a></li><li><a href="global.html#oppositeSide">oppositeSide</a></li><li><a href="global.html#optComputeds">optComputeds</a></li><li><a href="global.html#optionTextProp">optionTextProp</a></li><li><a href="global.html#orthogonalizeThroughPoints">orthogonalizeThroughPoints</a></li><li><a href="global.html#outerCornerInsets">outerCornerInsets</a></li><li><a href="global.html#outerCornerVars">outerCornerVars</a></li><li><a href="global.html#pairEndpoints">pairEndpoints</a></li><li><a href="global.html#parseBorderRadius">parseBorderRadius</a></li><li><a href="global.html#parseWaypoints">parseWaypoints</a></li><li><a href="global.html#pickMenuValue">pickMenuValue</a></li><li><a href="global.html#pickSettingsTexts">pickSettingsTexts</a></li><li><a href="global.html#preventNativeDefault">preventNativeDefault</a></li><li><a href="global.html#previewDelete">previewDelete</a></li><li><a href="global.html#recenterForResize">recenterForResize</a></li><li><a href="global.html#rectContains">rectContains</a></li><li><a href="global.html#rectsOverlap">rectsOverlap</a></li><li><a href="global.html#resolveContainerSize">resolveContainerSize</a></li><li><a href="global.html#resolveDefConn">resolveDefConn</a></li><li><a href="global.html#resolveDefNode">resolveDefNode</a></li><li><a href="global.html#resolveLineStyle">resolveLineStyle</a></li><li><a href="global.html#resolveMarker">resolveMarker</a></li><li><a href="global.html#resolveNodeSize">resolveNodeSize</a></li><li><a href="global.html#resolveOpt">resolveOpt</a></li><li><a href="global.html#resolveOptValue">resolveOptValue</a></li><li><a href="global.html#resolvePadding">resolvePadding</a></li><li><a href="global.html#resolveSettingsTexts">resolveSettingsTexts</a></li><li><a href="global.html#screenToFlow">screenToFlow</a></li><li><a href="global.html#segmentFallback">segmentFallback</a></li><li><a href="global.html#setDomFlag">setDomFlag</a></li><li><a href="global.html#setHandleConnectRole">setHandleConnectRole</a></li><li><a href="global.html#setHandleConnectStatus">setHandleConnectStatus</a></li><li><a href="global.html#settingsOpensOn">settingsOpensOn</a></li><li><a href="global.html#settingsPopupLayoutAt">settingsPopupLayoutAt</a></li><li><a href="global.html#settingsTextOptKey">settingsTextOptKey</a></li><li><a href="global.html#settingsTextOptSpec">settingsTextOptSpec</a></li><li><a href="global.html#settingsTextProps">settingsTextProps</a></li><li><a href="global.html#sideAnchorFraction">sideAnchorFraction</a></li><li><a href="global.html#sideNormal">sideNormal</a></li><li><a href="global.html#sizePx">sizePx</a></li><li><a href="global.html#snapPosition">snapPosition</a></li><li><a href="global.html#snapshotDeep">snapshotDeep</a></li><li><a href="global.html#startDocumentGesture">startDocumentGesture</a></li><li><a href="global.html#straightOffset">straightOffset</a></li><li><a href="global.html#stubFallback">stubFallback</a></li><li><a href="global.html#subflowHeadHeight">subflowHeadHeight</a></li><li><a href="global.html#subflowHeadInsets">subflowHeadInsets</a></li><li><a href="global.html#subflowLayerZ">subflowLayerZ</a></li><li><a href="global.html#subflowNodeZ">subflowNodeZ</a></li><li><a href="global.html#subflowPalette">subflowPalette</a></li><li><a href="global.html#titleCase">titleCase</a></li><li><a href="global.html#titleLines">titleLines</a></li><li><a href="global.html#toDataPoints">toDataPoints</a></li><li><a href="global.html#visibleGroups">visibleGroups</a></li><li><a href="global.html#zoomAroundPoint">zoomAroundPoint</a></li></ul>
     
 </nav>
 
@@ -84,13 +84,14 @@
     &lt;ViewportTransform
       :viewport="viewport"
     >
+      &lt;!-- 第 0 層(最上層)之連線: 無子流程時即 opt.conns / opt.nodes 本身(§14.8); 容器元素不因有無子流程而換型(V4) -->
       &lt;EdgeRenderer
         ref="edgeRenderer"
-        :conns="conns"
-        :nodes="nodes"
+        :conns="subflowScene ? subflowScene.connsByLayer[0] : conns"
+        :nodes="viewNodes"
         :def-node="defNode"
         :def-conn="defConn"
-        :node-internals="nodeInternals"
+        :node-internals="viewInternals"
         :selected-conn-ids="selectedConns"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
         :info-enabled="connsInfoPopupEnabled"
@@ -122,10 +123,23 @@
         @conn-waypoint-end="onConnWaypointEnd"
       />
 
+      &lt;!-- 子流程之圖層(§14.3): 第 k 個展開之框內之連線, 各以獨立之 svg 疊於其框之上(只在有子流程且有展開之框時渲染) -->
+      &lt;EdgeRenderer
+        v-for="k in subflowLayerCount"
+        ref="edgeLayerRenderers"
+        :key="'subflow-layer-' + k"
+        :layer="k"
+        :conns="subflowScene.connsByLayer[k]"
+        :conn-hosts="subflowScene.connHostById"
+        :popup-slot-fn="$scopedSlots['conn-popup'] || null"
+        v-bind="edgeLayerProps"
+        v-on="edgeLayerListeners"
+      />
+
       &lt;NodeRenderer
         ref="nodeRenderer"
         :def-node="defNode"
-        :nodes="nodes"
+        :nodes="viewNodes"
         :selected-node-ids="selectedNodes"
         :dragging-node-map="isDraggingNode ? dragNodeStartPositions : null"
         :popup-slot-fn="$scopedSlots['node-popup'] || null"
@@ -149,6 +163,9 @@
         :settings-trigger="nodesSettingsTrigger"
         :settings-excludes="nodesSettingsExcludes"
         :form-texts="nodeFormTexts"
+        :subflow-info="subflowInfo"
+        :corner-ui="nodeCornerUi"
+        @subflow-toggle="onSubflowToggle"
         @drag-prepare="onNodeDragPrepare"
         @drag-start="onNodeDragStart"
         @node-click="onNodeClick"
@@ -173,6 +190,7 @@
         :type="defConnCreatingType"
         :line-style="defConnCreatingStyle"
         :offset="defConn.defOffset"
+        :z-index="subflowLayerCount ? subflowTopZ : null"
       />
 
       &lt;slot name="viewport-overlay" />
@@ -214,6 +232,9 @@ import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defa
 import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
 import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../js/graphMutation.mjs'
+import { hasSubflow, buildSubflowTree, ancestorIds } from '../js/subflowTree.mjs'
+import { buildSubflowScene, toDataPoints, subflowLayerZ } from '../js/subflowScene.mjs'
+import { rectContains } from '../js/rect.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 
@@ -265,7 +286,7 @@ import isenum from 'wsemi/src/isenum.mjs'
  * - 上鎖切換時: 進行中之 connect/boxselect 取消, drag/resize/waypoint 取消提交(ghost 復原不寫回)。
  * 事件形狀: connect-start { nodeId, handlePosition }; connect { from, to, fromPosition, toPosition };
  *   connect-end(event, { valid, reason, connection }), reason ∈ no-endpoint | unknown-handle | self |
- *   not-connectable | missing-node | duplicate | custom | cancelled。
+ *   not-connectable | missing-node | different-level | duplicate | custom | cancelled。
  *   節點齒輪/把手/四角上之雙擊與右鍵不發 node-double-click / node-context-menu; 縮放四角與轉折點只認主鍵;
  *   按住連線本體拖曳不平移畫布; 工具列上之雙擊/右鍵不發 canvas-dblclick / pane-context-menu。
  *
@@ -473,6 +494,29 @@ import isenum from 'wsemi/src/isenum.mjs'
  * 按下拖曳、點擊、雙擊、右鍵外圍區視同節點(移動節點、發 node-click 等, click / dblclick 設定模式照常開設定), 但不開資訊 popup;
  * 外圍區疊在節點本體之上、四角縮放把手/齒輪/連接點之下, 並會遮住其下之連線(邊中點之區與連線端點重疊, 宿主內容請留意)。
  *
+ * ─── Subflow(子流程; 契約見 spec/流程_互動契約.md §14)───
+ * 子節點以 node.parent(所屬節點之 id)標示, 其 position 為所屬子流程之座標系。未給任何 node.parent 時行為、DOM 與事件皆與先前相同。
+ * 指向自身或不存在之 id、成環者(環上全部節點)視為最上層, 各 console.warn 一次。
+ * 有子節點之節點顯示展開鈕; 展開後該節點就地成為框(框頭 = 該節點: 點擊/拖曳/設定同該節點; 框身空白 = 畫布), 子節點排入框內, 其他節點不移動。
+ * 連線兩端須同層(跨層者不畫, console.warn 一次); 建線兩端不同層即拒絕(reason 'different-level')。
+ * 事件 payload、slot 與設定表單之 node / conn 一律為 opt.nodes / opt.conns 內之原物件; 框內節點之寫回座標為資料座標(已扣除框之內容原點)。
+ * 刪除節點時其全部子孫與子孫之相鄰連線一併連帶刪除(見 Deleting 節)。
+ * @prop {boolean}  [opt.nodesExpandEnabled=true]        Show the expand / collapse buttons (only false hides them; the methods below still work)
+ * @prop {string}   [opt.nodesExpandCorner='top-left']   Corner of the expand / collapse button: 'top-left' | 'top-right' | 'bottom-right' | 'bottom-left'
+ *   (other values: 'top-left', reported once with console.warn). When the hover-mode gear takes the same corner, the button moves 26px inward.
+ * @prop {string}   [opt.nodesSettingsCorner='auto']     Corner of the node settings gear: 'auto' (decided by the popup direction, as before) or one of the
+ *   four corners; the popup still opens outside the node on the side of that corner. Other values: 'auto', reported once with console.warn.
+ * @prop {Function} [opt.funGetSubflowTitle=null]       fn(node) → string: title of an expanded frame (non-string results fall back to node.name)
+ * @prop {string}   [opt.nodesExpandBtnTooltip='Expand']        Expand button title / aria-label
+ * @prop {string}   [opt.nodesCollapseBtnTooltip='Collapse']    Collapse button title / aria-label
+ * @prop {string}   [opt.nodesSubflowCountText='{n} nodes']     Count text in the frame head ({n} = number of descendant nodes)
+ * @method expandSubflow(id, { fit }) → boolean  展開(祖先一併展開); 有改變回 true; id 型別不符、不存在或無子節點回 false; fit:true 於展開後 fitView({ nodeIds:[id] })
+ * @method collapseSubflow(id) → boolean         收合(子孫之展開狀態保留); 未展開回 false
+ * @method expandAllSubflows() / collapseAllSubflows() → boolean  有改變回 true
+ * @method getExpandedSubflowIds() → Array       目前展開之節點 id(依 opt.nodes 之順序)
+ * @event subflow-expand-change  展開狀態有改變時發出, payload { expandedIds, changed:[{ id, expanded }] };
+ *   被隱藏者自選取移除, 選取有變動時其後再發 selection-change 一次; 進行中之手勢一律取消(不提交)。
+ *
  * ─── Default Node ──────────────────────────────────────────
  * @prop {string}   [opt.defNodeShape='rectangle']        Default shape: 'rectangle' | 'diamond' | 'ellipse' | 'triangle-up' | ...
  * @prop {number}   [opt.defNodeWidth=100]                Default node width (px)
@@ -525,32 +569,32 @@ import isenum from 'wsemi/src/isenum.mjs'
  *   提供時,全部刪除入口(節點設定表單、連線設定表單、刪除鍵)一律先 await 此 callback,
  *   **嚴格回傳 true 才真的刪除**——回傳 false / undefined / 其他值 / 拋錯一律不刪。
  *   payload = { nodes, conns, from }:
- *     - nodes:即將刪除之節點(已排除 deletable:false 者)
- *     - conns:即將刪除之連線,含「因節點被刪而連帶刪除」者(供宿主組出確認訊息)
+ *     - nodes:即將刪除之節點:直接指定者(依請求之順序)後接其連帶之子孫(依圖內順序; 子流程, 見 Subflow 節)
+ *     - conns:即將刪除之連線,含「因節點(含子孫)被刪而連帶刪除」者(供宿主組出確認訊息)
  *     - from:'node-settings' | 'conn-settings' | 'delete-key'
  *   確認進行中(await 尚未回覆)不再受理新的刪除請求,避免重複刪除與多重確認視窗;
  *   await 期間圖若已變動(宿主抽換資料、他途已刪),僅刪除仍存在之目標,`elements-deleted` 之
- *   payload 亦只含實際被刪者;若 await 期間出現「確認 payload 未涵蓋」之新連帶邊(如期間新增了
- *   相鄰連線),整筆刪除以 stale 放棄,不默默擴大刪除範圍。
+ *   payload 亦只含實際被刪者;若 await 期間出現「確認 payload 未涵蓋」之新連帶邊或新子孫(如期間新增了
+ *   相鄰連線或子節點),整筆刪除以 stale 放棄,不默默擴大刪除範圍。
  *   from 亦可能為 'api'(公開刪除方法)或宿主自訂字串。
  *
  * ─── Deleting(刪除機制契約:核心 / coordinator / 入口三層)───
- * 圖之刪除一律經 src/js/graphMutation.mjs(純函式:解析/去重/連帶/deletable 政策/就地套用)+
+ * 圖之刪除一律經 src/js/graphMutation.mjs(純函式:解析/去重/連帶/就地套用)+
  * 本元件之 runDelete(coordinator:確認單飛、await 後重 preview、提交、選取與輔助狀態回收、事件排序)。
  * 四個會移除元素之入口——節點設定表單、連線設定表單、刪除鍵、公開方法——共用同一核心與政策:
- *   - 刪節點時其相鄰連線不論 deletable 一律連帶移除(參照完整性優先,不留孤兒邊);
- *   - deletable:false 之元素不可被「直接指定」刪除:刪除鍵與公開方法將其歸入 excluded,
- *     設定表單之刪除鈕 disabled(1.0.36 起,舊版設定表單可刪 deletable:false 元素屬 bug);
+ *   - 刪節點時其相鄰連線一律連帶移除(參照完整性優先,不留孤兒邊);其子孫節點(node.parent, 見 Subflow 節)與子孫之相鄰連線亦一律連帶;
+ *   - 連帶不看任何節點或連線之欄位, 不使整次刪除失敗; 可否刪除只由 opt.funConfirmDeleting 決定。
+ *     (破壞性變更: node.deletable / conn.deletable 已移除, 不再讀取; reason 'excluded' 與 excluded 欄位已移除)
  *   - id 為 opaque identity(嚴格相等),不強制字串,只要求各集合內唯一(重複時 console.warn)。
  *
  * @method deleteElements({ nodeIds=[], connIds=[] }, opt={}) → Promise&lt;result>
  *   公開刪除方法。opt.confirm(預設 true)是否經 funConfirmDeleting;opt.from(預設 'api')透傳至閘門與事件。
  *   locked 為 UI 手勢鎖,不擋程式化呼叫。
  *   result:{ ok:true, ...elements-deleted payload } 或
- *           { ok:false, reason, notFound?, excluded? },reason ∈
- *           'empty'(未指定任何 id)|'not-found'(全數不存在)|'excluded'(存在但全被 deletable:false 排除)|
+ *           { ok:false, reason, notFound? },reason ∈
+ *           'empty'(未指定任何 id)|'not-found'(全數不存在)|
  *           'busy'(確認進行中)|'cancelled'(閘門否決)|'confirm-error'(閘門拋錯)|'destroyed'(await 期間元件銷毀)|
- *           'stale'(await 期間出現未經確認之新連帶邊)
+ *           'stale'(await 期間出現未經確認之新連帶邊或新子孫)
  * @method deleteNodes(nodeIds, opt) / deleteConns(connIds, opt) — deleteElements 之便捷包裝
  *
  * @method fitView(padding, opt={}) → boolean
@@ -570,16 +614,18 @@ import isenum from 'wsemi/src/isenum.mjs'
  * @event init 初始 viewport 已定案且圖台可互動時發出(首幀後; fitViewOnInit 時於 fit 完成、解除隱藏後之下一 tick), 只發一次.
  * @event elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:
  *   { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],
- *     notFound:{nodeIds,connIds}, excluded:{nodeIds,connIds} }
- *   - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;
+ *     descendants:[{nodeId,nodeIds}], notFound:{nodeIds,connIds} }
+ *   - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;deleted 含連帶之子孫;
  *   - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);
+ *   - descendants 描述哪些子孫因哪個直接指定之節點而刪(子孫同時被直接指定者歸直接指定); 無子流程時為空陣列;
  *   - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。
  *   刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。
  * @prop {Function} [opt.funValidConnCreating=null]      Custom connection validator fn(connection) → boolean.
  *   須為同步純函式(無副作用): 除放開(commit)外, 拖線中游標移入把手(hover 目標變更)時亦會被呼叫一次,
  *   以即時標示落點可否連線(valid/invalid); 兩處收到之 connection 形狀完全相同({ from, to, fromPosition, toPosition })。
  *   connect-end 事件之第二參數為判定結果 { valid, reason, connection }(第一參數仍為原生 event),
- *   reason ∈ 'no-endpoint'|'unknown-handle'|'self'|'not-connectable'|'missing-node'|'duplicate'|'custom'|'cancelled'|null
+ *   reason ∈ 'no-endpoint'|'unknown-handle'|'self'|'not-connectable'|'missing-node'|'different-level'|'duplicate'|'custom'|'cancelled'|null
+ *   ('different-level': 兩端不同層, 只在有子流程時判定; validator 不會收到不同層之候選, 見 Subflow 節)
  *
  * ─── Default Connection ────────────────────────────────────
  * @prop {string}   [opt.defConnType='bezier']            Default conn type: 'bezier' | 'straight' | 'step' | 'smoothstep'
@@ -723,6 +769,9 @@ export default {
             // Key state
             keysPressed: {},
 
+            //子流程之展開狀態(§14.2; 元件持有, 不寫回宿主): 已展開之節點 id(初始全部收合)
+            subflowExpanded: [],
+
         }
     },
     watch: {
@@ -777,6 +826,29 @@ export default {
             immediate: true,
             handler(cs) {
                 this.warnDuplicateIds('conns', cs)
+            },
+        },
+        //子流程之有效樹(§14.1): 懸空/成環之 parent 依 §12 第 7 項各告知一次; 展開集合剔除已不存在或已無子節點者(不發事件, §14.2)
+        subflowTree: {
+            immediate: true,
+            handler(t) {
+                if (t) {
+                    const msgs = []
+                    if (t.issues.dangling) msgs.push('invalid node.parent: must be the id of another node, using top level')
+                    if (t.issues.cycle) msgs.push('invalid node.parent: parent chain forms a cycle, using top level')
+                    this.warnOptIssues(msgs)
+                }
+                const ex = this.subflowExpanded
+                if (!ex.length) return
+                const keep = t ? ex.filter(id => (t.children.get(id) || []).length > 0) : []
+                if (keep.length !== ex.length) this.subflowExpanded = keep
+            },
+        },
+        //跨層之連線不畫(§14.5), 每實例告知一次
+        subflowCrossLevel: {
+            immediate: true,
+            handler(v) {
+                if (v) this.warnOptIssues(['conns across subflow levels are not drawn'])
             },
         },
         //opt 之誤用(已移除之鍵、設定類鍵族之未知鍵、文字鍵之值非字串): 不擋渲染, 只讓「無聲退回預設」可被觀察
@@ -870,6 +942,19 @@ export default {
         connFormTexts() {
             return pickSettingsTexts('conn', this)
         },
+        //節點四角按鈕之設定與子流程之顯示文字(內部傳遞, 對外仍為一句一鍵之 opt): 併為一個物件經 Renderer 下傳, 由 NodeWrapper 展開
+        //why: 逐項下傳使預設路徑(無子流程)每個 NodeWrapper 多 6 個 prop 之比對與檢核, NodeRenderer 重繪之常數成本隨之增加;
+        //     opt 未變時本物件參照不變, 不致全部 wrapper 白重渲染
+        nodeCornerUi() {
+            return {
+                expandEnabled: this.nodesExpandEnabled,
+                expandCorner: this.nodesExpandCorner,
+                settingsCorner: this.nodesSettingsCorner,
+                expandBtnTooltipText: this.nodesExpandBtnTooltip,
+                collapseBtnTooltipText: this.nodesCollapseBtnTooltip,
+                subflowCountText: this.nodesSubflowCountText,
+            }
+        },
         defNode() {
             return resolveDefNode(this.opt)
         },
@@ -900,6 +985,122 @@ export default {
         isConnecting() {
             return this.connectionVisual.active
         },
+
+        // --- 子流程(§14) ---
+        //有效之樹: 無任何 node.parent 時為 null(預設路徑: 不建樹、不建場景, §14.8); hasSubflow 只讀 node.parent
+        subflowTree() {
+            return hasSubflow(this.nodes) ? buildSubflowTree(this.nodes) : null
+        },
+        //場景: 只在有效之樹有層級時建立(懸空/成環之 parent 只告知, 不建場景)
+        subflowScene() {
+            const t = this.subflowTree
+            if (!t || !t.hasHierarchy) return null
+            const ni = this.nodeInternals
+            const dn = this.defNode
+            const titleFn = this.funGetSubflowTitle
+            const dp = this.dragPositions
+            const declared = (v) => typeof v === 'number' &amp;&amp; isFinite(v) &amp;&amp; v > 0
+            return buildSubflowScene(t, this.conns, this.subflowExpanded, {
+                //展開之框不量測 DOM(NodeWrapper.reportDimensions 略過框), 收合時之量測於展開期間不再更新(宿主改寬高、縮放取消前之預覽):
+                //框以宣告之寬高優先, 未宣告之軸才沿用收合時之量測(§14.3 W/H 之「節點寬/高」)
+                sizeOf: (n, asFrame) => {
+                    const live = ni[n.id]
+                    if (!asFrame || !live) return resolveNodeSize(n, live, dn)
+                    return resolveNodeSize(n, { width: declared(n.width) ? null : live.width, height: declared(n.height) ? null : live.height }, dn)
+                },
+                //框頭標題: opt.funGetSubflowTitle(node) 回字串者, 否則 node.name(§14.3)
+                frameTitle: (n) => {
+                    if (typeof titleFn === 'function') {
+                        let t0
+                        try {
+                            t0 = titleFn(n)
+                        }
+                        catch (e) {
+                            t0 = undefined
+                        }
+                        if (typeof t0 === 'string') return t0
+                    }
+                    return n.name
+                },
+                //框之拖曳中位置(ghost, 畫面座標): 只讀框之鍵(子孫隨之), 非框之節點之 ghost 不使場景重建
+                viewPosOf: (id) => dp[id] || null,
+            })
+        },
+        //畫面上之節點與其尺寸: 無子流程時即 opt.nodes / nodeInternals 本身(identity 不變)
+        viewNodes() {
+            return this.subflowScene ? this.subflowScene.nodes : this.nodes
+        },
+        viewInternals() {
+            const s = this.subflowScene
+            if (!s || s.frames.size === 0) return this.nodeInternals
+            const r = { ...this.nodeInternals }
+            for (const [id, f] of s.frames) r[id] = { width: f.width, height: f.height }
+            return r
+        },
+        //節點 id → { count, frame, host }(Map, 以 id 嚴格相等為鍵; 只列有子節點者、展開之框與場景副本; 無子流程時為 null)
+        subflowInfo() {
+            const s = this.subflowScene
+            if (!s) return null
+            const info = new Map()
+            for (const v of s.nodes) {
+                const count = s.counts.get(v.id) || 0
+                const frame = s.frames.get(v.id) || null
+                const host = s.hostById.get(v.id) || null
+                if (count || frame || host) info.set(v.id, { count, frame, host })
+            }
+            return info
+        },
+        subflowLayerCount() {
+            return this.subflowScene ? this.subflowScene.layerCount : 0
+        },
+        //建線中之拖線疊於全部圖層之上
+        subflowTopZ() {
+            return subflowLayerZ(this.subflowLayerCount, 'top')
+        },
+        subflowCrossLevel() {
+            return this.subflowScene ? this.subflowScene.crossLevel : false
+        },
+        //圖層之 EdgeRenderer 共用之 props(第 0 層者於模板逐一給定, 不經此物件)
+        edgeLayerProps() {
+            return {
+                nodes: this.viewNodes,
+                defNode: this.defNode,
+                defConn: this.defConn,
+                nodeInternals: this.viewInternals,
+                selectedConnIds: this.selectedConns,
+                infoEnabled: this.connsInfoPopupEnabled,
+                interactive: this.elementsSelectable,
+                locked: this.locked,
+                settingsPopupBackgroundColor: this.settingsPopupBackgroundColor,
+                settingsPopupTextColor: this.settingsPopupTextColor,
+                settingsPopupTextFontSize: this.settingsPopupTextFontSize,
+                settingsPopupMaxHeight: this.settingsPopupMaxHeight,
+                inforPopupBackgroundColor: this.inforPopupBackgroundColor,
+                inforPopupTitleTextColor: this.inforPopupTitleTextColor,
+                inforPopupTitleTextFontSize: this.inforPopupTitleTextFontSize,
+                inforPopupDescriptionTextColor: this.inforPopupDescriptionTextColor,
+                inforPopupDescriptionTextFontSize: this.inforPopupDescriptionTextFontSize,
+                settingsEnabled: this.connsSettingsEnabled,
+                settingsTrigger: this.connsSettingsTrigger,
+                settingsExcludes: this.connsSettingsExcludes,
+                formTexts: this.connFormTexts,
+            }
+        },
+        edgeLayerListeners() {
+            return {
+                'conn-click': this.onConnClick,
+                'conn-double-click': this.onConnDoubleClick,
+                'conn-context-menu': this.onConnContextMenu,
+                'conn-mouseenter': this.onConnMouseEnter,
+                'conn-mouseleave': this.onConnMouseLeave,
+                'conn-settings-click': this.onConnSettingsClick,
+                'conn-settings-update': this.onConnSettingsUpdate,
+                'conn-delete-request': this.onConnSettingsDelete,
+                'conn-activate': this.onConnActivate,
+                'conn-waypoint-start': this.onConnWaypointStart,
+                'conn-waypoint-end': this.onConnWaypointEnd,
+            }
+        },
     },
     methods: {
     // --- Helpers (replace store methods) ---
@@ -926,6 +1127,19 @@ export default {
         },
         nodeById(id) {
             return this.nodes.find(n => n.id === id) || null
+        },
+        //畫面上之節點(子流程之場景副本; 因祖先收合而不可見者為 null); 無子流程時即 nodeById
+        viewNodeById(id) {
+            const s = this.subflowScene
+            if (!s) return this.nodeById(id)
+            return s.viewById.get(id) || null
+        },
+        //畫面座標 → 資料座標(子流程內之節點減去其層之內容原點, §14.4); 最上層與無子流程時原樣
+        toDataPosition(id, p) {
+            const s = this.subflowScene
+            const off = s ? s.offsets.get(id) : null
+            if (!off) return { x: p.x, y: p.y }
+            return { x: p.x - off.x, y: p.y - off.y }
         },
         connById(id) {
             return this.conns.find(c => c.id === id) || null
@@ -1230,9 +1444,18 @@ export default {
         },
         closeAllPopups() {
             const ns = (this.$refs.nodeRenderer &amp;&amp; this.$refs.nodeRenderer.$refs.wrappers) || []
-            const es = (this.$refs.edgeRenderer &amp;&amp; this.$refs.edgeRenderer.$refs.wrappers) || []
             for (const w of ns) if (w &amp;&amp; w.closePopups) w.closePopups()
-            for (const w of es) if (w &amp;&amp; w.closePopups) w.closePopups()
+            for (const w of this.edgeWrappers()) if (w &amp;&amp; w.closePopups) w.closePopups()
+        },
+        //全部連線之 EdgeWrapper(第 0 層與子流程之各圖層)
+        edgeWrappers() {
+            const out = []
+            const rs = [this.$refs.edgeRenderer, ...(this.$refs.edgeLayerRenderers || [])]
+            for (const r of rs) {
+                const ws = (r &amp;&amp; r.$refs.wrappers) || []
+                for (const w of ws) out.push(w)
+            }
+            return out
         },
         //上鎖切換時之手勢政策(§5): connect/boxselect/pan 取消; drag 取消提交(ghost 復原不寫回);
         //resize/waypoint 由子元件持有監聽, 子元件監看 locked prop 即時取消(node-resize-cancel / conn-waypoint-end cancelled),
@@ -1279,10 +1502,22 @@ export default {
             this.dragNodeStartPositions = null
             this.endGesture('drag')
         },
-        onNodeResizeStart({ el }) {
+        onNodeResizeStart({ node, el }) {
             this.beginGesture('resize', el)
+            //子流程內之節點: 記下縮放開始時其層之內容原點(寫回換算用, 見 onNodeResizeEnd); 無子流程時為 null
+            const s = this.subflowScene
+            this._resizeOffset = (s &amp;&amp; node) ? (s.offsets.get(node.id) || null) : null
+            //縮放預覽會寫入 nodeInternals(onNodeResize); 取消時還原為開始前之量測——節點若隨即畫成框(場景改變取消縮放)即不再量測, 預覽尺寸會殘留
+            this._resizeInternals = node ? { id: node.id, prev: this.nodeInternals[node.id] || null } : null
         },
         onNodeResizeCancel({ nodeId }) {
+            this._resizeOffset = null
+            const ri = this._resizeInternals
+            this._resizeInternals = null
+            if (ri &amp;&amp; ri.id === nodeId) {
+                if (ri.prev) this.updateNodeInternals(nodeId, ri.prev)
+                else if (nodeId in this.nodeInternals) this.$delete(this.nodeInternals, nodeId)
+            }
             if (nodeId in this.dragPositions) this.dragPositions[nodeId] = null
             this.endGesture('resize')
         },
@@ -1349,14 +1584,15 @@ export default {
             // Cache start positions for drag
             //拖曳成員過濾: hidden(未渲染)與draggable:false之節點不得被同組節點連帶搬走, 否則該旗標語義被破壞
             //(過濾與早退須在設isDraggingNode之前, 否則早退會留下isDraggingNode為真之黏住狀態)
+            //起點取畫面上之位置(子流程內之節點為框內之畫面座標, ghost 同一座標系; 因祖先收合而不可見者不搬, §14.4)
             const canMove = (n) => !!n &amp;&amp; !n.hidden &amp;&amp; n.draggable !== false
             const starts = {}
             this.selectedNodes.forEach(id => {
-                const n = this.nodeById(id)
+                const n = this.viewNodeById(id)
                 if (canMove(n)) starts[id] = { x: n.position.x, y: n.position.y }
             })
             if (!starts[node.id]) {
-                const n = this.nodeById(node.id)
+                const n = this.viewNodeById(node.id)
                 if (canMove(n)) starts[node.id] = { x: n.position.x, y: n.position.y }
             }
             if (!starts[node.id]) return
@@ -1413,14 +1649,20 @@ export default {
                 return
             }
             // Write final positions back to opt.nodes, 並關閉ghost(per-key設回null)
+            //子流程(§14.4): ghost 為畫面座標, 寫回減去其層之內容原點(取拖曳當下之場景: 框與其子孫同拖時相對位置不變);
+            //先算出全部寫回值再寫入(寫入會使場景重建而改變其他成員之內容原點)
             if (this.dragNodeStartPositions) {
+                const writes = []
                 for (let id in this.dragNodeStartPositions) {
                     let pos = this.dragPositions[id]
                     let node = this.nodeById(id)
-                    if (node &amp;&amp; pos) {
-                        node.position.x = pos.x
-                        node.position.y = pos.y
-                    }
+                    if (node &amp;&amp; pos) writes.push([node, this.toDataPosition(id, pos)])
+                }
+                for (const [node, p] of writes) {
+                    node.position.x = p.x
+                    node.position.y = p.y
+                }
+                for (let id in this.dragNodeStartPositions) {
                     this.dragPositions[id] = null
                 }
             }
@@ -1447,7 +1689,8 @@ export default {
             //否則出發把手標記/狀態被改寫而失去清理參照; 一次一手勢: 他手勢進行中亦不啟動
             if (this.isConnecting) return
             //節點不存在即不啟動: 此檢查須先於狀態設定, 否則早退會留下isConnecting與把手標記
-            const node = this.nodeById(payload.nodeId)
+            //(子流程: 取畫面上之節點, 起點為其畫面座標, §14.5)
+            const node = this.viewNodeById(payload.nodeId)
             if (!node) return
 
             //出發 endpoint(preview/commit 共用之判定輸入; element 供暫態視覺標記與清理)
@@ -1472,7 +1715,7 @@ export default {
             this.connectionVisual.active = true
 
             //起點 = 出發邊之連接點(與把手渲染同一 fraction 基準)
-            const pos = getHandlePosition(node, payload.handlePosition, this.nodeInternals[payload.nodeId] || {}, this.defNode)
+            const pos = getHandlePosition(node, payload.handlePosition, this.viewInternals[payload.nodeId] || {}, this.defNode)
             this.connectionVisual.fromX = pos.x
             this.connectionVisual.fromY = pos.y
             this.connectionVisual.fromPosition = payload.handlePosition
@@ -1502,7 +1745,7 @@ export default {
                 let status = 'none'
                 let toPosition = this.defaultFarPosition()
                 if (handleEl) {
-                    const target = describeHandleEndpoint(handleEl, this.flowId)
+                    const target = this.uncoveredEndpoint(describeHandleEndpoint(handleEl, this.flowId))
                     if (target) {
                         //preview 與 commit 共用 assessConnection(相同 endpoint 對必得相同結論);
                         //宿主 validator 拋錯視為 invalid(hover 屬預覽, 不得讓 mousemove listener 逐次拋錯;
@@ -1510,7 +1753,7 @@ export default {
                         let r
                         try {
                             r = assessConnection(this._connectOrigin, target, {
-                                nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating,
+                                nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating, levelOf: this.subflowLevelOf(),
                             })
                         }
                         catch (e) {
@@ -1533,10 +1776,10 @@ export default {
             let result = { valid: false, reason: 'no-endpoint', connection: null }
             try {
                 const handleEl = findHandleElAt(event.clientX, event.clientY)
-                const target = describeHandleEndpoint(handleEl, this.flowId)
+                const target = this.uncoveredEndpoint(describeHandleEndpoint(handleEl, this.flowId))
                 if (target &amp;&amp; this._connectOrigin) {
                     result = assessConnection(this._connectOrigin, target, {
-                        nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating,
+                        nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating, levelOf: this.subflowLevelOf(),
                     })
                     if (result.valid) {
                         const connection = result.connection
@@ -1582,6 +1825,18 @@ export default {
             }
             this._connectOrigin = null
             this.endGesture('connect')
+        },
+        //建線之落點: 整個落在較高圖層之框內者(被框身蓋住)不作為落點(§14.4), 視同游標下無把手; 無子流程時原樣
+        uncoveredEndpoint(target) {
+            const s = this.subflowScene
+            if (target &amp;&amp; s &amp;&amp; s.covered.has(target.nodeId)) return null
+            return target
+        },
+        //建線之層級判定(§14.5): 有層級時回 (id) => 有效之 parent(最上層 null); 無子流程時回 null(不判定 different-level)
+        subflowLevelOf() {
+            const t = this.subflowTree
+            if (!t || !t.hasHierarchy) return null
+            return (id) => (t.parentOf.has(id) ? t.parentOf.get(id) : null)
         },
         //建線中無 hover 把手時之遠端預設方位: 出發邊之對邊(自 right 出發即預覽線以 left 進入游標)
         defaultFarPosition() {
@@ -1683,6 +1938,9 @@ export default {
             if (key === 'points' &amp;&amp; this.locked &amp;&amp; this.activeGesture === 'waypoint') return
             const c = this.connById(conn.id)
             if (!c) return
+            //子流程內之連線(§14.4): 表單與轉折點拖曳之座標為畫面座標, 寫回時換算為資料座標
+            const s = this.subflowScene
+            if (key === 'points' &amp;&amp; s &amp;&amp; s.connOffsets.has(conn.id)) value = toDataPoints(value, s.connOffsets.get(conn.id))
             this.applySettingUpdate(c, key, value, CONN_SETTING_KEYS, 'conn-settings-update', 'conn')
         },
         async onConnSettingsDelete({ conn }) {
@@ -1766,8 +2024,18 @@ export default {
                 const o = screenToFlow({ x: box.x, y: box.y }, vp)
                 const graphBox = { x: o.x, y: o.y, width: box.width / vp.zoom, height: box.height / vp.zoom }
                 //hidden節點未渲染於畫布, 不應被框選選入
-                const nodesVisible = this.nodes.filter(n => !n.hidden)
-                const overlapping = getOverlappingNodes(graphBox, nodesVisible, this.nodeInternals, this.defNode)
+                //子流程(§14.4): 以畫面矩形判定; 被較高圖層之框整個蓋住者不選; 展開之框須整個在框選範圍內才選取
+                const s = this.subflowScene
+                let nodesVisible = this.viewNodes.filter(n => !n.hidden)
+                if (s) nodesVisible = nodesVisible.filter(n => !s.covered.has(n.id))
+                let overlapping = getOverlappingNodes(graphBox, nodesVisible, this.viewInternals, this.defNode)
+                if (s &amp;&amp; s.frames.size > 0) {
+                    const outer = { x: graphBox.x, y: graphBox.y, w: graphBox.width, h: graphBox.height }
+                    overlapping = overlapping.filter(n => {
+                        const f = s.frames.get(n.id)
+                        return !f || rectContains(outer, { x: f.x, y: f.y, w: f.width, h: f.height })
+                    })
+                }
                 const nodeIds = overlapping.map(n => n.id)
                 this.setSelectedNodes(nodeIds)
                 //連線不參與框選複選: 連線為起訖節點錨點/轉折點/自身設定推得之衍生物, 節點移動時重繪即可,
@@ -1806,7 +2074,7 @@ export default {
                 this.deleteConfirming = false
             }
         },
-        //刪除鍵入口: 目標=目前選取; deletable:false 者由核心歸入 excluded; 刪除後清空全部選取
+        //刪除鍵入口: 目標=目前選取(其子孫與相鄰連線由核心連帶); 刪除後清空全部選取
         async deleteSelectedElements() {
             const r = await this.runDelete({ nodeIds: this.selectedNodes.slice(), connIds: this.selectedConns.slice() }, {
                 from: 'delete-key',
@@ -1826,16 +2094,16 @@ export default {
             const confirm = opt.confirm !== false
             const graph = () => ({ nodes: this.nodes, conns: this.conns })
 
-            let plan = previewDelete(graph(), target)
+            //子流程(§4.4、§14): 給有效之樹, 直接指定之節點之全部子孫(與其相鄰之邊)一併連帶; 無子流程時樹為 null
+            let plan = previewDelete(graph(), target, { tree: this.subflowTree })
             if (plan.empty) return { ok: false, reason: 'empty' }
             if (plan.nodeIds.length === 0 &amp;&amp; plan.connIds.length === 0) {
-                //全數不存在 → not-found; 至少一個存在但全被 deletable:false 排除 → excluded
-                const allMissing = plan.excluded.nodeIds.length === 0 &amp;&amp; plan.excluded.connIds.length === 0
-                return { ok: false, reason: allMissing ? 'not-found' : 'excluded', notFound: plan.notFound, excluded: plan.excluded }
+                //全數不存在 → not-found
+                return { ok: false, reason: 'not-found', notFound: plan.notFound }
             }
 
             if (confirm) {
-                //閘門 payload 與既有契約一致: { nodes, conns, from }, conns 含連帶邊
+                //閘門 payload 與既有契約一致: { nodes, conns, from }, nodes 含連帶之子孫, conns 含連帶邊
                 const gate = await this.confirmDeletingResult({ nodes: plan.nodes, conns: plan.conns, from })
                 if (!gate.ok) return { ok: false, reason: gate.reason }
                 //元件於await期間被銷毀即不再操作狀態
@@ -1843,29 +2111,32 @@ export default {
                 //await 後以「已確認之集合」(節點+連帶邊, 皆為明確目標)重新解析:
                 //- 他途已刪者剔除(歸入 notFound);
                 //- 已確認之連帶邊即使其節點已被他途移除仍刪除(不留孤兒邊: 使用者確認的就是這組);
-                //- 期間新增之相鄰邊不在確認集合內 → stale, 不得默默擴大刪除。
-                //因果(cascades)沿用確認時之歸屬, 僅保留仍被刪之邊; requested 沿用原始請求
+                //- 期間新增之相鄰邊或子孫(以 await 後之樹重算)不在確認集合內 → stale, 不得默默擴大刪除。
+                //因果(cascades、descendants)沿用確認時之歸屬, 僅保留仍被刪者; requested 沿用原始請求
                 const confirmedNodeSet = new Set(plan.nodeIds)
                 const confirmedConnSet = new Set(plan.connIds)
-                const plan2 = previewDelete(graph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
+                const plan2 = previewDelete(graph(), { nodeIds: plan.nodeIds, connIds: plan.connIds }, { tree: this.subflowTree })
                 if (plan2.nodeIds.some(id => !confirmedNodeSet.has(id)) || plan2.connIds.some(id => !confirmedConnSet.has(id))) {
                     return { ok: false, reason: 'stale' }
                 }
                 if (plan2.nodeIds.length === 0 &amp;&amp; plan2.connIds.length === 0) {
-                    return { ok: false, reason: 'not-found', notFound: plan2.notFound, excluded: plan2.excluded }
+                    return { ok: false, reason: 'not-found', notFound: plan2.notFound }
                 }
                 const kept = new Set(plan2.connIds)
                 plan2.cascades = plan.cascades
                     .map(c => ({ nodeId: c.nodeId, connIds: c.connIds.filter(id => kept.has(id)) }))
                     .filter(c => c.connIds.length > 0)
+                const keptNodes = new Set(plan2.nodeIds)
+                plan2.descendants = plan.descendants
+                    .map(d => ({ nodeId: d.nodeId, nodeIds: d.nodeIds.filter(id => keptNodes.has(id)) }))
+                    .filter(d => d.nodeIds.length > 0)
                 plan2.requested = plan.requested
-                //對帳沿用確認時之結果並併入 await 期間新消失者; excluded 於確認時已決定
+                //對帳沿用確認時之結果並併入 await 期間新消失者
                 const uniq = (a, b) => [...new Set([...a, ...b])]
                 plan2.notFound = {
                     nodeIds: uniq(plan.notFound.nodeIds, plan2.notFound.nodeIds),
                     connIds: uniq(plan.notFound.connIds, plan2.notFound.connIds),
                 }
-                plan2.excluded = plan.excluded
                 plan = plan2
             }
 
@@ -1933,8 +2204,8 @@ export default {
                     conns: snapshotDeep(removed.conns),
                 },
                 cascades: plan.cascades.map(c => ({ nodeId: c.nodeId, connIds: c.connIds.slice() })),
+                descendants: (plan.descendants || []).map(d => ({ nodeId: d.nodeId, nodeIds: d.nodeIds.slice() })),
                 notFound: { nodeIds: plan.notFound.nodeIds.slice(), connIds: plan.notFound.connIds.slice() },
-                excluded: { nodeIds: plan.excluded.nodeIds.slice(), connIds: plan.excluded.connIds.slice() },
             }
         },
 
@@ -1968,12 +2239,18 @@ export default {
                 return
             }
             this.endGesture('resize')
+            this._resizeInternals = null
             let node = this.nodeById(nodeId)
+            //子流程內之節點(§14.4): 縮放之位置為畫面座標, 寫回減去縮放開始時其層之內容原點
+            //(縮放中框身隨尺寸即時重排, 內容原點可能已變; 以開始時者換算, 同層其他節點之相對位置不變)
+            const off = this._resizeOffset
+            this._resizeOffset = null
             if (node) {
+                const p = off ? { x: x - off.x, y: y - off.y } : { x, y }
                 node.width = width
                 node.height = height
-                node.position.x = x
-                node.position.y = y
+                node.position.x = p.x
+                node.position.y = p.y
             }
             this.dragPositions[nodeId] = null
             this.emitNodesUpdate()
@@ -2041,12 +2318,14 @@ export default {
         },
         //fitView 之本體(canvasSize watcher 之續行亦用): 依請求算目標並移動; 有動畫時記下請求與預定結束時刻
         applyFit(req, duration) {
-            let ns = this.nodes
+            //子流程(§14.7): 範圍以畫面矩形計算; nodeIds 中因祖先收合而不可見者以其最近之可見祖先代之
+            const s = this.subflowScene
+            let ns = this.viewNodes
             if (req.nodeIds) {
-                const ids = new Set(req.nodeIds)
+                const ids = new Set(s ? req.nodeIds.map(id => s.upVisible(id)).filter(id => id !== null) : req.nodeIds)
                 ns = ns.filter(n => n &amp;&amp; ids.has(n.id))
             }
-            const bounds = nodesBounds(ns, this.nodeInternals, this.defNode)
+            const bounds = nodesBounds(ns, this.viewInternals, this.defNode)
             if (!bounds) return false
             const maxZoom = req.maxZoom === null ? this.zoomMax : Math.min(req.maxZoom, this.zoomMax)
             const vp = computeFitView(bounds, this.containerSize(), { padding: req.padding, maxZoom })
@@ -2120,7 +2399,14 @@ export default {
             opt = opt || {}
             let node = this.nodeById(nodeId)
             if (!node) return false
-            let { width: w, height: h } = resolveNodeSize(node, this.nodeInternals[nodeId], this.defNode)
+            //子流程(§14.7): 以畫面矩形之中心; 因祖先收合而不可見者移至其最近之可見祖先
+            const s = this.subflowScene
+            if (s) {
+                const vid = s.upVisible(nodeId)
+                const v = vid === null ? null : s.viewById.get(vid)
+                if (v) node = v
+            }
+            let { width: w, height: h } = resolveNodeSize(node, this.viewInternals[node.id], this.defNode)
             let zoom = opt.zoom !== undefined ? opt.zoom : this.viewport.zoom
             let duration = opt.duration !== undefined ? opt.duration : 400
             let target = computeCenterView({ x: node.position.x + w / 2, y: node.position.y + h / 2 }, this.containerSize(), zoom)
@@ -2140,6 +2426,14 @@ export default {
         openConnInfoPopup(connId) {
             let r = this.$refs.edgeRenderer
             if (!r || !this.connsInfoPopupEnabled) return false
+            //子流程內之連線位於其框之圖層(§14.3)
+            const s = this.subflowScene
+            if (s &amp;&amp; s.connHostById.has(connId)) {
+                const k = s.connsByLayer.findIndex(list => list.some(c => c.id === connId))
+                const layers = this.$refs.edgeLayerRenderers || []
+                const lr = k > 0 ? layers.find(x => x.layer === k) : null
+                if (lr) r = lr
+            }
             return r.openConnInfoPopup(connId)
         },
         getFlowData() {
@@ -2166,6 +2460,110 @@ export default {
         },
         deleteConns(connIds, opt) {
             return this.deleteElements({ connIds }, opt)
+        },
+
+        // --- 子流程之展開與收合(§14.2、§14.6) ---
+        //是否為可展開之節點(在有效之樹中且有子節點)
+        isSubflowHost(id) {
+            const t = this.subflowTree
+            return !!t &amp;&amp; t.hasHierarchy &amp;&amp; (t.children.get(id) || []).length > 0
+        },
+        //展開/收合鈕(NodeWrapper 之 subflow-toggle): 展開者收合, 收合者展開(其祖先已展開, 鈕才可見)
+        onSubflowToggle({ node }) {
+            //複選模式隱藏全部 affordance(§3 multiselect), 鈕隱藏外另於程式層擋(縱深: 鍵盤焦點、程式化 click)
+            if (this.isMultiSelectActive) return
+            const id = node &amp;&amp; node.id
+            if (this.subflowExpanded.indexOf(id) >= 0) this.collapseSubflow(id)
+            else this.expandSubflow(id)
+        },
+        //展開 id 之子流程, 其祖先一併展開; 回傳是否有改變。opt.fit 為 true 時於展開後(子節點量得尺寸)fitView({ nodeIds: [id] })
+        expandSubflow(id, opt) {
+            if (typeof id !== 'string' &amp;&amp; typeof id !== 'number') return false
+            if (!this.isSubflowHost(id)) return false
+            const cur = new Set(this.subflowExpanded)
+            const add = [...ancestorIds(this.subflowTree, id), id].filter(k => !cur.has(k))
+            if (!add.length) return false
+            this.setSubflowExpanded([...this.subflowExpanded, ...add], add.map(k => ({ id: k, expanded: true })))
+            if (opt &amp;&amp; typeof opt === 'object' &amp;&amp; opt.fit === true) {
+                this.$nextTick(() => {
+                    this.pullNodeDimensions()
+                    this.fitView(undefined, { nodeIds: [id] })
+                })
+            }
+            return true
+        },
+        //收合 id 之子流程(其子孫之展開狀態保留); 未展開回 false
+        collapseSubflow(id) {
+            if (typeof id !== 'string' &amp;&amp; typeof id !== 'number') return false
+            if (this.subflowExpanded.indexOf(id) &lt; 0) return false
+            this.setSubflowExpanded(this.subflowExpanded.filter(k => k !== id), [{ id, expanded: false }])
+            return true
+        },
+        expandAllSubflows() {
+            const t = this.subflowTree
+            if (!t || !t.hasHierarchy) return false
+            const cur = new Set(this.subflowExpanded)
+            const add = [...t.byId.keys()].filter(k => !cur.has(k) &amp;&amp; (t.children.get(k) || []).length > 0)
+            if (!add.length) return false
+            this.setSubflowExpanded([...this.subflowExpanded, ...add], add.map(k => ({ id: k, expanded: true })))
+            return true
+        },
+        collapseAllSubflows() {
+            if (!this.subflowExpanded.length) return false
+            const order = this.getExpandedSubflowIds()
+            this.setSubflowExpanded([], order.map(k => ({ id: k, expanded: false })))
+            return true
+        },
+        //目前展開之節點 id(依 opt.nodes 之順序; 含祖先收合而暫不可見者); 已不存在或已無子節點者不列
+        //(展開集合之清理由 watcher 於下一輪進行, 刪除之 elements-deleted 監聽器內即呼叫亦須已反映, §14.2)
+        getExpandedSubflowIds() {
+            const t = this.subflowTree
+            if (!t || !this.subflowExpanded.length) return []
+            const cur = new Set(this.subflowExpanded)
+            return [...t.byId.keys()].filter(k => cur.has(k) &amp;&amp; (t.children.get(k) || []).length > 0)
+        },
+        //展開集合之唯一寫入點(場景改變, §5): 進行中之手勢依上鎖同一政策取消 → 寫入 → 被隱藏者自選取移除(V2) →
+        //發 subflow-expand-change → 選取有變動即發 selection-change 一次
+        setSubflowExpanded(next, changed) {
+            this.cancelGesturesForSceneChange()
+            this.subflowExpanded = next
+            const selChanged = this.pruneSelectionForScene()
+            this.$emit('subflow-expand-change', { expandedIds: this.getExpandedSubflowIds(), changed })
+            if (selChanged) this.emitSelectionChange()
+        },
+        //場景改變時之手勢取消(同上鎖切換之政策, §3 終止路徑): WFlowVue 持有者(pan/drag/boxselect/connect)取消;
+        //子元件持有者一律取消不提交——縮放/轉折點拖曳, 以及尚未跨拖曳門檻之按住追蹤(activeGesture 仍為 null, 上鎖時由 locked watcher 取消)
+        cancelGesturesForSceneChange() {
+            this.endActiveGesture('lock')
+            const ns = (this.$refs.nodeRenderer &amp;&amp; this.$refs.nodeRenderer.$refs.wrappers) || []
+            for (const w of ns) if (w &amp;&amp; w.cancelLocalGestures) w.cancelLocalGestures()
+            for (const w of this.edgeWrappers()) if (w &amp;&amp; w.cancelLocalGestures) w.cancelLocalGestures()
+        },
+        //被場景隱藏之節點與連線自選取移除; 回傳選取是否有變動
+        pruneSelectionForScene() {
+            const s = this.subflowScene
+            const t = this.subflowTree
+            if (!s || !t) return false
+            let changed = false
+            for (let i = this.selectedNodes.length - 1; i >= 0; i--) {
+                const id = this.selectedNodes[i]
+                if (t.byId.has(id) &amp;&amp; !s.visible.has(id)) {
+                    this.selectedNodes.splice(i, 1)
+                    changed = true
+                }
+            }
+            if (this.selectedConns.length) {
+                const drawn = new Set()
+                for (const list of s.connsByLayer) for (const c of list) drawn.add(c.id)
+                for (let i = this.selectedConns.length - 1; i >= 0; i--) {
+                    const id = this.selectedConns[i]
+                    if (!drawn.has(id) &amp;&amp; this.connById(id)) {
+                        this.selectedConns.splice(i, 1)
+                        changed = true
+                    }
+                }
+            }
+            return changed
         },
     },
 }
@@ -2257,7 +2655,7 @@ export default {
 }
 
 /* ─── 複選模式(根class .vue-flow--multiselecting): 按住複選鍵=進行複選操作 ───
-   統一隱藏所有「元素專屬操作」affordance(節點齒輪/四角縮放/連出入把手/邊齒輪/邊轉折點):
+   統一隱藏所有「元素專屬操作」affordance(節點齒輪/四角縮放/連出入把手/邊齒輪/邊轉折點/子流程之展開與收合鈕):
    複選中點擊之語義一律為選取, 不得依點中部位給出不同反應(sole-select/開popup/啟動手勢)。
    visibility:hidden 併用: pointer-events:none 擋不住鍵盤焦點(WPopup trigger帶tabindex)與程式化click,
    visibility同時將其移出tab order; 程式層另有守衛為縱深。
@@ -2266,6 +2664,7 @@ export default {
 .vue-flow--multiselecting .vue-flow__edge-settings-anchor,
 .vue-flow--multiselecting .vue-flow__resize-group,
 .vue-flow--multiselecting .vue-flow__edge-waypoint,
+.vue-flow--multiselecting .vue-flow__node-expand,
 .vue-flow--multiselecting:not(.vue-flow--connecting) .vue-flow__handle {
   opacity: 0 !important;
   visibility: hidden !important;
@@ -2286,7 +2685,7 @@ export default {
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 09 2026 16:47:11 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 09 2026 20:08:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
