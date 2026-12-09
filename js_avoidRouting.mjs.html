@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>js/avoidRouting.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Classes</h3><ul><li><a href="IdMap.html">IdMap</a></li><li><a href="IdSet.html">IdSet</a></li></ul><h3>Modules</h3><ul><li><a href="module-EdgeMarkerDefs.html">EdgeMarkerDefs</a></li><li><a href="module-Handle.html">Handle</a></li><li><a href="module-NodeBody.html">NodeBody</a></li><li><a href="module-NodePorts.html">NodePorts</a></li><li><a href="module-NodeSettingsForm.html">NodeSettingsForm</a></li><li><a href="module-SettingsGroup.html">SettingsGroup</a></li><li><a href="module-SettingsSelect.html">SettingsSelect</a></li><li><a href="module-SettingsText.html">SettingsText</a></li></ul><h3>Events</h3><ul><li><a href="global.html#event:elements-deleted%25E6%2589%2580%25E6%259C%2589%25E5%2588%25AA%25E9%2599%25A4%25E8%25B7%25AF%25E5%25BE%2591%25E5%25AE%258C%25E6%2588%2590%25E5%25BE%258C%25E7%259A%2586%25E7%2599%25BC%25E5%2587%25BA(%25E6%2596%25BCupdate:*%25E4%25B9%258B%25E5%25BE%258C%25E3%2580%2581%25E6%259C%2580%25E5%25BE%258C%25E7%2599%25BC%25E5%2587%25BA),payload:%257Bfrom,requested:%257BnodeIds,connIds%257D,deleted:%257BnodeIds,connIds,nodes,conns%257D,cascades:%255B%257BnodeId,connIds%257D%255D,descendants:%255B%257BnodeId,nodeIds%257D%255D,notFound:%257BnodeIds,connIds%257D%257D-deleted.nodes/conns%25E7%2582%25BA%25E8%25A2%25AB%25E5%2588%25AA%25E7%2595%25B6%25E4%25B8%258B%25E4%25B9%258B%25E6%25B7%25B1%25E8%25A4%2587%25E8%25A3%25BD%25E5%25BF%25AB%25E7%2585%25A7(JSON%25E5%25BE%2580%25E8%25BF%2594,%25E5%2590%258CgetFlowData);id%25E6%25B8%2585%25E5%2596%25AE%25E4%25BE%259B%25E8%25BC%2595%25E9%2587%258F%25E8%25A8%2598%25E5%25B8%25B3;deleted%25E5%2590%25AB%25E9%2580%25A3%25E5%25B8%25B6%25E4%25B9%258B%25E5%25AD%2590%25E5%25AD%25AB;-cascades%25E5%258F%25AA%25E6%258F%258F%25E8%25BF%25B0%25E5%259B%25A0%25E6%259E%259C(%25E5%2593%25AA%25E6%25A2%259D%25E9%2582%258A%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA),%25E8%25A8%2598%25E5%25B8%25B3%25E4%25BB%25A5deleted.*Ids%25E7%2582%25BA%25E6%25BA%2596(%25E5%25B7%25B2%25E5%258E%25BB%25E9%2587%258D);-descendants%25E6%258F%258F%25E8%25BF%25B0%25E5%2593%25AA%25E4%25BA%259B%25E5%25AD%2590%25E5%25AD%25AB%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E4%25B9%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA(%25E5%25AD%2590%25E5%25AD%25AB%25E5%2590%258C%25E6%2599%2582%25E8%25A2%25AB%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E8%2580%2585%25E6%25AD%25B8%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A);%25E7%2584%25A1%25E5%25AD%2590%25E6%25B5%2581%25E7%25A8%258B%25E6%2599%2582%25E7%2582%25BA%25E7%25A9%25BA%25E9%2599%25A3%25E5%2588%2597;-%25E4%25B8%258D%25E5%2590%25AB%25E5%2588%25AA%25E5%25BE%258C%25E5%2585%25A8%25E9%2587%258F%25E5%25BF%25AB%25E7%2585%25A7(remain):%25E9%259C%2580%25E8%25A6%2581%25E8%2580%2585%25E5%2591%25BC%25E5%258F%25ABgetFlowData()%25E6%2588%2596%25E6%25B2%25BF%25E7%2594%25A8update:nodes/update:conns%25E3%2580%2582%25E5%2588%25AA%25E9%2599%25A4%25E5%258F%25AA%25E6%259C%2589%25E9%2580%2599%25E4%25B8%2580%25E5%2580%258B%25E5%25AE%258C%25E6%2588%2590%25E4%25BA%258B%25E4%25BB%25B6%25E3%2580%2582%25E6%2589%2580%25E6%259C%2589%25E5%2585%25A5%25E5%258F%25A3%25E5%2590%258C%25E4%25B8%2580%25E5%25BA%258F%25E5%2588%2597:(%25E5%2583%2585%25E5%25AF%25A6%25E9%259A%259B%25E8%25AE%258A%25E5%258B%2595%25E4%25B9%258B%25E9%259B%2586%25E5%2590%2588)update:nodes%25E2%2586%2592update:conns%25E2%2586%2592elements-deleted%25E3%2580%2582">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    descendants:[{nodeId,nodeIds}], notFound:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;deleted 含連帶之子孫;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - descendants 描述哪些子孫因哪個直接指定之節點而刪(子孫同時被直接指定者歸直接指定); 無子流程時為空陣列;  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</a></li></ul><h3>Global</h3><ul><li><a href="global.html#AVOID_ROUTE">AVOID_ROUTE</a></li><li><a href="global.html#CARET_PATH">CARET_PATH</a></li><li><a href="global.html#CONN_SETTINGS_TEXTS">CONN_SETTINGS_TEXTS</a></li><li><a href="global.html#CONN_SETTING_GROUPS">CONN_SETTING_GROUPS</a></li><li><a href="global.html#CONN_SETTING_KEYS">CONN_SETTING_KEYS</a></li><li><a href="global.html#CORNER_BUTTON">CORNER_BUTTON</a></li><li><a href="global.html#DEFAULT_OPEN_GROUPS">DEFAULT_OPEN_GROUPS</a></li><li><a href="global.html#DRAG_THRESHOLD_PX">DRAG_THRESHOLD_PX</a></li><li><a href="global.html#EDGE_TYPES">EDGE_TYPES</a></li><li><a href="global.html#EDGE_WIDTH_MAX">EDGE_WIDTH_MAX</a></li><li><a href="global.html#FIELD_ISSUES">FIELD_ISSUES</a></li><li><a href="global.html#FIELD_POLICY">FIELD_POLICY</a></li><li><a href="global.html#GEAR_PATH">GEAR_PATH</a></li><li><a href="global.html#GROUP_ISSUE_MESSAGES">GROUP_ISSUE_MESSAGES</a></li><li><a href="global.html#GROUP_LAYOUT">GROUP_LAYOUT</a></li><li><a href="global.html#GROUP_LINE_STYLES">GROUP_LINE_STYLES</a></li><li><a href="global.html#GROUP_TITLE_POSITIONS">GROUP_TITLE_POSITIONS</a></li><li><a href="global.html#INFO_POPUP_DEFER_MS">INFO_POPUP_DEFER_MS</a></li><li><a href="global.html#MARKER_TYPES">MARKER_TYPES</a></li><li><a href="global.html#MENU_OPT_KEYS">MENU_OPT_KEYS</a></li><li><a href="global.html#NODE_CORNERS">NODE_CORNERS</a></li><li><a href="global.html#NODE_DEFAULTS">NODE_DEFAULTS</a></li><li><a href="global.html#NODE_OUTER_CORNER_ANCHORS">NODE_OUTER_CORNER_ANCHORS</a></li><li><a href="global.html#NODE_OUTER_REGIONS">NODE_OUTER_REGIONS</a></li><li><a href="global.html#NODE_SETTINGS_TEXTS">NODE_SETTINGS_TEXTS</a></li><li><a href="global.html#NODE_SETTING_GROUPS">NODE_SETTING_GROUPS</a></li><li><a href="global.html#NODE_SETTING_KEYS">NODE_SETTING_KEYS</a></li><li><a href="global.html#RECT_FRACTION">RECT_FRACTION</a></li><li><a href="global.html#REMOVED_OPT_KEYS">REMOVED_OPT_KEYS</a></li><li><a href="global.html#ROUTED_EDGE_TYPES">ROUTED_EDGE_TYPES</a></li><li><a href="global.html#SCENE_INDEX">SCENE_INDEX</a></li><li><a href="global.html#SETTINGS_POPUP_LAYOUTS">SETTINGS_POPUP_LAYOUTS</a></li><li><a href="global.html#SETTINGS_TRIGGERS">SETTINGS_TRIGGERS</a></li><li><a href="global.html#SIDES">SIDES</a></li><li><a href="global.html#SMOOTHSTEP_RADIUS">SMOOTHSTEP_RADIUS</a></li><li><a href="global.html#SUBFLOW_LAYER_Z">SUBFLOW_LAYER_Z</a></li><li><a href="global.html#SUBFLOW_LAYOUT">SUBFLOW_LAYOUT</a></li><li><a href="global.html#ancestorIds">ancestorIds</a></li><li><a href="global.html#applyDelete">applyDelete</a></li><li><a href="global.html#armPointerGesture">armPointerGesture</a></li><li><a href="global.html#assessConnection">assessConnection</a></li><li><a href="global.html#assessGraphConnection">assessGraphConnection</a></li><li><a href="global.html#avoidRoute">avoidRoute</a></li><li><a href="global.html#avoidRouteStats">avoidRouteStats</a></li><li><a href="global.html#bboxOf">bboxOf</a></li><li><a href="global.html#bboxOfPoints">bboxOfPoints</a></li><li><a href="global.html#bezierGeometry">bezierGeometry</a></li><li><a href="global.html#boxSide">boxSide</a></li><li><a href="global.html#buildConnectionCandidate">buildConnectionCandidate</a></li><li><a href="global.html#buildGroupLayout">buildGroupLayout</a></li><li><a href="global.html#buildGroupModel">buildGroupModel</a></li><li><a href="global.html#buildRoundedPath">buildRoundedPath</a></li><li><a href="global.html#buildSubflowScene">buildSubflowScene</a></li><li><a href="global.html#buildSubflowTree">buildSubflowTree</a></li><li><a href="global.html#canOpenPopup">canOpenPopup</a></li><li><a href="global.html#canOpenSettings">canOpenSettings</a></li><li><a href="global.html#clampInsets">clampInsets</a></li><li><a href="global.html#clampPosition">clampPosition</a></li><li><a href="global.html#clampZoom">clampZoom</a></li><li><a href="global.html#classifyHit">classifyHit</a></li><li><a href="global.html#cleanGroupNodeIds">cleanGroupNodeIds</a></li><li><a href="global.html#clientToLocal">clientToLocal</a></li><li><a href="global.html#collectOptIssues">collectOptIssues</a></li><li><a href="global.html#computeCenterView">computeCenterView</a></li><li><a href="global.html#computeConnStyle">computeConnStyle</a></li><li><a href="global.html#computeEdgeClasses">computeEdgeClasses</a></li><li><a href="global.html#computeFitView">computeFitView</a></li><li><a href="global.html#computeLabelStyle">computeLabelStyle</a></li><li><a href="global.html#computeResize">computeResize</a></li><li><a href="global.html#connSourceSide">connSourceSide</a></li><li><a href="global.html#connStraightLens">connStraightLens</a></li><li><a href="global.html#connTargetSide">connTargetSide</a></li><li><a href="global.html#crossedThreshold">crossedThreshold</a></li><li><a href="global.html#darkenColor">darkenColor</a></li><li><a href="global.html#defaultOptionText">defaultOptionText</a></li><li><a href="global.html#descendantIds">descendantIds</a></li><li><a href="global.html#describeHandleEndpoint">describeHandleEndpoint</a></li><li><a href="global.html#easeInOutCubic">easeInOutCubic</a></li><li><a href="global.html#effectiveAnimated">effectiveAnimated</a></li><li><a href="global.html#effectiveBorderRadii">effectiveBorderRadii</a></li><li><a href="global.html#effectiveEdgeType">effectiveEdgeType</a></li><li><a href="global.html#effectiveElements">effectiveElements</a></li><li><a href="global.html#effectiveMarkerStraight">effectiveMarkerStraight</a></li><li><a href="global.html#estimateTextWidth">estimateTextWidth</a></li><li><a href="global.html#expandButtonShift">expandButtonShift</a></li><li><a href="global.html#fieldLabelProp">fieldLabelProp</a></li><li><a href="global.html#findHandleElAt">findHandleElAt</a></li><li><a href="global.html#fixSvgNs">fixSvgNs</a></li><li><a href="global.html#flowToScreen">flowToScreen</a></li><li><a href="global.html#gearTakesCorner">gearTakesCorner</a></li><li><a href="global.html#gearVisible">gearVisible</a></li><li><a href="global.html#generateId">generateId</a></li><li><a href="global.html#gestureBlockedReason">gestureBlockedReason</a></li><li><a href="global.html#getBezierPath">getBezierPath</a></li><li><a href="global.html#getControlOffset">getControlOffset</a></li><li><a href="global.html#getHandlePosition">getHandlePosition</a></li><li><a href="global.html#getOverlappingNodes">getOverlappingNodes</a></li><li><a href="global.html#getPathFunction">getPathFunction</a></li><li><a href="global.html#getPathPolyline">getPathPolyline</a></li><li><a href="global.html#getSmoothStepPath">getSmoothStepPath</a></li><li><a href="global.html#getStepPath">getStepPath</a></li><li><a href="global.html#getStraightPath">getStraightPath</a></li><li><a href="global.html#groupIssueMessages">groupIssueMessages</a></li><li><a href="global.html#groupLineDash">groupLineDash</a></li><li><a href="global.html#groupTabMetrics">groupTabMetrics</a></li><li><a href="global.html#groupTabRect">groupTabRect</a></li><li><a href="global.html#groupTitleLines">groupTitleLines</a></li><li><a href="global.html#groupTitleProp">groupTitleProp</a></li><li><a href="global.html#growRect">growRect</a></li><li><a href="global.html#handlePlacementStyle">handlePlacementStyle</a></li><li><a href="global.html#handleStyleVars">handleStyleVars</a></li><li><a href="global.html#hasGroups">hasGroups</a></li><li><a href="global.html#hasId">hasId</a></li><li><a href="global.html#hasStyleRadius">hasStyleRadius</a></li><li><a href="global.html#hasSubflow">hasSubflow</a></li><li><a href="global.html#idKey">idKey</a></li><li><a href="global.html#idTable">idTable</a></li><li><a href="global.html#includesId">includesId</a></li><li><a href="global.html#indexById">indexById</a></li><li><a href="global.html#indexOfId">indexOfId</a></li><li><a href="global.html#infoOpenPlan">infoOpenPlan</a></li><li><a href="global.html#installGlobalCursor">installGlobalCursor</a></li><li><a href="global.html#internalsOf">internalsOf</a></li><li><a href="global.html#invalidValueMsg">invalidValueMsg</a></li><li><a href="global.html#isAffordanceHit">isAffordanceHit</a></li><li><a href="global.html#isCanvasBlank">isCanvasBlank</a></li><li><a href="global.html#isDarkColor">isDarkColor</a></li><li><a href="global.html#isElementId">isElementId</a></li><li><a href="global.html#isFromMouse">isFromMouse</a></li><li><a href="global.html#isGroupId">isGroupId</a></li><li><a href="global.html#isGroupProxy">isGroupProxy</a></li><li><a href="global.html#isNodeCorner">isNodeCorner</a></li><li><a href="global.html#isOuterCornerAnchor">isOuterCornerAnchor</a></li><li><a href="global.html#isSide">isSide</a></li><li><a href="global.html#isValidValue">isValidValue</a></li><li><a href="global.html#kindDesc">kindDesc</a></li><li><a href="global.html#labelAtHalfLength">labelAtHalfLength</a></li><li><a href="global.html#labelOffsetStyle">labelOffsetStyle</a></li><li><a href="global.html#lookupRoute">lookupRoute</a></li><li><a href="global.html#markerDef">markerDef</a></li><li><a href="global.html#markerId">markerId</a></li><li><a href="global.html#markerLength">markerLength</a></li><li><a href="global.html#markerUrl">markerUrl</a></li><li><a href="global.html#modeWidth">modeWidth</a></li><li><a href="global.html#nodeBorderRadii">nodeBorderRadii</a></li><li><a href="global.html#nodeBorderRadius">nodeBorderRadius</a></li><li><a href="global.html#nodeBorderWidth">nodeBorderWidth</a></li><li><a href="global.html#nodeOuterCornerAnchor">nodeOuterCornerAnchor</a></li><li><a href="global.html#nodeRectOf">nodeRectOf</a></li><li><a href="global.html#nodeShape">nodeShape</a></li><li><a href="global.html#nodesBounds">nodesBounds</a></li><li><a href="global.html#omitEmptyRadius">omitEmptyRadius</a></li><li><a href="global.html#oppositeSide">oppositeSide</a></li><li><a href="global.html#optComputeds">optComputeds</a></li><li><a href="global.html#optionTextProp">optionTextProp</a></li><li><a href="global.html#orthogonalPoints">orthogonalPoints</a></li><li><a href="global.html#orthogonalizeThroughPoints">orthogonalizeThroughPoints</a></li><li><a href="global.html#outerCornerInsets">outerCornerInsets</a></li><li><a href="global.html#outerCornerVars">outerCornerVars</a></li><li><a href="global.html#pairEndpoints">pairEndpoints</a></li><li><a href="global.html#parseBorderRadius">parseBorderRadius</a></li><li><a href="global.html#parseWaypoints">parseWaypoints</a></li><li><a href="global.html#pickMenuValue">pickMenuValue</a></li><li><a href="global.html#pickSettingsTexts">pickSettingsTexts</a></li><li><a href="global.html#pointInRect">pointInRect</a></li><li><a href="global.html#polylineCrossesRect">polylineCrossesRect</a></li><li><a href="global.html#preventNativeDefault">preventNativeDefault</a></li><li><a href="global.html#previewDelete">previewDelete</a></li><li><a href="global.html#recenterForResize">recenterForResize</a></li><li><a href="global.html#rectContains">rectContains</a></li><li><a href="global.html#rectsIntersect">rectsIntersect</a></li><li><a href="global.html#rectsOverlap">rectsOverlap</a></li><li><a href="global.html#resolveConnEndpoints">resolveConnEndpoints</a></li><li><a href="global.html#resolveContainerSize">resolveContainerSize</a></li><li><a href="global.html#resolveDefConn">resolveDefConn</a></li><li><a href="global.html#resolveDefNode">resolveDefNode</a></li><li><a href="global.html#resolveLineStyle">resolveLineStyle</a></li><li><a href="global.html#resolveMarker">resolveMarker</a></li><li><a href="global.html#resolveNodeSize">resolveNodeSize</a></li><li><a href="global.html#resolveOpt">resolveOpt</a></li><li><a href="global.html#resolveOptValue">resolveOptValue</a></li><li><a href="global.html#resolvePadding">resolvePadding</a></li><li><a href="global.html#resolveSettingsTexts">resolveSettingsTexts</a></li><li><a href="global.html#roundedPolyline">roundedPolyline</a></li><li><a href="global.html#routeScene">routeScene</a></li><li><a href="global.html#sameId">sameId</a></li><li><a href="global.html#screenToFlow">screenToFlow</a></li><li><a href="global.html#segmentCrossesRect">segmentCrossesRect</a></li><li><a href="global.html#segmentFallback">segmentFallback</a></li><li><a href="global.html#setDomFlag">setDomFlag</a></li><li><a href="global.html#setHandleConnectRole">setHandleConnectRole</a></li><li><a href="global.html#setHandleConnectStatus">setHandleConnectStatus</a></li><li><a href="global.html#settingsOpensOn">settingsOpensOn</a></li><li><a href="global.html#settingsPopupLayoutAt">settingsPopupLayoutAt</a></li><li><a href="global.html#settingsTextOptKey">settingsTextOptKey</a></li><li><a href="global.html#settingsTextOptSpec">settingsTextOptSpec</a></li><li><a href="global.html#settingsTextProps">settingsTextProps</a></li><li><a href="global.html#sideAnchorFraction">sideAnchorFraction</a></li><li><a href="global.html#sideNormal">sideNormal</a></li><li><a href="global.html#simplifyOrthogonal">simplifyOrthogonal</a></li><li><a href="global.html#sizePx">sizePx</a></li><li><a href="global.html#snapPosition">snapPosition</a></li><li><a href="global.html#snapshotDeep">snapshotDeep</a></li><li><a href="global.html#startDocumentGesture">startDocumentGesture</a></li><li><a href="global.html#straightOffset">straightOffset</a></li><li><a href="global.html#stubFallback">stubFallback</a></li><li><a href="global.html#subflowHeadHeight">subflowHeadHeight</a></li><li><a href="global.html#subflowHeadInsets">subflowHeadInsets</a></li><li><a href="global.html#subflowLayerZ">subflowLayerZ</a></li><li><a href="global.html#subflowNodeZ">subflowNodeZ</a></li><li><a href="global.html#subflowPalette">subflowPalette</a></li><li><a href="global.html#titleCase">titleCase</a></li><li><a href="global.html#titleLines">titleLines</a></li><li><a href="global.html#toDataPoints">toDataPoints</a></li><li><a href="global.html#toFiniteNumber">toFiniteNumber</a></li><li><a href="global.html#unavoidableObstacle">unavoidableObstacle</a></li><li><a href="global.html#uniqIds">uniqIds</a></li><li><a href="global.html#visibleGroups">visibleGroups</a></li><li><a href="global.html#zoomAroundPoint">zoomAroundPoint</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">js/avoidRouting.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>/**
+ * 避障繞線(契約 §17.5)—— 純函式, 不依賴 Vue; 只在有階層之場景由 sceneRouting 呼叫(預設路徑不呼叫, §17.8).
+ *
+ * 兩端各沿法向走出 stub 為起訖點; 格網之線 = 起訖點與搜尋範圍內各障礙之不可通行區(外擴 clearance)之邊界座標;
+ * 於格網上以 Dijkstra 求「曼哈頓長度 + 每次轉折 bend」最小之路徑(狀態含行進之四向, 不折返).
+ * 不可通行之格點與格邊以二維差分陣列標記: 每次呼叫 O(R + C log C)(R 障礙數, C ≤ 4 × maxCells 狀態數), 與場景大小無關.
+ * 格數超過 maxCells、起訖點受阻或無路可通者回 null(呼叫端照預設路徑).
+ * 矩形一律為 { x, y, w, h }(rect.mjs).
+ */
+import { sideNormal } from './anchorPolicy.mjs'
+import { bboxOf, growRect, rectsIntersect, pointInRect, segmentCrossesRect } from './rect.mjs'
+
+/** 預設參數: 格數上限、轉折懲罰、搜尋範圍之外擴(契約 §17.5) */
+export const AVOID_ROUTE = Object.freeze({ maxCells: 40000, bend: 30, regionPad: 160 })
+
+/** 呼叫計數(結構守門用: 預設路徑不得呼叫, §17.8); capped 為因格數上限而退回者 */
+export const avoidRouteStats = { calls: 0, capped: 0 }
+
+//行進之四向: 0 右(+x)、1 左(−x)、2 下(+y)、3 上(−y); 反向 = d ^ 1, 軸 = d >> 1(0 水平、1 垂直)
+const DIR_DX = [1, -1, 0, 0]
+const DIR_DY = [0, 0, 1, -1]
+const dirOfNormal = (n) => (n.x > 0 ? 0 : n.x &lt; 0 ? 1 : n.y > 0 ? 2 : 3)
+
+/**
+ * 去除重複點與共線且同向之中間點(正交折線); 折返點(前後兩段反向)保留.
+ * @param {Array&lt;{x:number,y:number}>} pts
+ * @returns {Array&lt;{x:number,y:number}>}
+ */
+export function simplifyOrthogonal(pts) {
+    const out = []
+    for (const p of pts) {
+        const last = out[out.length - 1]
+        if (last &amp;&amp; last.x === p.x &amp;&amp; last.y === p.y) continue
+        if (out.length >= 2) {
+            const a = out[out.length - 2]
+            const sameV = a.x === last.x &amp;&amp; last.x === p.x &amp;&amp; (last.y - a.y) * (p.y - last.y) > 0
+            const sameH = a.y === last.y &amp;&amp; last.y === p.y &amp;&amp; (last.x - a.x) * (p.x - last.x) > 0
+            if (sameV || sameH) out.pop()
+        }
+        out.push({ x: p.x, y: p.y })
+    }
+    return out
+}
+
+/**
+ * 無從避開之障礙(契約 §17.2): 不可通行區(四周外擴 clear)含任一端之出入段端點(q1、q2),
+ * 或矩形之內部被任一端之出入段(p1→q1、q2→p2; 固定, 不經搜尋)穿過. 繞線(avoidRoute)與場景之改道判定(sceneRouting)共用.
+ * @param {{x:number,y:number,w:number,h:number}} r 障礙矩形
+ * @param {{p1:Object,q1:Object,q2:Object,p2:Object}} ends 兩端之連接點與出入段端點
+ * @param {number} clear 外擴
+ * @returns {boolean}
+ */
+export function unavoidableObstacle(r, ends, clear) {
+    const g = growRect(r, clear)
+    if (pointInRect(ends.q1, g) || pointInRect(ends.q2, g)) return true
+    return segmentCrossesRect(ends.p1, ends.q1, r) || segmentCrossesRect(ends.q2, ends.p2, r)
+}
+
+//已排序之相異值; 只留 [lo, hi] 內者
+function sortedUnique(vals, lo, hi) {
+    const a = vals.filter(v => v >= lo &amp;&amp; v &lt;= hi).sort((m, n) => m - n)
+    const r = []
+    for (const v of a) {
+        if (!r.length || r[r.length - 1] !== v) r.push(v)
+    }
+    return r
+}
+
+//第一個 ≥ v 之索引(a 已排序)
+function lowerBound(a, v) {
+    let lo = 0
+    let hi = a.length
+    while (lo &lt; hi) {
+        const m = (lo + hi) >> 1
+        if (a[m] &lt; v) lo = m + 1
+        else hi = m
+    }
+    return lo
+}
+
+//第一個 > v 之索引
+function upperBound(a, v) {
+    let lo = 0
+    let hi = a.length
+    while (lo &lt; hi) {
+        const m = (lo + hi) >> 1
+        if (a[m] &lt;= v) lo = m + 1
+        else hi = m
+    }
+    return lo
+}
+
+/**
+ * 避障路徑.
+ * @param {{x:number,y:number}} p1 起點(連接點)
+ * @param {string} s1 起點方位 'top'|'right'|'bottom'|'left'
+ * @param {{x:number,y:number}} p2 迄點
+ * @param {string} s2 迄點方位
+ * @param {Array&lt;{x:number,y:number,w:number,h:number}>} obstacles 障礙矩形(含兩端節點)
+ * @param {Object} [opt]
+ * @param {number} [opt.stub=24] 兩端沿法向之出入段長(同預設路徑之 defOffset)
+ * @param {number} [opt.clearance] 障礙之外擴(預設 stub / 2)
+ * @param {number} [opt.bend] 每次轉折之懲罰(預設 AVOID_ROUTE.bend)
+ * @param {number} [opt.maxCells] 格數上限(預設 AVOID_ROUTE.maxCells)
+ * @param {{x:number,y:number,w:number,h:number}} [opt.region] 搜尋範圍(預設兩端與全部障礙之外接矩形外擴 regionPad)
+ * @returns {Array&lt;{x:number,y:number}>|null} 點列(含兩端); 無解或超過上限回 null
+ */
+export function avoidRoute(p1, s1, p2, s2, obstacles, opt = {}) {
+    avoidRouteStats.calls++
+    const stub = opt.stub > 0 ? opt.stub : 24
+    const clear = opt.clearance >= 0 ? opt.clearance : stub / 2
+    const bend = opt.bend >= 0 ? opt.bend : AVOID_ROUTE.bend
+    const maxCells = opt.maxCells > 0 ? opt.maxCells : AVOID_ROUTE.maxCells
+    const fin = (v) => typeof v === 'number' &amp;&amp; isFinite(v)
+    if (!p1 || !p2 || !fin(p1.x) || !fin(p1.y) || !fin(p2.x) || !fin(p2.y)) return null
+    const n1 = sideNormal(s1)
+    const n2 = sideNormal(s2)
+    const q1 = { x: p1.x + n1.x * stub, y: p1.y + n1.y * stub }
+    const q2 = { x: p2.x + n2.x * stub, y: p2.y + n2.y * stub }
+    const list = (Array.isArray(obstacles) ? obstacles : []).filter(r => r &amp;&amp; fin(r.x) &amp;&amp; fin(r.y) &amp;&amp; fin(r.w) &amp;&amp; fin(r.h) &amp;&amp; r.w > 0 &amp;&amp; r.h > 0)
+    const pt = (p) => ({ x: p.x, y: p.y, w: 0, h: 0 })
+    const region = opt.region || growRect(bboxOf([pt(p1), pt(p2), pt(q1), pt(q2), ...list]), AVOID_ROUTE.regionPad)
+    if (!pointInRect(q1, growRect(region, 0.5)) || !pointInRect(q2, growRect(region, 0.5))) return null
+    //不可通行區: 外擴後與範圍相交者; 無從避開者(含起訖點、被出入段穿過)不計(§17.2)
+    const ends = { p1, q1, q2, p2 }
+    const R = []
+    for (const o of list) {
+        const g = growRect(o, clear)
+        if (!rectsIntersect(g, region)) continue
+        if (unavoidableObstacle(o, ends, clear)) continue
+        R.push(g)
+    }
+    const x0 = region.x
+    const x1 = region.x + region.w
+    const y0 = region.y
+    const y1 = region.y + region.h
+    const xv = [q1.x, q2.x, x0, x1]
+    const yv = [q1.y, q2.y, y0, y1]
+    for (const r of R) {
+        xv.push(r.x, r.x + r.w)
+        yv.push(r.y, r.y + r.h)
+    }
+    const xs = sortedUnique(xv, x0, x1)
+    const ys = sortedUnique(yv, y0, y1)
+    const nx = xs.length
+    const ny = ys.length
+    if (nx * ny > maxCells) {
+        avoidRouteStats.capped++
+        return null
+    }
+    //二維差分: 格點(嚴格在內)、水平邊(i→i+1 於 y=j)、垂直邊(j→j+1 於 x=i)之封鎖計數
+    const W = nx + 1
+    const dNode = new Int32Array(W * (ny + 1))
+    const dH = new Int32Array(W * (ny + 1))
+    const dV = new Int32Array(W * (ny + 1))
+    const add = (d, i1, i2, j1, j2) => {
+        if (i1 > i2 || j1 > j2) return
+        d[j1 * W + i1] += 1
+        d[j1 * W + i2 + 1] -= 1
+        d[(j2 + 1) * W + i1] -= 1
+        d[(j2 + 1) * W + i2 + 1] += 1
+    }
+    for (const r of R) {
+        const rx1 = Math.max(r.x, x0)
+        const rx2 = Math.min(r.x + r.w, x1)
+        const ry1 = Math.max(r.y, y0)
+        const ry2 = Math.min(r.y + r.h, y1)
+        //邊界線之索引(閉區間)與嚴格內部之索引
+        const ixa = lowerBound(xs, rx1)
+        const ixb = upperBound(xs, rx2) - 1
+        const ixs1 = upperBound(xs, r.x)
+        const ixs2 = lowerBound(xs, r.x + r.w) - 1
+        const jya = lowerBound(ys, ry1)
+        const jyb = upperBound(ys, ry2) - 1
+        const jys1 = upperBound(ys, r.y)
+        const jys2 = lowerBound(ys, r.y + r.h) - 1
+        add(dNode, ixs1, ixs2, jys1, jys2)
+        //水平邊: y 嚴格在內, 兩端 x 皆在 [r.x, r.x+r.w] 內(相鄰格線之間之開線段即在內部)
+        add(dH, ixa, ixb - 1, jys1, jys2)
+        //垂直邊: x 嚴格在內, 兩端 y 皆在 [r.y, r.y+r.h] 內
+        add(dV, ixs1, ixs2, jya, jyb - 1)
+    }
+    const prefix = (d) => {
+        for (let j = 0; j &lt;= ny; j++) {
+            for (let i = 0; i &lt;= nx; i++) {
+                const k = j * W + i
+                if (i > 0) d[k] += d[k - 1]
+                if (j > 0) d[k] += d[k - W]
+                if (i > 0 &amp;&amp; j > 0) d[k] -= d[k - W - 1]
+            }
+        }
+    }
+    prefix(dNode)
+    prefix(dH)
+    prefix(dV)
+    const si = lowerBound(xs, q1.x)
+    const sj = lowerBound(ys, q1.y)
+    const ti = lowerBound(xs, q2.x)
+    const tj = lowerBound(ys, q2.y)
+    if (xs[si] !== q1.x || ys[sj] !== q1.y || xs[ti] !== q2.x || ys[tj] !== q2.y) return null
+    //起訖點不在不可通行區: 含起訖點之障礙已不計(unavoidableObstacle, §17.2)
+
+    //Dijkstra: 狀態 = (格點, 行進之四向); 不折返
+    const S = nx * ny * 4
+    const dist = new Float64Array(S).fill(Infinity)
+    const prev = new Int32Array(S).fill(-1)
+    const hk = []
+    const hv = []
+    const push = (key, val) => {
+        hk.push(key)
+        hv.push(val)
+        let i = hk.length - 1
+        while (i > 0) {
+            const p = (i - 1) >> 1
+            if (hk[p] &lt;= hk[i]) break
+            const tk = hk[p]; hk[p] = hk[i]; hk[i] = tk
+            const tv = hv[p]; hv[p] = hv[i]; hv[i] = tv
+            i = p
+        }
+    }
+    const pop = () => {
+        const top = hv[0]
+        const lk = hk.pop()
+        const lv = hv.pop()
+        if (hk.length) {
+            hk[0] = lk
+            hv[0] = lv
+            let i = 0
+            for (;;) {
+                const l = i * 2 + 1
+                const r = l + 1
+                let m = i
+                if (l &lt; hk.length &amp;&amp; hk[l] &lt; hk[m]) m = l
+                if (r &lt; hk.length &amp;&amp; hk[r] &lt; hk[m]) m = r
+                if (m === i) break
+                const tk = hk[m]; hk[m] = hk[i]; hk[i] = tk
+                const tv = hv[m]; hv[m] = hv[i]; hv[i] = tv
+                i = m
+            }
+        }
+        return top
+    }
+    const sid = (i, j, d) => (j * nx + i) * 4 + d
+    //起點之方向 = 起點出入段之方向; 抵達終點之方向須朝向終點之節點(= −n2, 同終點出入段 q2→p2 之方向)
+    const startDir = dirOfNormal(n1)
+    const arriveDir = dirOfNormal(n2) ^ 1
+    const s0 = sid(si, sj, startDir)
+    dist[s0] = 0
+    push(0, s0)
+    let best = Infinity
+    let bestState = -1
+    while (hk.length) {
+        const kTop = hk[0]
+        const s = pop()
+        if (kTop > dist[s]) continue
+        if (kTop >= best) break
+        const d = s &amp; 3
+        const cell = s >> 2
+        const i = cell % nx
+        const j = (cell - i) / nx
+        //抵達終點: 同向不加, 不同軸加一次轉折, 反向不可(仍續展開, 可繞回)
+        if (i === ti &amp;&amp; j === tj &amp;&amp; d !== (arriveDir ^ 1)) {
+            const total = kTop + ((d >> 1) !== (arriveDir >> 1) ? bend : 0)
+            if (total &lt; best) {
+                best = total
+                bestState = s
+            }
+            continue
+        }
+        for (let nd = 0; nd &lt; 4; nd++) {
+            if (nd === (d ^ 1)) continue
+            const i2 = i + DIR_DX[nd]
+            const j2 = j + DIR_DY[nd]
+            if (i2 &lt; 0 || i2 >= nx || j2 &lt; 0 || j2 >= ny) continue
+            if (dNode[j2 * W + i2] > 0) continue
+            if (nd &lt; 2 &amp;&amp; dH[j * W + Math.min(i, i2)] > 0) continue
+            if (nd >= 2 &amp;&amp; dV[Math.min(j, j2) * W + i] > 0) continue
+            const c = kTop + Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]) + ((nd >> 1) !== (d >> 1) ? bend : 0)
+            const s2 = sid(i2, j2, nd)
+            if (c &lt; dist[s2]) {
+                dist[s2] = c
+                prev[s2] = s
+                push(c, s2)
+            }
+        }
+    }
+    if (bestState &lt; 0) return null
+    const path = []
+    for (let s = bestState; s >= 0; s = prev[s]) {
+        const cell = s >> 2
+        const i = cell % nx
+        const j = (cell - i) / nx
+        path.push({ x: xs[i], y: ys[j] })
+    }
+    path.reverse()
+    return simplifyOrthogonal([{ x: p1.x, y: p1.y }, ...path, { x: p2.x, y: p2.y }])
+}
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 10 2026 05:55:54 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
