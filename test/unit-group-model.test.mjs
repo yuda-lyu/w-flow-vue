@@ -3,7 +3,8 @@
  *
  * 規格:
  * M1 (§15.1/§15.2)有效之群組樹: parent 指向上層群組; 深度最上層 1; 葉節點含子孫群組之節點; list 依 opt.groups 之順序;
- *    數值 1 與字串 '1' 為不同之群組; 無節點之群組不為有效群組。
+ *    無節點之群組不為有效群組。群組 id、nodeIds、parent 依比對鍵比對(§16.1: 1 與 '1' 同, 並存即依 ① 全部略過;
+ *    原載「數值 1 與字串 '1' 為不同之群組」, 2026-12-10 改), 結果之 id 為原值。
  * M2 (§15.2, 裁示 5)五類衝突之收斂與輸入順序無關(opt.groups 倒序、各 nodeIds 倒序、二者皆倒序, 結果逐欄相同), 每類一則告知:
  *    ① id 無效或重複 → 全部略過; ② 節點屬多個群組 → 不屬任何群組; ③ 直屬節點跨層 → 整個群組略過(子群組改最上層);
  *    ④ parent 懸空/自身 → 最上層, 成環 → 環上全部最上層; ⑤ 與上層群組不同層 → 改最上層。
@@ -48,7 +49,7 @@ const expectOrderFree = (gs, nodes, levelOf) => {
 }
 
 describe('M1 有效之群組樹', () => {
-    const nodes = nodesOf(['n1', 'n2', 'n3', 'n4', 'n5', 1, '1'])
+    const nodes = nodesOf(['n1', 'n2', 'n3', 'n4', 'n5', '1'])
     test('parent、深度、葉、list 順序; 無節點之群組不為有效群組', () => {
         const gs = [
             { id: 'G3', name: 'g3', nodeIds: ['n4'], parent: 'G2' },
@@ -69,13 +70,29 @@ describe('M1 有效之群組樹', () => {
         expect(m.byId.get('G1').level).toBeNull()
         expect(Object.values(m.issues).every(v => v === false)).toBe(true)
     })
-    test('群組 id 1 與 \'1\' 為不同群組; 節點 id 1 與 \'1\' 為不同節點', () => {
-        const m = buildGroupModel([{ id: 1, nodeIds: [1] }, { id: '1', nodeIds: ['1'] }], nodes)
-        expect(m.list).toEqual([1, '1'])
-        expect(m.byId.get(1).direct).toEqual([1])
-        expect(m.byId.get('1').direct).toEqual(['1'])
+    test('群組 id 1 與 \'1\' 為同一 id: 並存即依 ① 全部略過並告知, 與順序無關(§16.1, §15.2 ①)', () => {
+        const gs = [{ id: 1, nodeIds: ['n1'] }, { id: '1', nodeIds: ['n2'] }, { id: 'K', nodeIds: ['n3'] }]
+        const s = expectOrderFree(gs, nodes)
+        expect(Object.keys(s.g)).toEqual([k('K')])
+        expect(s.issues.invalidId).toBe(true)
+    })
+    test('nodeIds 之 1 指 id \'1\' 之節點; parent \'7\' 指 id 7 之群組; 結果之 id 為原值(§16.1②)', () => {
+        const m = buildGroupModel([{ id: 7, nodeIds: ['n1'] }, { id: 'G', nodeIds: [1], parent: '7' }], nodes)
+        expect(m.list).toEqual([7, 'G'])
+        expect(m.byId.get('G').direct).toEqual(['1'])
+        expect(m.byId.get('G').parent).toBe(7)
+        expect(m.byId.get('G').depth).toBe(2)
+        expect(m.byId.get('7').kids).toEqual(['G'])
+        expect(m.groupOfNode.get(1)).toBe('G')
         expect(m.issues.invalidId).toBe(false)
-        expect(m.issues.multiGroup).toBe(false)
+        expect(m.issues.dangling).toBe(false)
+    })
+    test('節點清單內之非物件之項略過、不拋錯(§16.2 非物件之項含 null; 函式層之契約; 2026-12-10 mutcheck 補案 M065)', () => {
+        const m = buildGroupModel([{ id: 'G', nodeIds: ['n1', 'n2'] }], [null, undefined, 0, { id: 'n1' }, { id: 'n2' }])
+        //§15.1 群組之直屬節點為 nodeIds 中存在之節點; 非物件之項不影響其餘節點之歸屬
+        expect(m.list).toEqual(['G'])
+        expect(m.byId.get('G').direct).toEqual(['n1', 'n2'])
+        expect(m.issues.dangling).toBe(false)
     })
     test('name 非字串視為空字串; nodeIds 非陣列視為空; parent 為 undefined/null/\'\' 皆為最上層', () => {
         const m = buildGroupModel([

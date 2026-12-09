@@ -217,7 +217,8 @@ import { isSide, oppositeSide, SOURCE_FALLBACK, TARGET_FALLBACK } from '../js/an
 import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defaults.mjs'
 import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
-import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
+import { previewDelete, applyDelete, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
+import { IdMap, IdSet, idKey, isElementId, sameId, hasId, includesId, indexOfId, uniqIds, effectiveElements, indexById, idTable } from '../js/elementId.mjs'
 import { hasSubflow, buildSubflowTree, ancestorIds, descendantIds } from '../js/subflowTree.mjs'
 import { buildSubflowScene, toDataPoints, subflowLayerZ } from '../js/subflowScene.mjs'
 import { hasGroups, buildGroupModel, buildGroupLayout, groupIssueMessages, modeWidth } from '../js/groupModel.mjs'
@@ -241,12 +242,17 @@ import isenum from 'wsemi/src/isenum.mjs'
  * @prop {Array}    [opt.nodes=[]]                        Node data array. Appearance fields include node.borderRadius (px; see
  *   opt.defNodeBorderRadius), node.outerCornerAnchor (see opt.defNodeOuterCornerAnchor) and node.style (CSS object applied to the node root).
  * @prop {Array}    [opt.conns=[]]                        Connection data array. Path fields include conn.markerStraight (see opt.defConnMarkerStraight)
+ *   Element ids (node.id, conn.id, conn.from / conn.to, node.parent, group ids, group nodeIds / parent, and the ids passed to the methods)
+ *   are strings or finite numbers, compared as strings: 1 and '1' are the same id. A node or conn whose id is neither, or whose id
+ *   is shared with another item of the same array, is ignored (all such items; console.warn once per array); ids handed back in events
+ *   and results are the element's own value (spec/流程_互動契約.md §16).
  *
  * ─── Interaction ───────────────────────────────────────────────────────
  * @prop {boolean}  [opt.nodesDraggable=true]             Allow node dragging
  * @prop {boolean}  [opt.nodesConnectable=true]           Allow creating connections
  * @prop {boolean}  [opt.nodesResizable=true]            Allow resizing nodes (per-node override: node.resizable)
- * @prop {boolean}  [opt.elementsSelectable=true]         Allow selecting nodes/conns
+ * @prop {boolean}  [opt.elementsSelectable=true]         Allow selecting nodes/conns. false blocks only selection (click, pressing a node
+ *   before dragging, box select, multi-select) and activation; node-click / conn-click and the other informational events are still emitted.
  * @prop {boolean}  [opt.locked=false]                    Initial interactive-lock state (afterwards toggled via Controls lock button, emits toggle-interactive)
  * @prop {boolean}  [opt.nodesSettingsEnabled=true]       Show built-in node settings popup (gear icon)
  * @prop {boolean}  [opt.connsSettingsEnabled=true]       Show built-in connection settings popup (gear icon)
@@ -606,7 +612,8 @@ import isenum from 'wsemi/src/isenum.mjs'
  *   - 刪節點時其相鄰連線一律連帶移除(參照完整性優先,不留孤兒邊);其子孫節點(node.parent, 見 Subflow 節)與子孫之相鄰連線亦一律連帶;
  *   - 連帶不看任何節點或連線之欄位, 不使整次刪除失敗; 可否刪除只由 opt.funConfirmDeleting 決定。
  *     (破壞性變更: node.deletable / conn.deletable 已移除, 不再讀取; reason 'excluded' 與 excluded 欄位已移除)
- *   - id 為 opaque identity(嚴格相等),不強制字串,只要求各集合內唯一(重複時 console.warn)。
+ *   - id 以比對鍵比對(字串或有限數值, 1 與 '1' 為同一 id; §16); id 無效或重複之節點/連線自圖中略過(console.warn 一次),
+ *     不可被刪除(列入 notFound); 結果與事件中之 id 為元素之原值, requested 與 notFound 為呼叫端所給之值(以比對鍵去重)。
  *
  * @method deleteElements({ nodeIds=[], connIds=[] }, opt={}) → Promise<result>
  *   公開刪除方法。opt.confirm(預設 true)是否經 funConfirmDeleting;opt.from(預設 'api')透傳至閘門與事件。
@@ -737,10 +744,10 @@ export default {
             //SelectionBox自行依賴box, 拉框每步僅該元件重渲染, WFlowVue不重渲染(與dragPositions同一細粒度模式)
             selectionVisual: { box: null },
             selectionCrossedThreshold: false,
-            //節點之量測尺寸(裁示 8): Map 以 id 嚴格相等為鍵(數值 1 與字串 '1' 不共用); Vue 2 不觀察 Map 之內容, 故
+            //節點之量測尺寸(裁示 8): IdMap 以 id 之比對鍵為鍵(§16: 1 與 '1' 同一格); Vue 2 不觀察 Map 之內容, 故
             //值為反應式之格 { width, height }(null = 未量測), 鍵隨 nodes 預建(同 dragPositions): 量測只改格之欄位(讀該格者細粒度更新),
             //鍵集合改變(新增/刪除節點)才換新 Map(讀整個 Map 者更新)
-            nodeInternals: new Map(),
+            nodeInternals: new IdMap(),
 
             // Interactive lock state (opt.locked sets the initial value only;
             // afterwards toggled via the Controls lock button)
@@ -752,8 +759,9 @@ export default {
             dragStartPos: null,
             dragNodeStartPositions: null,
             //拖曳/縮放ghost容器: 鍵隨nodes預建(值null=無ghost), 永不整包替換——
-            //讀取端(Node/EdgeWrapper)依賴per-key, 拖曳開始/每步/結束皆僅通知被拖節點之讀者, 無全量重渲染
-            dragPositions: {},
+            //讀取端(Node/EdgeWrapper)依賴per-key, 拖曳開始/每步/結束皆僅通知被拖節點之讀者, 無全量重渲染;
+            //無原型之物件(屬性名即 id 之比對鍵, §16): 'constructor' 等 id 不與內建屬性相撞
+            dragPositions: idTable(),
 
             // Pan state
             isPanning: false,
@@ -850,18 +858,19 @@ export default {
                 }
                 //量測格之鍵預建(一次換一個 Map): 節點首次渲染前備妥, 其後之量測只改格之欄位
                 if (addCells) {
-                    const m = new Map(this.nodeInternals)
+                    const m = new IdMap(this.nodeInternals)
                     for (const id of addCells) m.set(id, this.newInternalsCell(null, null))
                     this.nodeInternals = m
                 }
-                this.warnDuplicateIds('nodes', ns)
+                //id 無效或重複之節點已略過(§16.2), 每實例告知一次
+                if (this.nodesEff.skipped) this.warnOptIssues(['invalid opt.nodes: node ids must be unique strings or numbers, ignoring those nodes'])
                 this.maybeDeferredInitialFit()
             },
         },
         conns: {
             immediate: true,
-            handler(cs) {
-                this.warnDuplicateIds('conns', cs)
+            handler() {
+                if (this.connsEff.skipped) this.warnOptIssues(['invalid opt.conns: conn ids must be unique strings or numbers, ignoring those conns'])
             },
         },
         //子流程之有效樹(§14.1): 懸空/成環之 parent 依 §12 第 7 項各告知一次; 展開集合剔除已不存在或已無子節點者(不發事件, §14.2)
@@ -959,10 +968,24 @@ export default {
         },
         //opt 解析: 單一來源 resolveOpt.mjs(OPT_SPEC 每鍵一個 computed, 名稱即鍵名; 群組型以具名解析函式)
         ...optComputeds(),
+        //有效之節點與連線(§16.2): id 無效或重複者全部略過; 無被略過者即 opt.nodes / opt.conns 本身(預設路徑之參照不變, §14.8)
+        nodesEff() {
+            return effectiveElements(this.rawNodes)
+        },
+        connsEff() {
+            return effectiveElements(this.rawConns)
+        },
         nodes() {
-            return this.opt.nodes || []
+            return this.nodesEff.list
         },
         conns() {
+            return this.connsEff.list
+        },
+        //宿主之陣列本身: 新增、刪除就地改之(§4.4); 渲染與查找一律用上列之有效者
+        rawNodes() {
+            return this.opt.nodes || []
+        },
+        rawConns() {
             return this.opt.conns || []
         },
         menuInp() {
@@ -1083,19 +1106,19 @@ export default {
             if (!g || !g.hiddenNodes.size) return base
             return base.filter(n => !g.hiddenNodes.has(n.id))
         },
-        //量測尺寸(Map, 以 id 嚴格相等為鍵, 裁示 8): 展開之框以框之尺寸
+        //量測尺寸(IdMap, 以 id 之比對鍵為鍵, 裁示 8、§16): 展開之框以框之尺寸
         viewInternals() {
             const s = this.subflowScene
             if (!s || s.frames.size === 0) return this.nodeInternals
-            const r = new Map(this.nodeInternals)
+            const r = new IdMap(this.nodeInternals)
             for (const [id, f] of s.frames) r.set(id, { width: f.width, height: f.height })
             return r
         },
-        //節點 id → { count, frame, host }(Map, 以 id 嚴格相等為鍵; 只列有子節點者、展開之框與場景副本; 無子流程時為 null)
+        //節點 id → { count, frame, host }(IdMap, 以 id 之比對鍵為鍵; 只列有子節點者、展開之框與場景副本; 無子流程時為 null)
         subflowInfo() {
             const s = this.subflowScene
             if (!s) return null
-            const info = new Map()
+            const info = new IdMap()
             for (const v of s.nodes) {
                 const count = s.counts.get(v.id) || 0
                 const frame = s.frames.get(v.id) || null
@@ -1165,12 +1188,10 @@ export default {
             const levelOf = t ? (id) => (t.parentOf.has(id) ? t.parentOf.get(id) : null) : null
             return buildGroupModel(gs, this.nodes, levelOf)
         },
-        //節點 id → 節點(Map, 嚴格相等; 只在有群組時建立)
+        //節點 id → 節點(IdMap, 以比對鍵; 只在有群組時建立)
         groupNodeById() {
             if (!this.groupModel) return null
-            const m = new Map()
-            for (const n of this.nodes) if (n) m.set(n.id, n)
-            return m
+            return indexById(this.nodes)
         },
         //收合框之寬('auto' = 節點寬度之眾數, 同數取大; §15.4)
         groupBoxWidth() {
@@ -1203,7 +1224,9 @@ export default {
                 levelLayer: (lv) => (s ? (s.layerOf.get(lv) || 0) : 0),
                 descendantsOf: (id) => (t && t.hasHierarchy ? descendantIds(t, [id]) : []),
                 nodeById: (id) => byId.get(id),
-                conns: this.conns,
+                //合成 id 之避讓含被略過之宿主節點與連線(§15.5、§16.2): 指向被略過節點之連線不得被接到收合框
+                idTaken: (id) => this.rawNodes.some(n => hasId(n, id)),
+                conns: this.rawConns,
                 connsByLayer: s ? s.connsByLayer : [this.conns],
                 fontSize: this.groupsTitleFontSize,
                 titlePosition: this.groupsTitlePosition,
@@ -1290,8 +1313,9 @@ export default {
             this._nodeSlotFns = fns
             return fns
         },
+        //id 以比對鍵比對(§16): 1 與 '1' 為同一節點; 只查有效之節點(被略過者視為不存在)
         nodeById(id) {
-            return this.nodes.find(n => n.id === id) || null
+            return this.nodes.find(n => sameId(n.id, id)) || null
         },
         //畫面上之節點(子流程之場景副本; 因祖先收合而不可見者為 null); 無子流程時即 nodeById
         viewNodeById(id) {
@@ -1307,7 +1331,7 @@ export default {
             return { x: p.x - off.x, y: p.y - off.y }
         },
         connById(id) {
-            return this.conns.find(c => c.id === id) || null
+            return this.conns.find(c => sameId(c.id, id)) || null
         },
         setSelectedNodes(ids) {
             this.selectedNodes.splice(0, this.selectedNodes.length, ...ids)
@@ -1319,16 +1343,6 @@ export default {
             this.selectedNodes.splice(0, this.selectedNodes.length)
             this.selectedConns.splice(0, this.selectedConns.length)
         },
-        //重複 id 防呆: 一切查找/對帳/Vue key 皆以 id 為鍵, 重複即宿主資料錯誤, 須及早暴露; 同一組重複只警告一次
-        warnDuplicateIds(kind, list) {
-            const dup = findDuplicateIds(list)
-            if (dup.length === 0) return
-            const ids = dup.map(String).join(', ')
-            const sig = kind + ':' + ids
-            if (this._dupIdWarned === sig) return
-            this._dupIdWarned = sig
-            console.warn('[w-flow-vue] duplicate ' + kind + ' id detected: ' + ids)
-        },
         //opt 誤用之警告: 同一則每實例只警告一次(宿主反覆改 opt 不致洗版)
         warnOptIssues(msgs) {
             if (!this._optIssuesWarned) this._optIssuesWarned = {}
@@ -1338,11 +1352,13 @@ export default {
                 console.warn('[w-flow-vue] ' + m)
             }
         },
+        //conn 須為物件(陣列等不收), id / from / to 須有比對鍵(§16.1; 0 可用); id 與宿主之任一連線相同者不加入
+        //(含被略過之項: 否則加入後與之同值而兩者皆被略過, §16.2); 寫入宿主之陣列本身
         addConn(conn) {
-            if (!conn.id || !conn.from || !conn.to) return
-            if (this.connById(conn.id)) return
+            if (!hasId(conn, conn && conn.id) || !isElementId(conn.from) || !isElementId(conn.to)) return
+            if (this.rawConns.some(c => hasId(c, conn.id))) return
             if (!this.nodeById(conn.from) || !this.nodeById(conn.to)) return
-            this.conns.push(conn)
+            this.rawConns.push(conn)
         },
         //量測格(反應式之 { width, height }): Vue 2 之 Vue.observable(經實例之 $options._base 取得建構子, 元件不 import vue)
         newInternalsCell(width, height) {
@@ -1359,7 +1375,7 @@ export default {
                 c.height = h
                 return
             }
-            const m = new Map(this.nodeInternals)
+            const m = new IdMap(this.nodeInternals)
             m.set(id, this.newInternalsCell(w, h))
             this.nodeInternals = m
         },
@@ -1700,7 +1716,7 @@ export default {
             this._resizeOffset = null
             const ri = this._resizeInternals
             this._resizeInternals = null
-            if (ri && ri.id === nodeId) {
+            if (ri && sameId(ri.id, nodeId)) {
                 //開始前未量測者回復為未量測(格保留, 欄位為 null: 尺寸回到宣告值)
                 if (ri.prev) this.updateNodeInternals(nodeId, ri.prev)
                 else if (this.nodeInternals.has(nodeId)) this.updateNodeInternals(nodeId, { width: null, height: null })
@@ -1760,7 +1776,8 @@ export default {
             if (!this.can('drag')) return
             //已在選取集合內者不塌陷選取, 否則框選一組後直接拖其中一顆會只搬動該顆
             //(單純點擊仍由onNodeClick收斂為單選, 故單擊改選這顆之行為不變)
-            if (this.selectNodesOnDrag && !this.isMultiSelectActive && !this.selectedNodes.includes(node.id)) {
+            //elementsSelectable=false 不選取(§7: 點擊節點不改選取; 2026-12-10 F16 同類之第 5 處, 原無此守衛, 按下節點即被選取)
+            if (this.elementsSelectable && this.selectNodesOnDrag && !this.isMultiSelectActive && !includesId(this.selectedNodes, node.id)) {
                 this.setSelectedNodes([node.id])
                 this.setSelectedConns([])
             }
@@ -1773,7 +1790,8 @@ export default {
             //(過濾與早退須在設isDraggingNode之前, 否則早退會留下isDraggingNode為真之黏住狀態)
             //起點取畫面上之位置(子流程內之節點為框內之畫面座標, ghost 同一座標系; 因祖先收合而不可見者不搬, §14.4)
             const canMove = (n) => !!n && !n.hidden && n.draggable !== false
-            const starts = {}
+            //無原型之表(屬性名即 id 之比對鍵, §16): for...in 取回之鍵為字串, 查找一律經 nodeById / IdMap
+            const starts = idTable()
             this.selectedNodes.forEach(id => {
                 const n = this.viewNodeById(id)
                 if (canMove(n)) starts[id] = { x: n.position.x, y: n.position.y }
@@ -1784,7 +1802,9 @@ export default {
             }
             if (!starts[node.id]) return
             //一次一手勢(縱深第二層: NodeWrapper.onMouseDown 已擋): 先取得手勢再建立狀態
-            if (!this.beginGesture('drag', this.$el.querySelector(`.vue-flow__node[data-id="${node.id}"]`))) return
+            //節點元素以 data-id 之值比對(不以 id 組選擇器: 含 " 或 \ 之 id 使選擇器語法錯誤而拋錯, §16.1)
+            const ownerEl = [...this.$el.querySelectorAll('.vue-flow__node')].find(el => el.getAttribute('data-id') === idKey(node.id)) || null
+            if (!this.beginGesture('drag', ownerEl)) return
 
             this.isDraggingNode = true
             this.draggingNodeId = node.id
@@ -1932,14 +1952,14 @@ export default {
                 let status = 'none'
                 let toPosition = this.defaultFarPosition()
                 if (handleEl) {
-                    const target = this.uncoveredEndpoint(describeHandleEndpoint(handleEl, this.flowId))
+                    const target = this.uncoveredEndpoint(this.canonicalEndpoint(describeHandleEndpoint(handleEl, this.flowId)))
                     if (target) {
                         //preview 與 commit 共用 assessConnection(相同 endpoint 對必得相同結論);
                         //宿主 validator 拋錯視為 invalid(hover 屬預覽, 不得讓 mousemove listener 逐次拋錯;
                         //commit 路徑之拋錯由 endConnect 之 finally 保證清理後原樣上拋)
                         let r
                         try {
-                            r = assessConnection(this._connectOrigin, target, {
+                            r = assessConnection(this.canonicalEndpoint(this._connectOrigin), target, {
                                 nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating, levelOf: this.subflowLevelOf(),
                             })
                         }
@@ -1963,9 +1983,10 @@ export default {
             let result = { valid: false, reason: 'no-endpoint', connection: null }
             try {
                 const handleEl = findHandleElAt(event.clientX, event.clientY)
-                const target = this.uncoveredEndpoint(describeHandleEndpoint(handleEl, this.flowId))
+                const target = this.uncoveredEndpoint(this.canonicalEndpoint(describeHandleEndpoint(handleEl, this.flowId)))
                 if (target && this._connectOrigin) {
-                    result = assessConnection(this._connectOrigin, target, {
+                    //起點亦換回節點當下之原值: 拖曳期間宿主改寫同一節點之 id 寫法(1 → '1')時, 候選與新邊取當下之值(§16.1)
+                    result = assessConnection(this.canonicalEndpoint(this._connectOrigin), target, {
                         nodes: this.nodes, conns: this.conns, validator: this.funValidConnCreating, levelOf: this.subflowLevelOf(),
                     })
                     if (result.valid) {
@@ -1973,7 +1994,8 @@ export default {
                         const connId = `e${connection.from}-${connection.to}`
                         //拖曳建線之新邊: to 端自動帶實心箭頭(方向可見; 宿主可於表單改為 None/線式)
                         const conn = {
-                            id: this.connById(connId) ? generateId() : connId,
+                            //與宿主之任一連線(含被略過者, §16.2)同 id 即另取, 否則 addConn 拒收
+                            id: this.rawConns.some(c => hasId(c, connId)) ? generateId() : connId,
                             ...connection,
                             markerTo: 'arrowclosed',
                         }
@@ -2013,6 +2035,13 @@ export default {
             this._connectOrigin = null
             this.endGesture('connect')
         },
+        //建線之落點: 圖台 DOM 之 data-id 恆為字串, 換回節點 id 之原值(§16.1 第 4 項): 數值 id 之節點方能建線,
+        //候選與新邊之 from / to 為兩端節點之原值; 找不到節點者原樣(由 assessConnection 判 missing-node)
+        canonicalEndpoint(ep) {
+            if (!ep) return ep
+            const n = this.nodeById(ep.nodeId)
+            return n && n.id !== ep.nodeId ? { ...ep, nodeId: n.id } : ep
+        },
         //建線之落點: 整個落在較高圖層之框內者(被框身蓋住)不作為落點(§14.4), 視同游標下無把手; 無子流程時原樣
         uncoveredEndpoint(target) {
             const s = this.subflowScene
@@ -2036,22 +2065,24 @@ export default {
             //必先於document層之onDocMouseUp→endDrag觸發, 故此刻isDraggingNode仍為true即代表拖曳成立。
             //(涵蓋「跨門檻拖出後又移回原點放開」之情形——該情形最終位移為0, 僅靠距離判準無法辨識)
             if (this.isDraggingNode) return
-            if (!this.elementsSelectable) return
             //複選鍵未生效時(含鎖定/宿主關閉複選)一律走單選路徑: 該節點取得active, 宿主據node-click同步外部清單
-            if (this.isMultiSelectActive) {
-                const idx = this.selectedNodes.indexOf(node.id)
-                if (idx === -1) {
-                    this.selectedNodes.push(node.id)
+            //elementsSelectable=false 只擋選取(不改選取、不發 selection-change), node-click 照發(§7, 2026-12-10 F16)
+            if (this.elementsSelectable) {
+                if (this.isMultiSelectActive) {
+                    const idx = indexOfId(this.selectedNodes, node.id)
+                    if (idx === -1) {
+                        this.selectedNodes.push(node.id)
+                    }
+                    else {
+                        this.selectedNodes.splice(idx, 1)
+                    }
                 }
                 else {
-                    this.selectedNodes.splice(idx, 1)
+                    this.setSelectedNodes([node.id])
+                    this.setSelectedConns([])
                 }
+                this.emitSelectionChange()
             }
-            else {
-                this.setSelectedNodes([node.id])
-                this.setSelectedConns([])
-            }
-            this.emitSelectionChange()
 
             this.$emit('node-click', { node, event })
         },
@@ -2094,14 +2125,14 @@ export default {
         },
         onConnClick(payload) {
             const { conn, event } = payload
-            if (!this.elementsSelectable) return
-            //代理連線(§15.5, D4): 不可選取, conn-click 照發(帶 proxy 與 connIds)
+            //代理連線(§15.5, D4): 不可選取, conn-click 照發(帶 proxy 與 connIds); elementsSelectable 無關(§7, 2026-12-10 F16)
             if (payload.proxy) {
                 this.$emit('conn-click', this.connEventPayload(payload))
                 return
             }
+            //elementsSelectable=false 只擋選取, conn-click 照發(§7, 2026-12-10 F16);
             //連線不參與多選鍵之複選: 按住多選鍵點連線時不變更任何選取(不加入亦不移除), 單擊路徑維持原樣
-            if (this.isMultiSelectActive) {
+            if (!this.elementsSelectable || this.isMultiSelectActive) {
                 this.$emit('conn-click', { conn, event })
                 return
             }
@@ -2156,21 +2187,23 @@ export default {
         //     實際作用對象(B)不一致, 且已在集合內時不發事件, 宿主據以同步之外部清單將停留在舊項目;
         //     按住多選鍵時控制項語義優先, 仍單選不做toggle
         onNodeActivate({ node }) {
+            //本體全為選取(不發 node-click 等事件), 故 elementsSelectable=false 時整段不做(§7; 齒輪之 node-settings-click 不經此處)
             if (!this.elementsSelectable) return
             //複選模式中不做sole-select(齒輪/縮放把手已隱藏點不到, 此為縱深invariant):
             //模式中之選取變更只能走onNodeClick之toggle路徑, 程式化選取應走選取API而非借用UI activate
             if (this.isMultiSelectActive) return
             //已是唯一選取即不重發: 重複點同一齒輪不應連發selection-change
-            if (this.selectedNodes.length === 1 && this.selectedNodes[0] === node.id && this.selectedConns.length === 0) return
+            if (this.selectedNodes.length === 1 && sameId(this.selectedNodes[0], node.id) && this.selectedConns.length === 0) return
             this.setSelectedNodes([node.id])
             this.setSelectedConns([])
             this.emitSelectionChange()
         },
         onConnActivate({ conn }) {
+            //同 onNodeActivate: 本體全為選取, elementsSelectable=false 時不做(§7)
             if (!this.elementsSelectable) return
             //同onNodeActivate: 複選模式中不做sole-select
             if (this.isMultiSelectActive) return
-            if (this.selectedConns.length === 1 && this.selectedConns[0] === conn.id && this.selectedNodes.length === 0) return
+            if (this.selectedConns.length === 1 && sameId(this.selectedConns[0], conn.id) && this.selectedNodes.length === 0) return
             this.setSelectedConns([conn.id])
             this.setSelectedNodes([])
             this.emitSelectionChange()
@@ -2219,7 +2252,8 @@ export default {
         endSelection() {
             //未跨門檻(原地按放)不提交選取: 否則零面積框恰落於游標下元素內時會取代既有選取,
             //使Shift+點擊之累加被覆寫, 且Shift+點空白處會清空整組選取
-            if (this.selectionVisual.box && this.selectionCrossedThreshold) {
+            //框選中途宿主關閉 elementsSelectable(§7): 放開時不改選取(開始時之檢查只涵蓋起點)
+            if (this.selectionVisual.box && this.selectionCrossedThreshold && this.elementsSelectable) {
                 const box = this.selectionVisual.box
                 const vp = this.viewport
                 //螢幕框 → 畫布框(viewport.screenToFlow)
@@ -2294,7 +2328,9 @@ export default {
             opt = opt || {}
             const from = opt.from || 'api'
             const confirm = opt.confirm !== false
+            //解析與連帶以有效之節點與連線(被略過者視為不存在, §16.2); 提交就地改宿主之陣列本身(§4.4)
             const graph = () => ({ nodes: this.nodes, conns: this.conns })
+            const hostGraph = () => ({ nodes: this.rawNodes, conns: this.rawConns })
 
             //子流程(§4.4、§14): 給有效之樹, 直接指定之節點之全部子孫(與其相鄰之邊)一併連帶; 無子流程時樹為 null
             let plan = previewDelete(graph(), target, { tree: this.subflowTree })
@@ -2315,35 +2351,41 @@ export default {
                 //- 已確認之連帶邊即使其節點已被他途移除仍刪除(不留孤兒邊: 使用者確認的就是這組);
                 //- 期間新增之相鄰邊或子孫(以 await 後之樹重算)不在確認集合內 → stale, 不得默默擴大刪除。
                 //因果(cascades、descendants)沿用確認時之歸屬, 僅保留仍被刪者; requested 沿用原始請求
-                const confirmedNodeSet = new Set(plan.nodeIds)
-                const confirmedConnSet = new Set(plan.connIds)
+                const confirmedNodeSet = new IdSet(plan.nodeIds)
+                const confirmedConnSet = new IdSet(plan.connIds)
                 const plan2 = previewDelete(graph(), { nodeIds: plan.nodeIds, connIds: plan.connIds }, { tree: this.subflowTree })
                 if (plan2.nodeIds.some(id => !confirmedNodeSet.has(id)) || plan2.connIds.some(id => !confirmedConnSet.has(id))) {
                     return { ok: false, reason: 'stale' }
                 }
-                if (plan2.nodeIds.length === 0 && plan2.connIds.length === 0) {
-                    return { ok: false, reason: 'not-found', notFound: plan2.notFound }
+                //對帳沿用確認時之結果並併入 await 期間新消失者; 後者為呼叫端所指定者照所給之值列出(§16.1), 連帶者(子孫、相鄰邊)列其原值
+                const asGiven = (ids, given) => ids.map(id => {
+                    const i = indexOfId(given, id)
+                    return i >= 0 ? given[i] : id
+                })
+                const notFound = {
+                    nodeIds: uniqIds([...plan.notFound.nodeIds, ...asGiven(plan2.notFound.nodeIds, plan.requested.nodeIds)]),
+                    connIds: uniqIds([...plan.notFound.connIds, ...asGiven(plan2.notFound.connIds, plan.requested.connIds)]),
                 }
-                const kept = new Set(plan2.connIds)
+                if (plan2.nodeIds.length === 0 && plan2.connIds.length === 0) {
+                    return { ok: false, reason: 'not-found', notFound }
+                }
+                //因果沿用確認時之歸屬, 只留仍被刪者, id 換成提交當下之原值(await 期間宿主可能改寫同一元素之 id 寫法, §16.1)
+                const curConn = new IdMap(plan2.connIds.map(id => [id, id]))
+                const curNode = new IdMap(plan2.nodeIds.map(id => [id, id]))
+                const cur = (m, id) => (m.has(id) ? m.get(id) : id)
                 plan2.cascades = plan.cascades
-                    .map(c => ({ nodeId: c.nodeId, connIds: c.connIds.filter(id => kept.has(id)) }))
+                    .map(c => ({ nodeId: cur(curNode, c.nodeId), connIds: c.connIds.filter(id => curConn.has(id)).map(id => curConn.get(id)) }))
                     .filter(c => c.connIds.length > 0)
-                const keptNodes = new Set(plan2.nodeIds)
                 plan2.descendants = plan.descendants
-                    .map(d => ({ nodeId: d.nodeId, nodeIds: d.nodeIds.filter(id => keptNodes.has(id)) }))
+                    .map(d => ({ nodeId: cur(curNode, d.nodeId), nodeIds: d.nodeIds.filter(id => curNode.has(id)).map(id => curNode.get(id)) }))
                     .filter(d => d.nodeIds.length > 0)
                 plan2.requested = plan.requested
-                //對帳沿用確認時之結果並併入 await 期間新消失者
-                const uniq = (a, b) => [...new Set([...a, ...b])]
-                plan2.notFound = {
-                    nodeIds: uniq(plan.notFound.nodeIds, plan2.notFound.nodeIds),
-                    connIds: uniq(plan.notFound.connIds, plan2.notFound.connIds),
-                }
+                plan2.notFound = notFound
                 plan = plan2
             }
 
             //提交(以 id 重新解析後 splice)
-            const removed = applyDelete(graph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
+            const removed = applyDelete(hostGraph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
             //群組之 nodeIds 就地清理(§15.7, D3; 於 elements-deleted 之前): 未給 opt.groups(非陣列)時不清理、payload 不帶 groups
             const groupsCleaned = Array.isArray(this.opt.groups) ? cleanGroupNodeIds(this.opt.groups, removed.nodes.map(n => n.id)) : null
             //因此不再為有效群組者當下即自收合集合移除(不等下一輪 watcher; 宿主於 elements-deleted 內補回成員者視為新群組, 預設展開)
@@ -2367,13 +2409,13 @@ export default {
         //選取清單、nodeInternals/dragPositions(舊寫法從不回收, 長駐 map 隨刪除累積)、進行中之拖曳/建線手勢
         //刪除後之協調層清理: 選取(graph domain)/ 內部 map / 進行中手勢, 三者分開
         cleanupAfterDelete(removed, opt) {
-            const nodeIds = new Set(removed.nodes.map(n => n.id))
-            const connIds = new Set(removed.conns.map(c => c.id))
+            const nodeIds = new IdSet(removed.nodes.map(n => n.id))
+            const connIds = new IdSet(removed.conns.map(c => c.id))
             this.pruneSelectionAfterDelete(nodeIds, connIds, opt && opt.selection)
             let ni = null
             for (const id of nodeIds) {
                 if (this.nodeInternals.has(id)) {
-                    if (!ni) ni = new Map(this.nodeInternals)
+                    if (!ni) ni = new IdMap(this.nodeInternals)
                     ni.delete(id)
                 }
                 if (id in this.dragPositions) this.$delete(this.dragPositions, id)
@@ -2471,17 +2513,18 @@ export default {
         // --- Helpers ---
         getSelectedElements() {
             return {
-                nodes: this.nodes.filter(n => this.selectedNodes.includes(n.id)),
-                conns: this.conns.filter(c => this.selectedConns.includes(c.id)),
+                nodes: this.nodes.filter(n => includesId(this.selectedNodes, n.id)),
+                conns: this.conns.filter(c => includesId(this.selectedConns, c.id)),
             }
         },
 
         // --- Emit helpers ---
+        //交出宿主之陣列(含被略過之項, §16.2 宿主之資料不動): 宿主以 .sync 寫回時不致丟失被略過之項; 無被略過者與有效者相同
         emitNodesUpdate() {
-            this.$emit('update:nodes', [...this.nodes])
+            this.$emit('update:nodes', [...this.rawNodes])
         },
         emitConnsUpdate() {
-            this.$emit('update:conns', [...this.conns])
+            this.$emit('update:conns', [...this.rawConns])
         },
         emitViewportChange() {
             //任何 viewport 變動(含程式化)即視為「使用者已有視圖」: 之後節點首次填入不再自動 fit
@@ -2534,7 +2577,7 @@ export default {
             const s = this.subflowScene
             let ns = this.viewNodes
             if (req.nodeIds) {
-                const ids = new Set(s ? req.nodeIds.map(id => s.upVisible(id)).filter(id => id !== null) : req.nodeIds)
+                const ids = new IdSet(s ? req.nodeIds.map(id => s.upVisible(id)).filter(id => id !== null) : req.nodeIds)
                 ns = ns.filter(n => n && ids.has(n.id))
             }
             const bounds = this.withGroupDecor(nodesBounds(ns, this.viewInternals, this.defNode), req.nodeIds)
@@ -2552,7 +2595,7 @@ export default {
         withGroupDecor(bounds, nodeIds) {
             const g = this.groupLayout
             if (!g || !g.decor.length) return bounds
-            const want = nodeIds ? new Set(nodeIds) : null
+            const want = nodeIds ? new IdSet(nodeIds) : null
             const boxIds = new Set()
             if (want) for (const id of want) if (g.repOfNode.has(id)) boxIds.add(g.repOfNode.get(id))
             const rs = []
@@ -2674,17 +2717,18 @@ export default {
             //子流程內之連線位於其框之圖層(§14.3)
             const s = this.subflowScene
             if (s && s.connHostById.has(connId)) {
-                const k = s.connsByLayer.findIndex(list => list.some(c => c.id === connId))
+                const k = s.connsByLayer.findIndex(list => list.some(c => sameId(c.id, connId)))
                 const layers = this.$refs.edgeLayerRenderers || []
                 const lr = k > 0 ? layers.find(x => x.layer === k) : null
                 if (lr) r = lr
             }
             return r.openConnInfoPopup(connId)
         },
+        //宿主之資料(含被略過之項, §16.2), 同 update:nodes / update:conns
         getFlowData() {
             return {
-                nodes: JSON.parse(JSON.stringify(this.nodes)),
-                conns: JSON.parse(JSON.stringify(this.conns)),
+                nodes: JSON.parse(JSON.stringify(this.rawNodes)),
+                conns: JSON.parse(JSON.stringify(this.rawConns)),
             }
         },
         //公開刪除方法(契約見檔頭 Deleting 節): 與 UI 入口共用 runDelete; locked 為手勢鎖不擋程式化呼叫
@@ -2718,14 +2762,16 @@ export default {
             //複選模式隱藏全部 affordance(§3 multiselect), 鈕隱藏外另於程式層擋(縱深: 鍵盤焦點、程式化 click)
             if (this.isMultiSelectActive) return
             const id = node && node.id
-            if (this.subflowExpanded.indexOf(id) >= 0) this.collapseSubflow(id)
+            if (includesId(this.subflowExpanded, id)) this.collapseSubflow(id)
             else this.expandSubflow(id)
         },
         //展開 id 之子流程, 其祖先一併展開; 回傳是否有改變。opt.fit 為 true 時於展開後(子節點量得尺寸)fitView({ nodeIds: [id] })
+        //id 以比對鍵比對(§16); 展開集合與 changed 存節點 id 之原值
         expandSubflow(id, opt) {
-            if (typeof id !== 'string' && typeof id !== 'number') return false
+            if (!isElementId(id)) return false
             if (!this.isSubflowHost(id)) return false
-            const cur = new Set(this.subflowExpanded)
+            id = this.subflowTree.byId.get(id).id
+            const cur = new IdSet(this.subflowExpanded)
             const add = [...ancestorIds(this.subflowTree, id), id].filter(k => !cur.has(k))
             if (!add.length) return false
             this.setSubflowExpanded([...this.subflowExpanded, ...add], add.map(k => ({ id: k, expanded: true })))
@@ -2739,15 +2785,17 @@ export default {
         },
         //收合 id 之子流程(其子孫之展開狀態保留); 未展開回 false
         collapseSubflow(id) {
-            if (typeof id !== 'string' && typeof id !== 'number') return false
-            if (this.subflowExpanded.indexOf(id) < 0) return false
-            this.setSubflowExpanded(this.subflowExpanded.filter(k => k !== id), [{ id, expanded: false }])
+            if (!isElementId(id)) return false
+            const i = indexOfId(this.subflowExpanded, id)
+            if (i < 0) return false
+            const orig = this.subflowExpanded[i]
+            this.setSubflowExpanded(this.subflowExpanded.filter(k => !sameId(k, id)), [{ id: orig, expanded: false }])
             return true
         },
         expandAllSubflows() {
             const t = this.subflowTree
             if (!t || !t.hasHierarchy) return false
-            const cur = new Set(this.subflowExpanded)
+            const cur = new IdSet(this.subflowExpanded)
             const add = [...t.byId.keys()].filter(k => !cur.has(k) && (t.children.get(k) || []).length > 0)
             if (!add.length) return false
             this.setSubflowExpanded([...this.subflowExpanded, ...add], add.map(k => ({ id: k, expanded: true })))
@@ -2764,7 +2812,7 @@ export default {
         getExpandedSubflowIds() {
             const t = this.subflowTree
             if (!t || !this.subflowExpanded.length) return []
-            const cur = new Set(this.subflowExpanded)
+            const cur = new IdSet(this.subflowExpanded)
             return [...t.byId.keys()].filter(k => cur.has(k) && (t.children.get(k) || []).length > 0)
         },
         //展開集合之唯一寫入點(場景改變, §5): 進行中之手勢依上鎖同一政策取消 → 寫入 → 被隱藏者自選取移除(V2) →
@@ -2798,7 +2846,7 @@ export default {
                 }
             }
             if (this.selectedConns.length) {
-                const drawn = new Set()
+                const drawn = new IdSet()
                 for (const list of s.connsByLayer) for (const c of list) drawn.add(c.id)
                 for (let i = this.selectedConns.length - 1; i >= 0; i--) {
                     const id = this.selectedConns[i]
@@ -2815,21 +2863,22 @@ export default {
         //是否為有效群組(有節點者)
         isEffectiveGroup(id) {
             const m = this.groupModel
-            return !!m && (typeof id === 'string' || typeof id === 'number') && m.byId.has(id)
+            return !!m && isElementId(id) && m.byId.has(id)
         },
         //頁籤(GroupLayer 之 toggle): 收合中者展開, 展開中者收合; 複選模式不切換(§15.3)
         onGroupTabToggle({ id }) {
             if (this.isMultiSelectActive) return
-            if (this.groupCollapsed.indexOf(id) >= 0) this.expandGroup(id)
+            if (includesId(this.groupCollapsed, id)) this.expandGroup(id)
             else this.collapseGroup(id)
         },
         //展開 id; 收合中之上層群組一併展開。回傳是否有改變; 參數不符或非有效群組回 false
+        //id 以比對鍵比對(§16); 收合集合與 changed 存群組 id 之原值
         expandGroup(id) {
             if (!this.isEffectiveGroup(id)) return false
             const m = this.groupModel
             const chain = []
-            for (let cur = id; cur !== null && cur !== undefined; cur = m.byId.get(cur).parent) chain.push(cur)
-            const drop = new Set(chain.filter(k => this.groupCollapsed.indexOf(k) >= 0))
+            for (let cur = m.byId.get(id).id; cur !== null && cur !== undefined; cur = m.byId.get(cur).parent) chain.push(cur)
+            const drop = new IdSet(chain.filter(k => includesId(this.groupCollapsed, k)))
             if (!drop.size) return false
             this._setCollapsedGroupIds(this.groupCollapsed.filter(k => !drop.has(k)), [...drop].reverse().map(k => ({ id: k, expanded: true })))
             return true
@@ -2837,8 +2886,9 @@ export default {
         //收合 id(其子群組之狀態保留)
         collapseGroup(id) {
             if (!this.isEffectiveGroup(id)) return false
-            if (this.groupCollapsed.indexOf(id) >= 0) return false
-            this._setCollapsedGroupIds([...this.groupCollapsed, id], [{ id, expanded: false }])
+            if (includesId(this.groupCollapsed, id)) return false
+            const orig = this.groupModel.byId.get(id).id
+            this._setCollapsedGroupIds([...this.groupCollapsed, orig], [{ id: orig, expanded: false }])
             return true
         },
         //深度 ≤ k 者展開、> k 者收合(k 為 ≥ 0 之整數; 0 即全部收合)
@@ -2846,7 +2896,7 @@ export default {
             if (typeof k !== 'number' || !Number.isInteger(k) || k < 0) return false
             const m = this.groupModel
             if (!m) return false
-            const cur = new Set(this.groupCollapsed)
+            const cur = new IdSet(this.groupCollapsed)
             const next = []
             const changed = []
             for (const id of m.list) {
@@ -2867,7 +2917,7 @@ export default {
         collapseAllGroups() {
             const m = this.groupModel
             if (!m) return false
-            const cur = new Set(this.groupCollapsed)
+            const cur = new IdSet(this.groupCollapsed)
             const add = m.list.filter(id => !cur.has(id))
             if (!add.length) return false
             this._setCollapsedGroupIds([...this.groupCollapsed, ...add], add.map(id => ({ id, expanded: false })))
@@ -2877,7 +2927,7 @@ export default {
         getCollapsedGroupIds() {
             const m = this.groupModel
             if (!m || !this.groupCollapsed.length) return []
-            const cur = new Set(this.groupCollapsed)
+            const cur = new IdSet(this.groupCollapsed)
             return m.list.filter(id => cur.has(id))
         },
         //收合集合之唯一寫入點(內部方法, 底線前綴不列 README; 頁籤與五個公開方法共用; 次序同 setSubflowExpanded, §15.3):

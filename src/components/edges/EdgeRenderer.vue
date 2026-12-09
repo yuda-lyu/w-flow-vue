@@ -1,10 +1,11 @@
 <template>
   <svg class="vue-flow__edges" :style="layerStyle">
     <EdgeMarkerDefs :conns="conns" :def-conn="defConn" />
+    <!-- key 加前綴: Vue 2 比對 key 之表為一般物件, 'constructor' 等 id 直接作 key 會與內建屬性相撞(§16.1) -->
     <EdgeWrapper
       v-for="conn in visibleConns"
       ref="wrappers"
-      :key="conn.id"
+      :key="'c-' + conn.id"
       :conn="conn"
       :host="connHosts ? (connHosts.get(conn.id) || null) : null"
       :def-node="defNode"
@@ -49,6 +50,7 @@
 import EdgeWrapper from './EdgeWrapper.vue'
 import EdgeMarkerDefs from './EdgeMarkerDefs.vue'
 import { subflowLayerZ } from '../../js/subflowScene.mjs'
+import { IdSet, includesId, sameId, idTable } from '../../js/elementId.mjs'
 
 export default {
     name: 'EdgeRenderer', // lock support
@@ -59,7 +61,7 @@ export default {
         //節點/連線預設(opt.def* 解析結果): 低頻配置以 props 下傳
         defNode: { type: Object, default: () => ({}) },
         defConn: { type: Object, default: () => ({}) },
-        //量測尺寸表(WFlowVue 為 Map, 以 id 嚴格相等為鍵, 見 EdgeWrapper)
+        //量測尺寸表(WFlowVue 為 IdMap, 以 id 之比對鍵為鍵, §16; 見 EdgeWrapper)
         nodeInternals: { type: [Map, Object], default: () => new Map() },
         selectedConnIds: { type: Array, default: () => [] },
         //宿主自訂popup內容之scoped slot函式, 原樣下傳EdgeWrapper(取代條件式slot轉發, 見SlotOutlet之why)
@@ -94,17 +96,19 @@ export default {
             return z === null ? null : { zIndex: z }
         },
         visibleConns() {
-            const visibleNodeIds = new Set(this.nodes.filter(n => !n.hidden).map(n => n.id))
+            //id 以比對鍵比對(§16): 連線 from 為 1 者接到節點 '1'
+            const visibleNodeIds = new IdSet(this.nodes.filter(n => !n.hidden).map(n => n.id))
             const list = this.conns.filter(
                 e => !e.hidden && visibleNodeIds.has(e.from) && visibleNodeIds.has(e.to)
             )
             //選取之連線移至最後渲染(SVG疊序=文件順序即置頂): 該線與其轉折點不被其他線遮擋, 便於檢視與編修
             const sel = this.selectedConnIds || []
             if (!sel.length) return list
-            return [...list.filter(c => sel.indexOf(c.id) < 0), ...list.filter(c => sel.indexOf(c.id) >= 0)]
+            return [...list.filter(c => !includesId(sel, c.id)), ...list.filter(c => includesId(sel, c.id))]
         },
+        //無原型之表(屬性名即比對鍵): 'constructor' 等 id 不與內建屬性相撞; 模板以 nodeMap[conn.from] 取, 數值自動換成字串
         nodeMap() {
-            const map = {}
+            const map = idTable()
             this.nodes.forEach(n => {
                 map[n.id] = n
             })
@@ -115,11 +119,11 @@ export default {
         //(效能重構)錨點座標/方位解析下沉至EdgeWrapper自算(含拖曳ghost):
         //  本層render不再讀取各節點position, 拖曳節點時EdgeRenderer不重渲染, 僅相連邊之EdgeWrapper更新
         isSelected(id) {
-            return this.selectedConnIds.includes(id)
+            return includesId(this.selectedConnIds, id)
         },
         openConnInfoPopup(connId) {
             let wrappers = this.$refs.wrappers || []
-            let w = wrappers.find(c => c.conn && c.conn.id === connId)
+            let w = wrappers.find(c => c.conn && sameId(c.conn.id, connId))
             //代理連線無資訊 popup(§15.5)
             if (!w || w.isProxy) return false
             return w.openInfoPopup() !== false

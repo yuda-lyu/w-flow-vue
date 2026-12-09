@@ -150,18 +150,18 @@ describe('框之版面(§14.3)', () => {
         expect(s1.frames.get('P').title).toBe('  <P>  ')
         expect(s1.counts.get('P')).toBe(2)
     })
-    test('子孫數以 id 嚴格相等區分: 1 與 \'1\' 各自之框之 count 不互相覆蓋(外審 2026-12-09, §14.1 嚴格相等)', () => {
+    test('子孫數以比對鍵計: parent 寫 1 或 \'1\' 者皆計入 id 1 之框; 展開清單以 \'1\' 指定亦展開該框(§16.1; 原載嚴格相等, 2026-12-10 改)', () => {
         const nodes = [
             N(1, null, 0, 0, 100, 40),
-            N('1', null, 500, 0, 100, 40),
             N('k1', 1, 0, 0, 60, 30),
             N('k2', '1', 0, 0, 60, 30),
             N('k3', '1', 100, 0, 60, 30),
             N('k4', '1', 200, 0, 60, 30),
         ]
-        const s = build(nodes, [], [1, '1'])
-        expect(s.frames.get(1).count).toBe(1)
-        expect(s.frames.get('1').count).toBe(3)
+        const s = build(nodes, [], ['1'])
+        expect(s.frames.get(1).count).toBe(4)
+        expect(s.frames.get('1').count).toBe(4)
+        expect([...s.frames.keys()]).toEqual([1]) //表內之 id 為節點之原值
     })
     test('opt.sizeOf 收到 asFrame: 畫成框之節點為 true, 其他為 false(§14.3 框之節點寬高以宣告優先, 由呼叫端決定)', () => {
         const f = fixA()

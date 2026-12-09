@@ -603,7 +603,7 @@ describe('getSelectedElements', () => {
 
 // 16. updateNodeInternals
 describe('updateNodeInternals', () => {
-    //nodeInternals 為 Map(以 id 嚴格相等為鍵, 契約裁示 8; 規則帳本 R12.10): 鍵隨 nodes 預建, 量測只改格之欄位
+    //nodeInternals 為 Map(IdMap, 以 id 之比對鍵為鍵, 契約 §16.1; 規則帳本 R12.10): 鍵隨 nodes 預建, 量測只改格之欄位
     test('stores dimensions', () => {
         const w = createWrapper()
         w.vm.updateNodeInternals('1', { width: 200, height: 80 })

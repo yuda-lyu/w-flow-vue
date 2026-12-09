@@ -92,7 +92,7 @@
 - **mutcheck 對 jest 專案**:其 `--test-files` 只改寫 mocha 之 test script;本套件 test script 為 `jest && node test/e2e-flow.test.mjs`,改用 `--test-cmd "jest <樣式…> --silent"`(以離開碼判殺;`.vue` 不在變異範圍).
 - **jest 對 Vue 響應式物件之 `toEqual` 失敗訊息可能崩潰而遮掉真正之差異**:斷言 `opt.nodes[i].position` 等響應式物件不符時,jest 之 pretty-format 格式化差異中途拋 `TypeError: Cannot read properties of null (reading 'headHeight')`,先紅階段看起來像程式崩潰而非斷言失敗.改比對純物件副本(`expect({ ...pos }).toEqual(...)`)即得正常之差異訊息;先紅報告須確認每一紅皆為斷言失敗.
 - **場景改變之手勢取消須與上鎖對齊到子元件層**:上鎖時 locked watcher 對全部 Wrapper 呼叫 `cancelLocalGestures`(含尚未跨拖曳門檻、`activeGesture` 仍為 `null` 之按住追蹤);展開／收合只呼叫 `endActiveGesture` 時,按住後未過門檻即被場景改變者,放開前之移動仍會啟動拖曳(外審 F12).凡「同上鎖之政策」之句,實作須逐層比對上鎖做了哪些事,不只比對 WFlowVue 一層.
-- **以 id 為鍵之彙總一律用 `Map`**:`counts`／`subflowInfo` 原以一般物件為鍵,數字 id `1` 與字串 `'1'` 撞鍵、`'__proto__'` 被吞(外審 F1、F9).`nodeInternals` 於 B 輪改為 `Map`(裁示 8,R12.10);`EdgeRenderer.nodeMap`、`dragPositions` 與 Vue `:key` 仍以一般物件或字串化之鍵,1 與 `'1'` 仍撞(2026-12-09 B 輪外審 F6,未改,列需裁示).
+- **以 id 為鍵之彙總一律用 `Map`**:`counts`／`subflowInfo` 原以一般物件為鍵,數字 id `1` 與字串 `'1'` 撞鍵、`'__proto__'` 被吞(外審 F1、F9).`nodeInternals` 於 B 輪改為 `Map`(裁示 8,R12.10);`EdgeRenderer.nodeMap`、`dragPositions` 與 Vue `:key` 仍以一般物件或字串化之鍵,1 與 `'1'` 仍撞(2026-12-09 B 輪外審 F6,未改,列需裁示).**2026-12-10 裁示 F6 = A 後已全面改為比對鍵(`String(id)`)**:單一模組 `src/js/elementId.mjs`(`IdMap`／`IdSet`／`idTable`／`sameId` 等),站點全表與盤點指令見規則帳本 R13.1;本條之「一律用 `Map`」改讀為「一律用 `IdMap`／`IdSet`」,一般物件只能用 `idTable()`(無原型)且以比對鍵為屬性名.
 - **先紅快照晚於某項改動時,該改動之守門改以變異證鑑別力**:P6 效能結構守門所守之 `cornerUi` 早於修前快照引入,修前碼本身即綠;於鏡像植入「每次重繪給新物件」「多一個逐項 prop」兩變異,各使對應之案轉紅,記為先紅之替代證據.
 - **jsdom 下比對 Vue 2 元件之 DOM,先去註解與純空白文字節點**:`@vue/vue2-jest` 以 whitespace `preserve` 編模板,vue-cli 建置則用 `condense`(`node_modules/@vue/cli-service/lib/config/base.js` 之 vue-loader 設定),jsdom 之 DOM 因此比瀏覽器多出純空白文字節點;`wrapper.html()` 之排版輸出又會掩蓋這類差異.本輪一度據 `html()` 寫「DOM 逐字相同」,外審 C-F3 指出後改以 P7 守門:正規化(去註解、去純空白文字節點)後逐字比對 HEAD 傾印之夾具,註解數另行計數.建置產物之 DOM 未於瀏覽器傾印,spec 只寫為推論.
 
@@ -110,3 +110,17 @@
 - **eslint 要排在最終全套之前**:B 輪於最終全套(jest＋e2e)之後才對改動檔跑 eslint,新測試檔有 1 處 brace-style(`} finally {` 須拆兩行),只得再單跑該檔.另:本套件之 `unit-WFlowVue-features`、`unit-delete-api` 於 HEAD 即有 73 個既有問題,判「本輪新增」須以 `git show HEAD:<檔> | npx eslint --stdin --stdin-filename <檔>` 比對同檔之 HEAD 數(2026-12-09).
 - **JSDoc 之 `@param` 型別不認箭頭函式型別**(2026-12-10):`{(id:any)=>any}` 使 `jsdoc -c .jsdoc` 報 ERROR(同一標籤於註解起始行與函式行各報一次,故 1 處寫法顯示為 2 個 ERROR);eslint 與 jest 皆不抓,發布階段才卡住.本套件慣例為 `{Function}` 並把簽名寫在說明(如 `domGesture.mjs`、`subflowScene.mjs`).改 `src` 之 JSDoc 後以 `node_modules/.bin/jsdoc -c .jsdoc -d <暫存夾>` 實跑(輸出無 `ERROR`),過後刪暫存夾.
 - **mutcheck 存活者「呼叫端不會給該值」不是處置**(2026-12-10):函式在假值字級、非字串名稱、非最上層呼叫等輸入下行為確實不同者,補函式層之單元案(直接呼叫該函式,斷言其契約行為:未給即取預設、不取 0 或 `'undefined'`);以探針證呼叫端現在不給該值,日後呼叫端一改即無守門.只有刪除不可達分支(死碼)才記「等價」.同形之未抽樣站點(`estimateTextWidth` 之標題 nullish 判定與 `groupTitleLines` 同式)一併補,於鏡像逐項植入證其轉紅.
+
+## 7. 元素 id 之比對與 `elementsSelectable`(2026-12-10,Gitea #323 B2 輪,裁示 F6、F16)
+
+- **id 之比對要「一個定義、全部入口」**:同一個 id 在節點、連線端點、`parent`、群組 `nodeIds`、公開方法參數、payload 集合各處若各用 `===`、`indexOf`、`new Set`、一般物件之屬性名,1 與 `'1'` 就時而相同、時而不同.收斂為單一模組(`src/js/elementId.mjs`)後,以 `git grep` 列出 `src` 內全部 `===`／`!==` 比 `.id`、`new Map/Set(`、`.indexOf/.includes(` 逐筆分類(已改／非 id 用途),帳本 R13.1 記指令與命中數;日後新增比對處以同一指令重盤.
+- **Vue 2 之 keyed diff 以一般物件存 key**:`:key="node.id"` 而 id 為 `'constructor'`、`'toString'`、`'__proto__'`、`'hasOwnProperty'`、`'valueOf'` 時,`createKeyToOldIdx` 之表撞到內建屬性,掛載與整批更換清單時報假的 `Duplicate keys`(Vue 自述可能導致更新錯誤;修前紅只證得告警 5 則,未證更新失敗——寫成果時不要把告警之自述寫成已發生之崩潰).key 加前綴(`'n-' + node.id`、`'c-' + conn.id`)即可;此缺陷早於本輪,因 F6 之「內建屬性名 id」測試才現形.
+- **jest 之 `toEqual` 比較 Map 子類與 `Map` 會失敗**:`IdMap extends Map` 與字面 `new Map([...])` 之建構子不同,`toEqual` 判不等;斷言改比 `[...m]` 或 `new Map(m)`.
+- **`''` 與 `0` 是有效 id**:以真值判「有無端點」(`!conn.from`)會把它們當缺漏;一律以 `isElementId()` 判.`parent: ''` 仍表最上層(契約 §16.2),兩者語意不同,寫斷言時分開.
+- **`elementsSelectable` 之守門要列出全部「寫入選取」之處**,不只 click 與 activate:按住節點(`selectNodesOnDrag`,拖曳前)亦會寫入選取,為裁示所列 4 處以外之第 5 處;以 `git grep` 列 `selectedNodes`／`selectedConns` 之寫入處逐一對照(R13.2).
+- **「略過無效項」之清單只供讀取與繪製,寫回宿主一律用原陣列**:有效清單(`nodes`／`conns`)若被拿去發 `update:*`、組 `getFlowData`、push 新連線,被略過之項就從宿主之資料消失(外審 R1 S1);同理,產生新 id(`addConn`、群組收合框之合成 id)要避開的是原陣列之全部 id,不只有效者.判準:寫入與「要不要撞號」看原陣列,查找與畫面看有效清單.
+- **拖曳中途之狀態要在放開時重判**:框選只在開始時檢查旗標,中途宿主關掉 `elementsSelectable` 仍會套用;建線之起點 id 在拖曳中被宿主改寫,以開始時暫存之值判定會錯(外審 R1).凡「開始時暫存、結束時套用」者,結束時再讀一次當下之旗標與原值(`canonicalEndpoint`).
+- **DOM 上找元素不要把 id 拼進 CSS 選擇器**:`[data-id="${id}"]` 遇引號、反斜線即拋 `SyntaxError`;改 `querySelectorAll` 後以 `getAttribute('data-id') === idKey(id)` 比字串.`getAttribute` 回 `''` 是有效 id,以 `null` 判無.
+- **確認框期間資料可能已變**:刪除之確認是非同步的,確認後重算時,前後兩次之 `notFound` 要合併(期間被移除者以呼叫端原值列出),連帶清單之 id 也要換成確認後之原值(外審 R1 S4／S5).
+- **判變異是否等價,先讀變異工具紀錄之原片段與取代文**(`result.json` 之 `orig`／`mut`),不憑行號自行推想該行是什麼:本輪一度把 `IdSet.clear` 之變異(刪 `super.clear()`)誤認為刪 `this._orig.clear()`,據以寫了一支對拍腳本「證明等價」;實為可觀察之缺口(clear 後 `size` 不為 0),改補案後即殺.對拍腳本以工具紀錄之原片段為錨點(恰出現一次)產生變異碼,並附一個應被抓到之負對照.
+- **存活之變異若只在「呼叫端不會給之值」才有差別**(`nodes` 為 `null`、陣列內有 `null`、非陣列),一律補直接呼叫該函式之案(函式層之契約),不記等價;只有輸出在任何輸入下皆相同者(如迴圈多讀一個恆為 `undefined` 之尾端、同層框必為父框而必不遮蓋)才記等價並附對拍.

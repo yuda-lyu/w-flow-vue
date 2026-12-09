@@ -677,13 +677,18 @@ describe('C10 公開方法(§14.2)', () => {
         w.destroy()
     })
 
-    test('數值 id 照收(嚴格相等)', async () => {
+    test('數值 id 照收; 以 "1" 指定 id 1 亦可, 交回之 id 為原值(§16.1; 原載嚴格相等而 "1" 不收, 2026-12-10 改)', async () => {
         const opt = { width: 800, height: 600, nodes: [N(1, 0, 0), N(2, 0, 0, 1)], conns: [] }
         const w = mount(WFlowVue, { propsData: { opt }, attachTo: document.body })
         await tick(w)
-        expect(w.vm.expandSubflow('1')).toBe(false)
-        expect(w.vm.expandSubflow(1)).toBe(true)
+        expect(w.vm.expandSubflow('1')).toBe(true)
         expect(w.vm.getExpandedSubflowIds()).toEqual([1])
+        expect(w.emitted('subflow-expand-change')[0][0].changed).toEqual([{ id: 1, expanded: true }])
+        //已展開: 以 1 再展開為無變動
+        expect(w.vm.expandSubflow(1)).toBe(false)
+        expect(w.vm.collapseSubflow('1')).toBe(true)
+        expect(w.vm.getExpandedSubflowIds()).toEqual([])
+        expect(w.emitted('subflow-expand-change')[1][0].changed).toEqual([{ id: 1, expanded: false }])
         w.destroy()
     })
 
@@ -1091,17 +1096,18 @@ describe('C15 外審補案(§14.2、§14.3、§14.4、§14.6)', () => {
         w.destroy()
     })
 
-    test('§14.1 subflowInfo 以 id 嚴格相等為鍵(數字 id 之子流程照常展開與計數)', async () => {
+    test('§16.1 subflowInfo 以比對鍵為鍵(數字 id 之子流程照常展開與計數; parent 寫 7 或 "7" 者皆計入; 原載嚴格相等, 2026-12-10 改)', async () => {
         const opt = {
             width: 800,
             height: 600,
-            nodes: [N(7, 10, 20), N('7x', 0, 0, 7), N('7y', 150, 0, 7), N('Q', 500, 20)],
+            nodes: [N(7, 10, 20), N('7x', 0, 0, 7), N('7y', 150, 0, '7'), N('Q', 500, 20)],
             conns: [],
         }
         const w = mount(WFlowVue, { propsData: { opt }, attachTo: document.body })
         await tick(w)
         expect(w.vm.subflowInfo.get(7).count).toBe(2)
-        expect(w.vm.subflowInfo.has('7')).toBe(false)
+        expect(w.vm.subflowInfo.get('7')).toBe(w.vm.subflowInfo.get(7))
+        expect([...w.vm.subflowInfo.keys()]).toEqual([7])
         expect(w.vm.expandSubflow(7)).toBe(true)
         await tick(w, 3)
         expect(w.find('.vue-flow__node[data-id="7"] .vue-flow__subflow-head').text()).toContain('2 nodes')

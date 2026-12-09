@@ -131,10 +131,11 @@
 import { nodeShape, nodeBorderRadii } from '../../js/nodeStyle.mjs'
 import { subflowLayerZ } from '../../js/subflowScene.mjs'
 import { GROUP_LAYOUT, estimateTextWidth, groupTitleLines, groupTabMetrics } from '../../js/groupModel.mjs'
+import { idKey } from '../../js/elementId.mjs'
 
 const TRANSPARENT = /^(transparent|none|rgba\([^)]*,\s*0\))$/i
-//群組之 key: 數值 id 與同字面之字串 id 不得共用 Vue key
-const keyOf = (id) => (typeof id) + ':' + String(id)
+//群組之 key: 有效群組之 id 以比對鍵唯一(§16; 1 與 '1' 並存者皆略過, §15.2 ①), 故以比對鍵為 Vue key
+const keyOf = (id) => idKey(id)
 
 export default {
     name: 'GroupLayer',

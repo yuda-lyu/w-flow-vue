@@ -4,8 +4,10 @@
  * - buildGroupLayout: 依模型、收合集合與畫面矩形算出外框、頁籤、收合框、被隱藏之節點與連線、代理連線(§15.4、§15.5);
  *   只讀幾何(字級、頁籤位置、收合框之寬高), 色與線樣式不經此處(改色不重算版面, 帳本 R12.2).
  * 矩形一律 { x, y, w, h }, 經 rect.mjs.
+ * 群組 id、nodeIds、parent 與節點 id 一律以比對鍵(§16, elementId.mjs)比對; 結果中之 id 皆為元素之原值.
  */
 import { bboxOf, growRect } from './rect.mjs'
+import { IdMap, IdSet, isElementId, sameId, indexOfId } from './elementId.mjs'
 
 /** 版面常數(契約 §15.4) */
 export const GROUP_LAYOUT = Object.freeze({
@@ -35,9 +37,9 @@ export function isGroupProxy(c) {
     return c !== null && typeof c === 'object' && PROXY_OBJECTS.has(c)
 }
 
-/** 群組 id 須為字串或有限數值(嚴格相等比對) */
+/** 群組 id 須為字串或有限數值(以比對鍵比對, §16: 1 與 '1' 為同一 id) */
 export function isGroupId(id) {
-    return typeof id === 'string' || (typeof id === 'number' && isFinite(id))
+    return isElementId(id)
 }
 
 /** 是否給了群組(未給、非陣列或空陣列皆否; 非陣列之告知由呼叫端) */
@@ -60,11 +62,14 @@ const noParent = (p) => p === undefined || p === null || p === ''
 export function buildGroupModel(groups, nodes, levelOf) {
     const lv = typeof levelOf === 'function' ? levelOf : () => null
     const issues = { invalidId: false, multiGroup: false, mixedLevel: false, dangling: false, cycle: false, levelMismatch: false }
-    const nodeSet = new Set()
-    for (const n of (Array.isArray(nodes) ? nodes : [])) if (n) nodeSet.add(n.id)
+    //節點 id(比對鍵) → 節點之原 id; nodeIds 所列之 id 一律換回節點之原 id
+    const nodeSet = new IdMap()
+    for (const n of (Array.isArray(nodes) ? nodes : [])) if (n && isElementId(n.id) && !nodeSet.has(n.id)) nodeSet.set(n.id, n.id)
+    //層之比對: 層為子流程父節點之 id(最上層 null)
+    const sameLevel = (a, b) => a === b || sameId(a, b)
 
-    //① id 無效或重複者全部略過
-    const seen = new Map()
+    //① id 無效或重複(以比對鍵)者全部略過
+    const seen = new IdMap()
     const order = []
     for (const g of (Array.isArray(groups) ? groups : [])) {
         if (!isObj(g) || !isGroupId(g.id)) {
@@ -74,7 +79,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
         seen.set(g.id, (seen.get(g.id) || 0) + 1)
         order.push(g)
     }
-    const cand = new Map()
+    const cand = new IdMap()
     for (const g of order) {
         if (seen.get(g.id) > 1) {
             issues.invalidId = true
@@ -84,29 +89,29 @@ export function buildGroupModel(groups, nodes, levelOf) {
     }
 
     //② 節點屬多個群組者不屬任何群組(同一群組重複列出不算多個)
-    const owners = new Map()
+    const owners = new IdMap()
     for (const [gid, g] of cand) {
         if (!Array.isArray(g.nodeIds)) continue
         for (const id of g.nodeIds) {
-            if (!nodeSet.has(id)) continue
+            if (!isElementId(id) || !nodeSet.has(id)) continue
             let s = owners.get(id)
-            if (!s) owners.set(id, (s = new Set()))
+            if (!s) owners.set(id, (s = new IdSet()))
             s.add(gid)
         }
     }
-    const direct = new Map()
+    const direct = new IdMap()
     for (const [gid, g] of cand) {
         const ds = []
-        const once = new Set()
+        const once = new IdSet()
         if (Array.isArray(g.nodeIds)) {
             for (const id of g.nodeIds) {
-                if (once.has(id) || !owners.has(id)) continue
+                if (!isElementId(id) || once.has(id) || !owners.has(id)) continue
                 once.add(id)
                 if (owners.get(id).size > 1) {
                     issues.multiGroup = true
                     continue
                 }
-                ds.push(id)
+                ds.push(nodeSet.get(id))
             }
         }
         direct.set(gid, ds)
@@ -117,7 +122,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
         const ds = direct.get(gid)
         if (ds.length < 2) continue
         const l0 = lv(ds[0])
-        if (ds.some(id => lv(id) !== l0)) {
+        if (ds.some(id => !sameLevel(lv(id), l0))) {
             issues.mixedLevel = true
             cand.delete(gid)
             direct.delete(gid)
@@ -125,21 +130,21 @@ export function buildGroupModel(groups, nodes, levelOf) {
     }
 
     //④ parent 懸空/自身 → 最上層; 成環 → 環上全部最上層(結構性判定, 與順序無關)
-    const parent = new Map()
+    const parent = new IdMap()
     for (const [gid, g] of cand) {
         const p = g.parent
         if (noParent(p)) {
             parent.set(gid, null)
             continue
         }
-        if (p === gid || !cand.has(p)) {
+        if (!isElementId(p) || sameId(p, gid) || !cand.has(p)) {
             issues.dangling = true
             parent.set(gid, null)
             continue
         }
-        parent.set(gid, p)
+        parent.set(gid, cand.get(p).id) //上層群組之原 id
     }
-    const state = new Map() //1: 走訪中, 2: 已完成
+    const state = new IdMap() //1: 走訪中, 2: 已完成
     for (const start of cand.keys()) {
         if (state.get(start) === 2) continue
         const path = []
@@ -152,20 +157,20 @@ export function buildGroupModel(groups, nodes, levelOf) {
         if (cur !== null && state.get(cur) === 1) {
             //cur 起至 path 末為環
             issues.cycle = true
-            const i = path.indexOf(cur)
+            const i = indexOfId(path, cur)
             for (let k = i; k < path.length; k++) parent.set(path[k], null)
         }
         for (const id of path) state.set(id, 2)
     }
 
     //子群組表(Map 預建)
-    const kids = new Map()
+    const kids = new IdMap()
     for (const gid of cand.keys()) kids.set(gid, [])
     for (const [gid, p] of parent) if (p !== null) kids.get(p).push(gid)
 
     //⑤ 層: 由子群組往上(後序); 與上層不同層者改為最上層
-    const level = new Map() //gid → 層; 無節點者不設
-    const resolved = new Set()
+    const level = new IdMap() //gid → 層; 無節點者不設
+    const resolved = new IdSet()
     const resolve = (gid) => {
         if (resolved.has(gid)) return level.has(gid)
         resolved.add(gid)
@@ -178,17 +183,17 @@ export function buildGroupModel(groups, nodes, levelOf) {
             issues.levelMismatch = true
             parent.set(c, null)
             const ks = kids.get(gid)
-            ks.splice(ks.indexOf(c), 1)
+            ks.splice(indexOfId(ks, c), 1)
         }
         if (ds.length) {
             const own = lv(ds[0])
-            for (const c of kl) if (level.get(c) !== own) detach(c)
+            for (const c of kl) if (!sameLevel(level.get(c), own)) detach(c)
             level.set(gid, own)
             return true
         }
         if (kl.length === 0) return false
         const l0 = level.get(kl[0])
-        if (kl.every(c => level.get(c) === l0)) {
+        if (kl.every(c => sameLevel(level.get(c), l0))) {
             level.set(gid, l0)
             return true
         }
@@ -198,7 +203,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
     for (const gid of [...cand.keys()]) if (parent.get(gid) === null) resolve(gid)
 
     //有效群組: 有層者(本身或子孫群組有節點)
-    const byId = new Map()
+    const byId = new IdMap()
     const roots = []
     const visit = (gid, depth) => {
         const ks = kids.get(gid).filter(c => level.has(c))
@@ -219,7 +224,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
         }
     }
     const list = order.filter(g => byId.has(g.id) && byId.get(g.id).group === g).map(g => g.id)
-    const groupOfNode = new Map()
+    const groupOfNode = new IdMap()
     for (const gid of list) for (const id of byId.get(gid).direct) groupOfNode.set(id, gid)
     return { byId, list, roots, groupOfNode, issues }
 }
@@ -302,24 +307,25 @@ const unionOf = (a, b) => bboxOf([a, b])
  * @param {Array} collapsedIds 收合之群組 id
  * @param {Object} env
  *   rectOf(id) → 畫面矩形或 null(不在畫面上者); levelLayer(level) → 該層(子流程之父節點 id)之內容之圖層; descendantsOf(id) → 子流程之子孫 id 陣列;
- *   nodeById(id) → 節點資料; connsByLayer: [[連線(場景副本或原物件)]]; fontSize, titlePosition, boxWidth, boxHeight
+ *   nodeById(id) → 節點資料; idTaken(id) → 宿主是否已有此節點 id(含被略過者; 選填, 未給以 nodeById 判定);
+ *   conns: 宿主之連線(代理連線之合成 id 避讓之); connsByLayer: [[連線(場景副本或原物件)]]; fontSize, titlePosition, boxWidth, boxHeight
  * @returns {{ outlines, boxes, boxNodes, hiddenNodes, hiddenConns, connsByLayer, proxies, repOfNode, decor }}
  */
 export function buildGroupLayout(model, collapsedIds, env) {
     const L = GROUP_LAYOUT
-    const collapsed = new Set(collapsedIds || [])
+    const collapsed = new IdSet(collapsedIds || [])
     const outlines = []
     const boxes = []
     const boxNodes = []
-    const hiddenNodes = new Set()
-    const repOfNode = new Map()
+    const hiddenNodes = new IdSet()
+    const repOfNode = new IdMap()
     const decor = []
-    const drawRect = new Map() //gid → 外框或收合框與其頁籤之聯集(供上層群組之聯集)
+    const drawRect = new IdMap() //gid → 外框或收合框與其頁籤之聯集(供上層群組之聯集)
 
     const descOf = (id) => (env.descendantsOf ? env.descendantsOf(id) : [])
     //被收合之群組蓋住者: 收合群組之成員之子流程子孫(§15.4); 其所屬之其他群組不再以它繪製外框或收合框, 也不改接其連線
     //(端點由蓋住它之最外層收合框代之, §15.5), 故結果與群組之處理順序無關
-    const covered = new Set()
+    const covered = new IdSet()
     for (const gid of collapsed) {
         const e = model.byId.get(gid)
         if (!e) continue
@@ -356,9 +362,11 @@ export function buildGroupLayout(model, collapsedIds, env) {
     const place = (gid) => {
         const e = model.byId.get(gid)
         if (collapsed.has(gid)) {
-            //合成 id 與宿主之節點 id 相同時再加 \u0001 直到不同(不與宿主之 id 相撞, §15.5)
+            //合成 id 與宿主之節點 id 相同時再加 \u0001 直到不同(不與宿主之 id 相撞, §15.5);
+            //env.idTaken 給定時以之判定(含被略過之宿主節點, §16.2: 否則指向該 id 之連線會被接到收合框)
             let boxId = GROUP_BOX_PREFIX + (typeof gid) + ':' + String(gid)
-            while (env.nodeById && env.nodeById(boxId)) boxId += '\u0001'
+            const taken = env.idTaken || env.nodeById || (() => false)
+            while (taken(boxId)) boxId += '\u0001'
             const lb = leafBox(e)
             hideUnder(e, lb ? boxId : null)
             if (!lb) return
@@ -397,7 +405,7 @@ export function buildGroupLayout(model, collapsedIds, env) {
     for (const gid of model.roots) place(gid)
 
     //連線: 端點改接到最外層之收合框; 同一對端點併為一條代理連線(connIds 列全部底層連線, D4)
-    const hiddenConns = new Set()
+    const hiddenConns = new IdSet()
     const proxies = new Map()
     const connsByLayer = []
     let seq = 0
@@ -414,7 +422,7 @@ export function buildGroupLayout(model, collapsedIds, env) {
     const src = env.connsByLayer || [[]]
     for (let k = 0; k < src.length; k++) {
         const out = []
-        const pairs = new Map()
+        const pairs = new IdMap()
         for (const c of src[k]) {
             const f = repOfNode.has(c.from) ? repOfNode.get(c.from) : null
             const t = repOfNode.has(c.to) ? repOfNode.get(c.to) : null
@@ -427,9 +435,9 @@ export function buildGroupLayout(model, collapsedIds, env) {
             if (c.hidden) continue
             const from = f === null ? c.from : f
             const to = t === null ? c.to : t
-            if (from === to) continue
+            if (from === to || sameId(from, to)) continue
             let row = pairs.get(from)
-            if (!row) pairs.set(from, (row = new Map()))
+            if (!row) pairs.set(from, (row = new IdMap()))
             let p = row.get(to)
             if (!p) {
                 p = { ...c, id: nextProxyId(), from, to, groupProxy: true, connIds: [] }

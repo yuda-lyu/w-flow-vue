@@ -4,7 +4,8 @@
  * 規格(spec/流程_互動契約.md):
  * §14.1 parent 為 undefined/null/'' → 最上層; 指向自身或不存在之 id(懸空)→ 最上層; 成環 → 環上全部節點皆為最上層,
  *       結果與輸入順序無關; 通往環之鏈上(非環上)之節點保留其 parent; 同層 = 有效 parent 相同;
- *       至少一個節點之有效 parent 非 null 者為「有子流程」(hasHierarchy), 懸空或成環只告知不建場景; id 嚴格相等。
+ *       至少一個節點之有效 parent 非 null 者為「有子流程」(hasHierarchy), 懸空或成環只告知不建場景。
+ * §16.1 id 依比對鍵比對(1 與 '1' 同; 2026-12-10 改, 原載嚴格相等); 各表以比對鍵為鍵(IdMap), 表內之 id 為節點之原值。
  * §14.2 / §14.3 count = 子孫節點總數(框頭 {n} 之來源)。
  * §14.7 祖先(最近可見祖先之查找所需)。
  * §10   subflowTree 列: buildSubflowTree、descendantIds、hasSubflow。
@@ -75,7 +76,7 @@ describe('buildSubflowTree: 最上層與有效 parent', () => {
         }
         expect(t.issues).toEqual({ dangling: false, cycle: false })
         expect(t.hasHierarchy).toBe(false)
-        expect(t.counts).toEqual(new Map())
+        expect([...t.counts]).toEqual([])
     })
     test('指向自身 → 最上層且標 dangling(§14.1)', () => {
         const t = buildSubflowTree([mk('a', 'a'), mk('b', 'OMIT')])
@@ -105,7 +106,7 @@ describe('buildSubflowTree: 最上層與有效 parent', () => {
         expect(t.depth.get('c')).toBe(2)
         expect(t.depth.get('d')).toBe(3)
         //子孫總數(不含自身): R = a,b,c,d = 4; a = c,d = 2; c = d = 1; S = e = 1; 無子者不列
-        expect(t.counts).toEqual(new Map([['R', 4], ['a', 2], ['c', 1], ['S', 1]]))
+        expect(new Map(t.counts)).toEqual(new Map([['R', 4], ['a', 2], ['c', 1], ['S', 1]]))
         //children 依輸入順序
         expect(t.children.get('R').map(n => n.id)).toEqual(['a', 'b'])
         expect(t.issues).toEqual({ dangling: false, cycle: false })
@@ -134,6 +135,15 @@ describe('buildSubflowTree: 成環(順序無關)', () => {
         expect(t.issues).toEqual({ dangling: false, cycle: true })
         expect(t.hasHierarchy).toBe(false)
     })
+    test('成環時 parentOf 之鍵恰為全部節點之原 id, 不多出他鍵(§16.1 表內之 id 為節點之原值; 2026-12-10 mutcheck 補案 M080)', () => {
+        const t = buildSubflowTree([mk('a', 'b'), mk('b', 'c'), mk('c', 'a'), mk('t', 'a'), mk(5, null)])
+        //§14.1 環上全部最上層; 通往環之鏈上之節點保留其 parent
+        expect(t.parentOf.size).toBe(5)
+        expect(new Set(t.parentOf.keys())).toEqual(new Set(['a', 'b', 'c', 't', 5])) //集合比較(不釘迭代次序)
+        for (const id of ['a', 'b', 'c', 5]) expect(t.parentOf.get(id)).toBe(null)
+        expect(t.parentOf.get('t')).toBe('a')
+        expect(t.issues.cycle).toBe(true)
+    })
     test('3 節點環 → 環上全部最上層(§14.1)', () => {
         const t = buildSubflowTree([mk('a', 'c'), mk('b', 'a'), mk('c', 'b')])
         for (const id of ['a', 'b', 'c']) expect(t.parentOf.get(id)).toBe(null)
@@ -148,7 +158,7 @@ describe('buildSubflowTree: 成環(順序無關)', () => {
         expect(t.parentOf.get('t1')).toBe('a')
         expect(t.parentOf.get('t2')).toBe('t1')
         expect(t.depth.get('t2')).toBe(2)
-        expect(t.counts).toEqual(new Map([['a', 2], ['t1', 1]]))
+        expect(new Map(t.counts)).toEqual(new Map([['a', 2], ['t1', 1]]))
         expect(t.hasHierarchy).toBe(true) //t1 之有效 parent 非 null
         expect(t.issues.cycle).toBe(true)
     })
@@ -194,22 +204,26 @@ describe('buildSubflowTree: 成環(順序無關)', () => {
     })
 })
 
-describe('buildSubflowTree: id 嚴格相等與重複', () => {
-    test('數值 id 與字串 id 嚴格相等: parent: 1 不等於 id \'1\'(§14.1「嚴格相等」)', () => {
-        //只有字串 '1' 之節點; 子節點以數值 1 指向 → 懸空
+describe('buildSubflowTree: id 之比對鍵(§16.1)與重複', () => {
+    test('parent: 1 指 id \'1\' 之節點(§16.1 比對鍵; 原載嚴格相等而懸空, 2026-12-10 改)', () => {
+        //只有字串 '1' 之節點; 子節點以數值 1 指向 → 有效 parent 為 '1'(節點之原值), 不懸空
         const t = buildSubflowTree([mk('1', 'OMIT'), mk(2, 1)])
-        expect(t.parentOf.get(2)).toBe(null)
-        expect(t.issues.dangling).toBe(true)
-        expect(t.hasHierarchy).toBe(false)
-    })
-    test('數值 id 與字串 id 並存時各自獨立; parent: 1 只指向數值 id 1', () => {
-        const t = buildSubflowTree([mk('1', 'OMIT'), mk(1, 'OMIT'), mk(2, 1), mk(3, '1')])
-        expect(t.parentOf.get(2)).toBe(1)
-        expect(t.parentOf.get(3)).toBe('1')
+        expect(t.parentOf.get(2)).toBe('1')
+        expect(t.parentOf.get('2')).toBe('1') //以比對鍵查表
+        expect(t.issues.dangling).toBe(false)
+        expect(t.hasHierarchy).toBe(true)
         expect(t.children.get(1).map(n => n.id)).toEqual([2])
-        expect(t.children.get('1').map(n => n.id)).toEqual([3])
+        expect([...t.counts]).toEqual([['1', 1]]) //表內之 id 為節點之原值
     })
-    test('同一 id 重複者以先列者為準(§14.1)', () => {
+    test('1 與 \'1\' 為同一 id: 並存即重複(元件只傳有效節點, 重複者全部略過, §16.2); 純函式收到時以先列者為準(防呆)', () => {
+        const t = buildSubflowTree([mk('1', 'OMIT'), mk(1, 'OMIT'), mk(2, 1), mk(3, '1')])
+        expect(t.byId.get(1).id).toBe('1')
+        expect(t.roots.map(n => n.id)).toEqual(['1'])
+        expect(t.parentOf.get(2)).toBe('1')
+        expect(t.parentOf.get(3)).toBe('1')
+        expect(t.children.get(1).map(n => n.id)).toEqual([2, 3])
+    })
+    test('同一 id 重複者以先列者為準(防呆; 元件只傳有效節點, §16.2)', () => {
         const first = mk('d', 'OMIT')
         const second = mk('d', 'x')
         const t = buildSubflowTree([first, second, mk('x', 'OMIT')])
@@ -266,13 +280,14 @@ describe('descendantIds', () => {
             expect(descendantIds(t, [id]).length).toBe(c)
         }
     })
-    test('counts 以 id 嚴格相等為鍵: 1 與 \'1\' 不互相覆蓋, \'__proto__\' 照常計數(外審 2026-12-09, §14.1 嚴格相等)', () => {
-        const tk = buildSubflowTree([mk(1, null), mk('1', null), mk('__proto__', null), mk('k1', 1), mk('k2', '1'), mk('k3', '1'), mk('k4', '__proto__'), mk('k5', 'k4')])
-        expect(tk.counts.get(1)).toBe(1)
-        expect(tk.counts.get('1')).toBe(2)
+    test('counts 以比對鍵為鍵: parent 寫 1 或 \'1\' 者皆計入 id 1 之節點, \'__proto__\' 照常計數(§16.1; 原載嚴格相等, 2026-12-10 改)', () => {
+        const tk = buildSubflowTree([mk(1, null), mk('__proto__', null), mk('k1', 1), mk('k2', '1'), mk('k3', '1'), mk('k4', '__proto__'), mk('k5', 'k4')])
+        expect(tk.counts.get(1)).toBe(3)
+        expect(tk.counts.get('1')).toBe(3)
+        expect([...tk.counts.keys()]).toContain(1) //表內之 id 為節點之原值(數值)
         expect(tk.counts.get('__proto__')).toBe(2)
         expect(tk.counts.get('k4')).toBe(1)
-        expect(tk.counts.size).toBe(4)
+        expect(tk.counts.size).toBe(3)
     })
     test('成環時環上節點互不為對方子孫(皆為最上層), 環外鏈上節點為其子孫(§14.1)', () => {
         const tc = buildSubflowTree([mk('a', 'b'), mk('b', 'a'), mk('t', 'a')])

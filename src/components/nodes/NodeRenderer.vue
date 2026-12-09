@@ -1,9 +1,10 @@
 <template>
   <div class="vue-flow__nodes">
+    <!-- key 加前綴: Vue 2 比對 key 之表為一般物件, 'constructor' 等 id 直接作 key 會與內建屬性相撞(§16.1) -->
     <NodeWrapper
       v-for="node in visibleNodes"
       ref="wrappers"
-      :key="node.id"
+      :key="'n-' + node.id"
       :node="node"
       :def-node="defNode"
       :selected="isSelected(node.id)"
@@ -55,6 +56,7 @@
 
 <script>
 import NodeWrapper from './NodeWrapper.vue'
+import { includesId, sameId } from '../../js/elementId.mjs'
 
 export default {
     name: 'NodeRenderer',
@@ -64,7 +66,7 @@ export default {
         //節點預設(opt.defNode* 解析結果): 低頻配置以 props 下傳(高頻手勢狀態才走 getter inject)
         defNode: { type: Object, default: () => ({}) },
         selectedNodeIds: { type: Array, default: () => [] },
-        //拖曳中節點之集合(鍵為nodeId), 由WFlowVue於真正接受拖曳後下傳其dragNodeStartPositions;
+        //拖曳中節點之集合(無原型之表, 屬性名為 nodeId 之比對鍵, §16), 由WFlowVue於真正接受拖曳後下傳其dragNodeStartPositions;
         //未接受(locked/nodesDraggable=false)或未拖曳時為null
         draggingNodeMap: { type: Object, default: null },
         //宿主自訂popup內容之scoped slot函式, 原樣下傳NodeWrapper(取代條件式slot轉發, 見SlotOutlet之why)
@@ -92,7 +94,7 @@ export default {
         settingsExcludes: { type: Array, default: () => [] },
         //設定表單之顯示文字(內部傳遞, 見 NodeWrapper.formTexts)
         formTexts: { type: Object, default: () => ({}) },
-        //子流程(§14): 節點 id → { count, frame, host } 之 Map(以 id 嚴格相等為鍵; 無子流程時為 null, 各節點收 null)
+        //子流程(§14): 節點 id → { count, frame, host } 之 IdMap(以 id 之比對鍵為鍵, §16; 無子流程時為 null, 各節點收 null)
         subflowInfo: { type: Map, default: null },
         //節點四角按鈕之設定與子流程之顯示文字(內部傳遞, 見 NodeWrapper.cornerUi), 原樣下傳
         cornerUi: { type: Object, default: null },
@@ -104,7 +106,7 @@ export default {
     },
     methods: {
         isSelected(id) {
-            return this.selectedNodeIds.includes(id)
+            return includesId(this.selectedNodeIds, id)
         },
         //以自有鍵判定, 不看值之truthiness(起點座標可能為{x:0,y:0}), 亦不誤取原型上之同名屬性
         isDragging(id) {
@@ -122,7 +124,7 @@ export default {
         },
         openNodeInfoPopup(nodeId) {
             let wrappers = this.$refs.wrappers || []
-            let w = wrappers.find(c => c.node && c.node.id === nodeId)
+            let w = wrappers.find(c => c.node && sameId(c.node.id, nodeId))
             if (!w) return false
             //回傳 wrapper 之裁決(複選/手勢中拒開回 false), 不得一律回 true
             return w.openInfoPopup() !== false

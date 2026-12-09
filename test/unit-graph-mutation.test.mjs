@@ -11,10 +11,11 @@
  * G6 cascades 描述因果: 兩端皆被刪之邊單一歸屬於 from 端。
  * G7 requested 去重, 忽略 null/undefined; empty 於 requested 為空時為 true。
  * G8 applyDelete 以 id 重新解析並就地 splice(陣列 identity 不變), 回傳實際移除之物件, 不存在者略過。
- * G10 findDuplicateIds 只列重複者且各一次; snapshotDeep 與來源脫鉤。
- * G11 id 為 opaque identity: 數字 id 以嚴格相等比對, 不轉字串。
+ * G10 snapshotDeep 與來源脫鉤。(findDuplicateIds 已移除: 重複之 id 改由 elementId.effectiveElements 全部略過, 契約 §16.2, 2026-12-10)
+ * G11 id 依比對鍵比對(契約 §16.1: 1 與 '1' 同; 原載「opaque identity, 嚴格相等」, 2026-12-10 改): 結果之 id 為元素之原值,
+ *     requested 與 notFound 為呼叫端所給之值(以比對鍵去重, 取先給者)。
  */
-import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../src/js/graphMutation.mjs'
+import { previewDelete, applyDelete, snapshotDeep } from '../src/js/graphMutation.mjs'
 
 const mk = () => ({
     nodes: [
@@ -119,11 +120,7 @@ describe('G8 applyDelete 就地套用', () => {
     })
 })
 
-describe('G10 findDuplicateIds / snapshotDeep', () => {
-    test('只列重複者且各一次', () => {
-        expect(findDuplicateIds([{ id: 'a' }, { id: 'b' }, { id: 'a' }, { id: 'a' }, null])).toEqual(['a'])
-        expect(findDuplicateIds([])).toEqual([])
-    })
+describe('G10 snapshotDeep', () => {
     test('snapshotDeep 與來源脫鉤', () => {
         const src = [{ id: '1', position: { x: 1, y: 2 } }]
         const s = snapshotDeep(src)
@@ -132,12 +129,29 @@ describe('G10 findDuplicateIds / snapshotDeep', () => {
     })
 })
 
-describe('G11 id 為 opaque identity', () => {
-    test('數字 id 嚴格相等, 不與字串互轉', () => {
-        const g = { nodes: [{ id: 1 }, { id: 2 }], conns: [{ id: 10, from: 1, to: 2 }] }
-        const p = previewDelete(g, { nodeIds: [1, '2'] })
-        expect(p.nodeIds).toEqual([1])
-        expect(p.notFound.nodeIds).toEqual(['2'])
-        expect(p.connIds).toEqual([10])
+describe('G11 id 依比對鍵比對(§16.1)', () => {
+    test('1 與 \'1\' 為同一 id; 結果之 id 為元素之原值, requested / notFound 為所給之值', () => {
+        const g = { nodes: [{ id: 1 }, { id: 2 }, { id: '3' }], conns: [{ id: 10, from: 1, to: 2 }, { id: '11', from: '3', to: 2 }] }
+        const p = previewDelete(g, { nodeIds: ['1', 1, 3, 'x'], connIds: [11, 'zz'] })
+        //同一請求之 '1' 與 1 只算一次, 取先給者
+        expect(p.requested).toEqual({ nodeIds: ['1', 3, 'x'], connIds: [11, 'zz'] })
+        expect(p.nodeIds).toEqual([1, '3'])
+        expect(p.connIds).toEqual(['11', 10])
+        expect(p.notFound).toEqual({ nodeIds: ['x'], connIds: ['zz'] })
+    })
+    test('連帶: 邊之 from / to 以比對鍵命中被刪之節點(端點寫 \'2\' 之邊隨節點 2 連帶)', () => {
+        const g = { nodes: [{ id: 1 }, { id: 2 }, { id: 3 }], conns: [{ id: 'a', from: '1', to: 3 }, { id: 'b', from: 3, to: '2' }] }
+        const p = previewDelete(g, { nodeIds: [2] })
+        expect(p.nodeIds).toEqual([2])
+        expect(p.connIds).toEqual(['b'])
+        expect(p.cascades).toEqual([{ nodeId: 2, connIds: ['b'] }])
+    })
+    test('applyDelete 以比對鍵找元素, 移除宿主陣列之原物件', () => {
+        const g = { nodes: [{ id: 1 }, { id: '2' }], conns: [{ id: 7, from: 1, to: '2' }] }
+        const r = applyDelete(g, { nodeIds: ['1'], connIds: ['7'] })
+        expect(r.nodes.map(n => n.id)).toEqual([1])
+        expect(r.conns.map(c => c.id)).toEqual([7])
+        expect(g.nodes.map(n => n.id)).toEqual(['2'])
+        expect(g.conns).toEqual([])
     })
 })

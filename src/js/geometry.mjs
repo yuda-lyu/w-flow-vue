@@ -1,6 +1,7 @@
 import { nodeShape } from './nodeStyle.mjs'
 import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { NODE_DEFAULTS } from './defaults.mjs'
+import { IdMap, idKey } from './elementId.mjs'
 
 /**
  * 節點某邊連接點之畫布絕對座標(邊端點與把手圓心同一基準)。
@@ -35,15 +36,26 @@ export function resolveNodeSize(node, live, defNode) {
 }
 
 /**
- * 量測尺寸表之查找: 元件內為 Map(以 id 嚴格相等為鍵, 數值 1 與字串 '1' 不共用, 裁示 8);
- * 純函式之外部呼叫亦可傳一般物件(以屬性名查找)。未給回 undefined。
+ * 量測尺寸表之查找: 元件內為 IdMap(以 id 之比對鍵為鍵, 1 與 '1' 共用一格, 契約 §16.1; 裁示 8 之 Map 不變);
+ * 純函式之外部呼叫亦可傳一般物件(以屬性名查找, 屬性名即 String(id), 與比對鍵同)。未給回 undefined。
  * @param {Map|Object|null} nodeInternals
  * @param {*} id
  */
 export function internalsOf(nodeInternals, id) {
     if (!nodeInternals) return undefined
-    if (nodeInternals instanceof Map) return nodeInternals.get(id)
-    return nodeInternals[id]
+    const k = idKey(id)
+    if (k === null) return undefined
+    if (nodeInternals instanceof IdMap) return nodeInternals.get(id)
+    if (nodeInternals instanceof Map) {
+        //一般之 Map(外部呼叫): 鍵亦以比對鍵比對(1 與 '1' 同, §16.1)
+        if (nodeInternals.has(id)) return nodeInternals.get(id)
+        for (const [key, v] of nodeInternals) {
+            if (idKey(key) === k) return v
+        }
+        return undefined
+    }
+    //一般物件: 只取自身之屬性('constructor' 等不取到原型上之內建屬性)
+    return Object.prototype.hasOwnProperty.call(nodeInternals, k) ? nodeInternals[k] : undefined
 }
 
 /**

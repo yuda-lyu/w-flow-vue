@@ -361,18 +361,35 @@ describe('A12 await 期間新增相鄰邊 → stale', () => {
     })
 })
 
-describe('A13 重複 id 警告', () => {
-    test('載入時 console.warn, 同組只一次', async () => {
+describe('A13 重複 id 之告知(§16.2; 原告知 duplicate nodes id detected: <ids> 已移除, 2026-12-10 改)', () => {
+    test('載入時 console.warn 一則(不含 id), 重複者全部略過不繪製, 宿主資料不動; 同實例不再告知; 刪除時視為不存在', async () => {
         const spy = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        //Vue 對重複 :key 亦會 console.error(Duplicate keys), 屬同一資料錯誤之下游現象, 靜音以保持測試輸出乾淨
         const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+        //告知原文: 逐字抄自契約 §16.2
+        const MSG = 'invalid opt.nodes: node ids must be unique strings or numbers, ignoring those nodes'
+        const hits = () => spy.mock.calls.filter(c => String(c[0]).includes(MSG))
         const opt = mkOpt()
         opt.nodes.push({ id: '1', name: 'dup', position: { x: 0, y: 0 } })
         const w = mountFlow(opt)
         await w.vm.$nextTick()
-        const hits = spy.mock.calls.filter(c => String(c[0]).includes('duplicate nodes id'))
-        expect(hits).toHaveLength(1)
-        expect(String(hits[0][0])).toContain('1')
+        expect(hits()).toHaveLength(1)
+        expect(String(hits()[0][0])).not.toMatch(/dup|N1/)
+        expect(spy.mock.calls.filter(c => String(c[0]).includes('duplicate nodes id'))).toHaveLength(0)
+        //兩者皆不繪製(不取第一個); 連到 '1' 之連線同端點不存在而不畫; 宿主之資料不動
+        expect(w.findAll('.vue-flow__node[data-id="1"]').length).toBe(0)
+        expect(w.findAll('.vue-flow__edge[data-id="e1-2"]').length).toBe(0)
+        expect(opt.nodes.filter(n => n.id === '1').length).toBe(2)
+        //重複之 key 不送 Vue: 無 Duplicate keys 之告警
+        expect(errSpy.mock.calls.filter(c => String(c[0]).includes('Duplicate keys'))).toHaveLength(0)
+        //刪除: 被略過之節點列入 notFound, 宿主之兩筆皆不移除
+        const r = await w.vm.deleteNodes(['1'], { confirm: false })
+        expect(r.reason).toBe('not-found')
+        expect(r.notFound.nodeIds).toEqual(['1'])
+        expect(opt.nodes.filter(n => n.id === '1').length).toBe(2)
+        //再變更而仍有重複: 同實例不再告知
+        opt.nodes.push({ id: '2', name: 'dup2', position: { x: 5, y: 5 } })
+        await w.vm.$nextTick()
+        expect(hits()).toHaveLength(1)
         spy.mockRestore()
         errSpy.mockRestore()
         w.destroy()

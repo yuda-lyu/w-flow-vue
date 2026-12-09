@@ -28,9 +28,15 @@ describe('P1 候選形狀', () => {
 })
 
 describe('P2 圖層級判定逐項拒絕', () => {
-    test('端點缺漏: no-endpoint', () => {
-        expect(assessGraphConnection({ from: '', to: 'b' }, nodes, [])).toEqual({ valid: false, reason: 'no-endpoint' })
+    test('端點缺漏(無比對鍵): no-endpoint; \'\' 為有效之 id, 無此節點者為 missing-node(§16.1、§16.2; 原以真假值判定而 \'\' 為 no-endpoint, 2026-12-10 改)', () => {
+        expect(assessGraphConnection({ to: 'b' }, nodes, [])).toEqual({ valid: false, reason: 'no-endpoint' })
+        expect(assessGraphConnection({ from: null, to: 'b' }, nodes, [])).toEqual({ valid: false, reason: 'no-endpoint' })
+        expect(assessGraphConnection({ from: 'a', to: NaN }, nodes, [])).toEqual({ valid: false, reason: 'no-endpoint' })
         expect(assessGraphConnection(null, nodes, [])).toEqual({ valid: false, reason: 'no-endpoint' })
+        expect(assessGraphConnection({ from: '', to: 'b' }, nodes, [])).toEqual({ valid: false, reason: 'missing-node' })
+        expect(assessGraphConnection({ from: '', to: 'b' }, [...nodes, { id: '' }], [])).toEqual({ valid: true, reason: null })
+        //數值 0 亦為有效之 id(原以真假值判定而被拒)
+        expect(assessGraphConnection({ from: 0, to: 'b' }, [...nodes, { id: '0' }], [])).toEqual({ valid: true, reason: null })
     })
     test('自我連線: self', () => {
         expect(assessGraphConnection({ from: 'a', to: 'a' }, nodes, [])).toEqual({ valid: false, reason: 'self' })
@@ -38,6 +44,11 @@ describe('P2 圖層級判定逐項拒絕', () => {
     test('端點不存在於圖中: missing-node', () => {
         expect(assessGraphConnection({ from: 'a', to: 'ghost' }, nodes, [])).toEqual({ valid: false, reason: 'missing-node' })
         expect(assessGraphConnection({ from: 'ghost', to: 'a' }, nodes, [])).toEqual({ valid: false, reason: 'missing-node' })
+    })
+    test('nodes 為 null / undefined: 無任何節點, 端點皆不存在 → missing-node, 不拋錯(2026-12-10 mutcheck 補案 M008)', () => {
+        //P2: 端點須存在於圖中; 未給節點清單即無任何端點存在
+        expect(assessGraphConnection({ from: 'a', to: 'b' }, null, [])).toEqual({ valid: false, reason: 'missing-node' })
+        expect(assessGraphConnection({ from: 'a', to: 'b' }, undefined, [])).toEqual({ valid: false, reason: 'missing-node' })
     })
     test('同向重複: duplicate', () => {
         const conns = [{ id: 'e1', from: 'a', to: 'b' }]

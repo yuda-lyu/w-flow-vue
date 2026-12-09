@@ -128,12 +128,20 @@ describe('GS3 收合框', () => {
         for (const id of ['Q', 'R', 'R1', 'R2']) expect(L.repOfNode.get(id)).toBe(b.boxId)
         expect(L.boxNodes).toEqual([{ id: b.boxId, position: { x: b.rect.x, y: b.rect.y }, width: 150, height: 50, shape: 'rectangle', groupBox: true }])
     })
-    test('數值 id 與字串 id 之收合框 id 不相撞(1 與 "1")', () => {
-        const groups = [{ id: 1, name: 'n', nodeIds: ['Q'] }, { id: '1', name: 's', nodeIds: ['S'] }]
-        const L = layout(groups, [1, '1'])
-        expect(L.boxes.map(b => b.boxId).sort()).toEqual([GROUP_BOX_PREFIX + 'number:1', GROUP_BOX_PREFIX + 'string:1'].sort())
+    test('收合清單以 "1" 指定 id 1 之群組亦收合; 收合框 id 由群組之原值產生(§16.1; 原載 1 與 "1" 為兩群組, 2026-12-10 改)', () => {
+        const groups = [{ id: 1, name: 'n', nodeIds: ['Q'] }, { id: 'S1', name: 's', nodeIds: ['S'] }]
+        const L = layout(groups, ['1'])
+        expect(L.boxes.map(b => b.boxId)).toEqual([GROUP_BOX_PREFIX + 'number:1'])
         expect(L.repOfNode.get('Q')).toBe(GROUP_BOX_PREFIX + 'number:1')
-        expect(L.repOfNode.get('S')).toBe(GROUP_BOX_PREFIX + 'string:1')
+        expect(L.repOfNode.has('S')).toBe(false)
+        expect(L.outlines.map(o => o.id)).toEqual(['S1'])
+    })
+    test('群組 id 1 與 "1" 並存為重複: 全部略過, 不畫外框與收合框(§16.1, §15.2 ①)', () => {
+        const groups = [{ id: 1, name: 'n', nodeIds: ['Q'] }, { id: '1', name: 's', nodeIds: ['S'] }]
+        const L = layout(groups, [1])
+        expect(L.boxes).toEqual([])
+        expect(L.outlines).toEqual([])
+        expect(L.hiddenNodes.size).toBe(0)
     })
     test('上層收合者下層之收合框不畫; 下層成員改接至最外層之收合框', () => {
         const groups = [

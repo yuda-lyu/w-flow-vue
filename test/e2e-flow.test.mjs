@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-073(群組案之圖為待審圖, 見 PENDING_REVIEW)。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-073(待審圖之機制見 PENDING_REVIEW; 目前無待審圖)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -65,18 +65,18 @@ function expectOk(name, ok, msg) {
 }
 
 /**
- * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉之群組案): 業主審圖認可前不入 test/pics、不比對。
+ * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉中標為待審之案): 業主審圖認可前不入 test/pics、不比對。
  * --baseline 時只准寫入 E2E_BASELINE_OUT_DIR(未設即拋錯, 免誤寫標準圖目錄); 比對模式照常截圖(同一管線)但不比對, 只印待審。
- * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。
- * (E2E-060~067 之子流程圖已於 2026-12-09 經業主審圖認可入 test/pics, 照常比對。)
+ * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。新增待審案時把 null 換成其檔名之正規式。
+ * (E2E-060~067 之子流程圖於 2026-12-09、E2E-068~073 之群組圖經業主審圖認可、2026-12-10 入 test/pics, 照常比對; 目前無待審圖。)
  */
-const PENDING_REVIEW = /^flow-E2E-0(6[89]|7\d)-group-/
+const PENDING_REVIEW = null
 
 /** pixel baseline(補強層): --baseline 寫檔, 否則比對 */
 async function shot(page, name, opts = {}) {
     const buf = await captureStable(page, opts)
     const bp = path.join(baselineDir, name + '.png')
-    if (PENDING_REVIEW.test(name)) {
+    if (PENDING_REVIEW && PENDING_REVIEW.test(name)) {
         if (!isBaseline) {
             console.log(`    ~ 待審(未比對) ${name}`)
             return
@@ -3298,7 +3298,7 @@ const CASES = [
         expectOk(`E2E-059 改回取直: 量測值與預設相同且底邊點在中軸上`, JSON.stringify(back) === JSON.stringify(on) && back.every(x => x.offAxis <= 0.5 && x.ang <= 2), `${fmt(on)} → ${fmt(back)}`)
     }),
 
-    // ─── E2E-060~067 子流程(契約 §14): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠; 截圖為待審圖(PENDING_REVIEW) ───
+    // ─── E2E-060~067 子流程(契約 §14): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠; 截圖已於 2026-12-09 經業主認可入 test/pics, 照常比對 ───
 
     mkCase('E2E-060', 'subflow-expand-in-place', async (page) => {
         //①起點: 宿主頁(A 收合)→ ②點 A 左上角之展開鈕(NodeWrapper .vue-flow__node-expand @click)→ ③框就地出現, A1、A2 在框內 → ⑥元件內展開狀態(不寫回宿主)
@@ -3505,7 +3505,7 @@ const CASES = [
         await shot(page, 'flow-E2E-067-subflow-collapsed-selection', { clip: await hostClip(page) })
     }),
 
-    // ─── E2E-068~073 群組(契約 §15): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠(fitView、改 opt 為宿主程式呼叫, 標「未走 UI」); 截圖為待審圖(PENDING_REVIEW) ───
+    // ─── E2E-068~073 群組(契約 §15): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠(fitView、改 opt 為宿主程式呼叫, 標「未走 UI」); 截圖已經業主認可、2026-12-10 入 test/pics, 照常比對 ───
 
     mkCase('E2E-068', 'group-tab-toggle', async (page) => {
         //①宿主頁(G1 展開)→ ②於 G1 之頁籤按下、移 6px、放開(GroupLayer .vue-flow__group-tab @click; 頁籤為 affordance, R3.1)→ ③P、Q 與 cPQ 消失, 出現收合框「2 nodes」

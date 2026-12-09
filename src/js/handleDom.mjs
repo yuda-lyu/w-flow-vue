@@ -26,9 +26,11 @@ export function describeHandleEndpoint(handleEl, flowId) {
     const root = handleEl.closest('[data-flow-id]')
     if (!root || root.getAttribute('data-flow-id') !== flowId) return null
     const nodeEl = handleEl.closest('.vue-flow__node')
-    if (!nodeEl || !nodeEl.dataset.id) return null
+    //有無 data-id 以屬性是否存在判定: '' 為有效之 id(契約 §16.2), 不以真假值判定
+    const nodeId = nodeEl ? nodeEl.getAttribute('data-id') : null
+    if (nodeId === null) return null
     return {
-        nodeId: nodeEl.dataset.id,
+        nodeId,
         position: handleEl.dataset.handlePosition || null,
         connectable: !handleEl.classList.contains('vue-flow__handle--not-connectable'),
         element: handleEl,

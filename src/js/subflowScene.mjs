@@ -8,6 +8,7 @@
  * - 建立為 O(N + E)(另加被覆蓋判定之 O(N × 展開之框數))。
  */
 import { bboxOf, rectContains } from './rect.mjs'
+import { IdMap, IdSet, sameId } from './elementId.mjs'
 
 /**
  * 框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
@@ -195,7 +196,7 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     }
     const viewPosOf = typeof opt.viewPosOf === 'function' ? opt.viewPosOf : () => null
     //宿主明示隱藏(node.hidden)之節點不展開(其子孫隨之不顯示)
-    const expanded = new Set((Array.isArray(expandedIds) ? expandedIds : []).filter(id => {
+    const expanded = new IdSet((Array.isArray(expandedIds) ? expandedIds : []).filter(id => {
         const n = byId.get(id)
         return n && !n.hidden && (children.get(id) || []).length > 0
     }))
@@ -229,14 +230,15 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     const top = layoutLevel(roots)
 
     const nodes = []
-    const viewById = new Map()
-    const hostById = new Map()
-    const offsets = new Map()
-    const frames = new Map()
-    const layerOf = new Map()
-    const visible = new Set()
-    const rects = new Map()
-    const levelInfo = new Map() //層(父節點 id, 最上層 null)→ { x, y, layer }
+    //以 id 為鍵之表一律以比對鍵為鍵(§16; 1 與 '1' 同), 鍵之原值為節點之 id
+    const viewById = new IdMap()
+    const hostById = new IdMap()
+    const offsets = new IdMap()
+    const frames = new IdMap()
+    const layerOf = new IdMap()
+    const visible = new IdSet()
+    const rects = new IdMap()
+    const levelInfo = new IdMap() //層(父節點 id, 最上層 null)→ { x, y, layer }
     let layerCount = 0
     const walk = (lv, ox, oy, layer) => {
         levelInfo.set(lv.id, { x: ox, y: oy, layer })
@@ -281,7 +283,7 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     //被較高圖層之框整個蓋住者(畫面上看不到; 不入框選、不作落點):
     //框與框內節點之疊序依圖層遞增(subflowNodeZ 夾住), 只有最上層節點之 zIndex 由宿主決定, 高於框者畫在框上而不算被蓋住;
     //疊序相等時依 DOM 次序(= nodes 之次序), 在框之後者畫在框上
-    const orderOf = new Map(nodes.map((v, i) => [v.id, i]))
+    const orderOf = new IdMap(nodes.map((v, i) => [v.id, i]))
     const zOf = (id) => {
         const f = frames.get(id)
         if (f) return subflowLayerZ(f.layer, 'body')
@@ -290,14 +292,14 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
         const z = Number(ownZ(v))
         return isFinite(z) ? z : 0
     }
-    const covered = new Set()
+    const covered = new IdSet()
     const frameList = [...frames.entries()]
     if (frameList.length) {
         for (const [id, r] of rects) {
             const ly = layerOf.get(id)
             const z = zOf(id)
             for (const [fid, f] of frameList) {
-                if (fid === id || f.layer <= ly) continue
+                if (sameId(fid, id) || f.layer <= ly) continue
                 const fz = subflowLayerZ(f.layer, 'body')
                 if (fz < z || (fz === z && orderOf.get(fid) < orderOf.get(id))) continue
                 if (rectContains({ x: f.x, y: f.y, w: f.width, h: f.height }, r)) {
@@ -311,8 +313,8 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     //連線: 兩端須同層且其層可見; 最上層者原物件, 框內者為副本(轉折點平移至畫面座標)
     const connsByLayer = [[]]
     for (let k = 1; k <= layerCount; k++) connsByLayer.push([])
-    const connHostById = new Map()
-    const connOffsets = new Map()
+    const connHostById = new IdMap()
+    const connOffsets = new IdMap()
     let crossLevel = false
     for (const c of (Array.isArray(conns) ? conns : [])) {
         if (!c) continue
@@ -348,7 +350,8 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     //祖先須畫面上有繪出: 宿主隱藏(node.hidden)者略過再往上, 祖先皆隱藏者以最近之隱藏祖先代之
     const upVisible = (id) => {
         if (!parentOf.has(id)) return null
-        if (visible.has(id)) return id
+        //交回節點之 id 原值(呼叫端以 1 指 '1' 者回 '1', §16.1)
+        if (visible.has(id)) return byId.get(id).id
         let hiddenUp = null
         let cur = parentOf.get(id)
         while (cur !== null && cur !== undefined) {

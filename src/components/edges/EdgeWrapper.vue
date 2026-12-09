@@ -212,7 +212,7 @@ export default {
         inforPopupTitleTextFontSize: { type: String, default: '12px' },
         inforPopupDescriptionTextColor: { type: String, default: '#888' },
         inforPopupDescriptionTextFontSize: { type: String, default: '10px' },
-        //量測尺寸表(WFlowVue 為 Map, 以 id 嚴格相等為鍵; 單獨掛載時亦可給一般物件)
+        //量測尺寸表(WFlowVue 為 IdMap, 以 id 之比對鍵為鍵, §16.1; 單獨掛載時亦可給一般物件)
         nodeInternals: { type: [Map, Object], default: () => new Map() },
         settingsEnabled: { type: Boolean, default: true },
         //設定入口方式: 'hover'(移入顯示齒輪, 點齒輪開設定) | 'click' | 'dblclick'(該動作直接開設定 popup, 不顯示齒輪)

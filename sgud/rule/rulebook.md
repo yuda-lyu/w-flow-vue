@@ -203,7 +203,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-09,Gitea #323 群組 B 輪):68 suites / 3603 tests 全綠(新增 `unit-group-model`、`unit-group-scene`、`unit-group-component`、`unit-subflow-keeps-features`;`unit-settings-texts` X1 加群組 3 句;`nodeInternals` 改 `Map` 後改寫 `unit-WFlowVue-features`、`unit-delete-api`、`unit-subflow-component` 之讀法;`unit-subflow-scene` 加 `growRect`).變異檢查(`src/js` 之 11 檔,抽 110／1171):殺 96、存活 14;補案 9 項重跑全殺(2026-12-10 再補 4 項:`unit-group-model` M8〔頁籤之文字與字級,函式層〕與 `unit-group-scene` GS5 之圖層查不到取 0;基準改為 68 suites / 3610 tests),其餘 5 項為等價(隨機對拍為證),逐項見該輪之修正報告.
+- 基準(2026-12-10,Gitea #323 B2 輪,裁示 F6 / F16 與外審 R1):69 suites / 3657 tests 全綠(新增 `unit-element-id` 41 案:E1～E9、S1、R1 與變異補案一案;既有 9 檔依 F6 改寫釘住嚴格相等之案,見 R13.1;變異補案另 3 案:`unit-connect-policy` nodes 為 null、`unit-group-model` 節點清單之非物件項、`unit-subflow-tree` 成環時 parentOf 之鍵).變異檢查(改動之 8 個 src 模組,抽樣 80/517):殺 77、等價 2(M040、M076,附隨機對拍與負對照)、逾時 1(M073,同步無窮迴圈).
+- 前一基準(2026-12-09,Gitea #323 群組 B 輪):68 suites / 3603 tests 全綠(新增 `unit-group-model`、`unit-group-scene`、`unit-group-component`、`unit-subflow-keeps-features`;`unit-settings-texts` X1 加群組 3 句;`nodeInternals` 改 `Map` 後改寫 `unit-WFlowVue-features`、`unit-delete-api`、`unit-subflow-component` 之讀法;`unit-subflow-scene` 加 `growRect`).變異檢查(`src/js` 之 11 檔,抽 110／1171):殺 96、存活 14;補案 9 項重跑全殺(2026-12-10 再補 4 項:`unit-group-model` M8〔頁籤之文字與字級,函式層〕與 `unit-group-scene` GS5 之圖層查不到取 0;基準改為 68 suites / 3610 tests),其餘 5 項為等價(隨機對拍為證),逐項見該輪之修正報告.
 - 前一基準(2026-12-09,Gitea #323 子流程 A 輪):64 suites / 3124 tests 全綠(新增 `unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component`、`unit-subflow-delete`、`unit-subflow-default-path`;`deletable` 移除後改寫 `unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`、`unit-WFlowVue`、`unit-settings-texts` 之相關案;變異檢查之補案 29 案:`unit-popup-policy` Q7〈齒輪之指定角〉、`unit-subflow-component` C13〈四角鍵值域內不告知〉、`unit-subflow-scene`〈框色之預設〉〈框內 style 之 z〉).變異檢查(本輪改動之 10 個 `.mjs`,抽 120／1078):殺 97、存活 23;補案 13 項重跑全殺,其餘 10 項為等價(含 4 項不可達之預設),逐項推導見該輪之修正報告.
 - 前一基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
 - 前一基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
@@ -225,9 +226,10 @@
 | 前端 | webpack dev server(`vue-cli-service serve --host 127.0.0.1 --port <實際埠>`),**由 e2e 自行起停**(2026-11-05 起,不再依賴手動 `npm run serve`);基準埠 `8650`,被占用時整組換埠(8750…),見 R-E2E-PORT-01(§7.4) |
 | 瀏覽器 | 無頭 Chromium(headless shell,版本隨 `w-playwright` 所釘之 `playwright-core`),**一律經自有套件 `w-playwright`**(devDependencies;唯一啟動點 `test/tools/e2eLaunch.mjs`),本套件不直接依賴 `playwright`／`playwright-core`;規則 R-WPW-LAUNCH-01(§7.5);受管瀏覽器由 `ensureE2eBrowser()` 於開跑最前集中取得、啟動不安裝(R-WPW-INSTALL-01,§7.6);頁面不連 CDN(R-CDN-01,§7.7) |
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
-| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起;子流程 E2E-060~067 已於同日經業主認可、移入 `test/pics` 並納入比對,現為群組 E2E-068~073,`PENDING_REVIEW = /^flow-E2E-0(6[89]\|7\d)-group-/`):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
+| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起;子流程 E2E-060~067 已於同日、群組 E2E-068~073 已於 2026-12-10 經業主認可移入 `test/pics` 並納入比對,目前無待審圖,`PENDING_REVIEW = null`):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-09,含 E2E-068~073 之全跑) | 73 案例 / 498 項斷言全過 / 85 張標準圖(`test/pics/`;含同日認可入庫之 E2E-060~067 8 張)全數比對通過、0 張改變;另 6 張待審圖(E2E-068~073,不比對、不在 `test/pics`);`testPending` 0(Gitea #323 群組 B 輪) |
+| 基準(2026-12-10,Gitea #323 B2 輪) | 73 案例 / 504 項斷言全過 / 91 張標準圖(`test/pics/`;含同日認可入庫之 E2E-068~073 6 張)全數比對通過,雜湊前後 0 張改變;無待審圖;`testPending` 0 |
+| 前一基準(2026-12-09,含 E2E-068~073 之全跑) | 73 案例 / 498 項斷言全過 / 85 張標準圖(`test/pics/`;含同日認可入庫之 E2E-060~067 8 張)全數比對通過、0 張改變;另 6 張待審圖(E2E-068~073,不比對、不在 `test/pics`);`testPending` 0(Gitea #323 群組 B 輪) |
 | 前一基準(2026-12-09,含 E2E-060~067 之全跑) | 67 案例 / 458 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過、0 張改變;另 8 張待審圖(E2E-060~067,不比對、不在 `test/pics`)(Gitea #323 子流程 A 輪) |
 | 前一基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
 
@@ -415,7 +417,7 @@
 ### R11.2 預設路徑不建場景、不逐節點查祖先
 
 - **規則**:未給任何有效之 `node.parent` 時,`buildSubflowScene` 回 `null`;`WFlowVue.viewNodes` / `viewConns` 即 `this.nodes` / `this.conns` 本身,`subflowScene` / `subflowInfo` 為 `null`(`NodeWrapper.subflow`、`EdgeWrapper.host` 皆 `null`),`viewInternals` 即 `nodeInternals`;子元件不得逐節點呼叫查找函式(場景以 Map 提供 `hostNode` / `hostConn`,O(1)).`EdgeRenderer` 第 0 層之根元素恆為 `<svg class="vue-flow__edges">`,第 k ≥ 1 層另以獨立之 `EdgeRenderer` 實例繪製(V4:根不換型,不使第 0 層之 EdgeWrapper 全數重建).
-- **每個 NodeWrapper 之 prop 數不因本功能而逐項增加**(2026-12-09):四角鈕之設定與子流程之顯示文字(展開鈕啟用與角、齒輪之角、兩鈕提示、節點數文字)於 `WFlowVue` 併為一個物件 computed `nodeCornerUi`,經 `NodeRenderer` 之 `cornerUi` 傳給每個 `NodeWrapper` 再於其內展開;子流程資訊以 `subflowInfo`(以 id 嚴格相等為鍵之 `Map`,無子流程時 `null`;2026-12-09 外審 F9 後由物件改為 `Map`,數字 id 與同字面之字串 id、`'__proto__'` 不混)一個 prop 傳入.逐項下傳實測使 1600 節點之 `NodeRenderer` 重繪多約 25%(每個子元件多 6 個 prop 之比對與檢核);opt 未變時 `nodeCornerUi` 參照不變.對外之 opt 鍵仍一句一鍵(專案 `CLAUDE.md`〈opt 設計規範〉之內部傳遞例外).
+- **每個 NodeWrapper 之 prop 數不因本功能而逐項增加**(2026-12-09):四角鈕之設定與子流程之顯示文字(展開鈕啟用與角、齒輪之角、兩鈕提示、節點數文字)於 `WFlowVue` 併為一個物件 computed `nodeCornerUi`,經 `NodeRenderer` 之 `cornerUi` 傳給每個 `NodeWrapper` 再於其內展開;子流程資訊以 `subflowInfo`(以 id 之比對鍵為鍵之 `IdMap`,無子流程時 `null`;2026-12-09 外審 F9 後由物件改為 `Map`,`'__proto__'` 不與內建屬性相撞;2026-12-10 起依裁示 F6 改為 `IdMap`,數字 id 與同字面之字串 id 共用一格,R13.1)一個 prop 傳入.逐項下傳實測使 1600 節點之 `NodeRenderer` 重繪多約 25%(每個子元件多 6 個 prop 之比對與檢核);opt 未變時 `nodeCornerUi` 參照不變.對外之 opt 鍵仍一句一鍵(專案 `CLAUDE.md`〈opt 設計規範〉之內部傳遞例外).
 - **單一擁有者**:`WFlowVue` computed `subflowScene`(唯一呼叫 `buildSubflowScene` 處);`WFlowVue` computed `nodeCornerUi`(四角與子流程文字之唯一組裝處).
 - **盤點**:`git grep -nE "buildSubflowScene\(|subflowInfo|connHosts|viewInternals" -- src`;`git grep -nE "<div class=\"vue-flow__edges|vue-flow__edges--layer" -- src/components/edges`;`git grep -nE "cornerUi|subflowInfo|nodeCornerUi" -- src`(NodeRenderer 之 props 不得出現 `expandEnabled`、`expandCorner`、`settingsCorner` 等逐項鍵)
 - **測試**:`unit-subflow-default-path`(結構守門:無子流程時 `subflowScene === null`、`subflowInfo === null`、`viewNodes === nodes`;**DOM 之守門** P7:節點根與連線 svg 去除註解與純空白文字節點後,與本功能前之傾印夾具 `test/jsons/subflow-default-path-dom.json` 逐字相同、每個節點根內之註解恰多 2 個(外審 C-F3;夾具由 HEAD 9ed35a4 之鏡像以同一 opt 掛載傾印,鑑別力以變異驗證);**效能之結構守門** P6:`NodeWrapper` / `NodeRenderer` 之 props 無逐項鍵、各 27 個(本功能前 25 + `cornerUi` + `subflow`/`subflowInfo`),與節點無關之重繪 `nodeCornerUi` 參照不變且 `NodeWrapper` 重渲染 0 次、選取一個節點只重渲染該節點;鑑別力以變異驗證:每次重繪給新之 `cornerUi` → 2 案紅,多下傳一個逐項 prop → 1 案紅).1600 節點之重繪耗時為一次性量測(量法同審計 §4.2:jsdom 掛載、`$forceUpdate` ×7 取中位數、`--maxWorkers=1`;jsdom 只看成長級數),不入測試(2026-12-09 外審 F7:原載「效能守門:比值上限」與實作不符,改為結構守門).
@@ -453,7 +455,7 @@
 
 ### R11.9 框之尺寸、框頭與遮蔽(2026-12-09 外審 B 修正)
 
-- **規則**:①框之寬高:節點宣告之 `width` / `height` 優先於收合時之量測(`sizeOf(node, asFrame)` 之第二參數,外審 F13);②`node.dragHandle` 不套用於框,框頭整體可拖曳(外審 F2);③`covered`(被上層框蓋住而不收事件)比較 z:最上層節點之 `zIndex` 高於框者不算被蓋,同 z 依 DOM 順序(外審 F5);④子樹節點數 `counts` 為以 id 嚴格相等為鍵之 `Map`(外審 F1);⑤`getExpandedSubflowIds` 不列已無子節點者,`elements-deleted` 監聽器內呼叫亦然(外審 F8);⑥`upVisible`(`panToNode`、`fitView` 之 `nodeIds`)略過宿主隱藏(`node.hidden`)之祖先,祖先皆隱藏者取最近之隱藏祖先;目標自身所在層可見者為自身(外審 C-F2;spec §14.7).
+- **規則**:①框之寬高:節點宣告之 `width` / `height` 優先於收合時之量測(`sizeOf(node, asFrame)` 之第二參數,外審 F13);②`node.dragHandle` 不套用於框,框頭整體可拖曳(外審 F2);③`covered`(被上層框蓋住而不收事件)比較 z:最上層節點之 `zIndex` 高於框者不算被蓋,同 z 依 DOM 順序(外審 F5);④子樹節點數 `counts` 為以 id 之比對鍵為鍵之 `IdMap`(外審 F1;2026-12-10 起依裁示 F6 由嚴格相等改為比對鍵,R13.1);⑤`getExpandedSubflowIds` 不列已無子節點者,`elements-deleted` 監聽器內呼叫亦然(外審 F8);⑥`upVisible`(`panToNode`、`fitView` 之 `nodeIds`)略過宿主隱藏(`node.hidden`)之祖先,祖先皆隱藏者取最近之隱藏祖先;目標自身所在層可見者為自身(外審 C-F2;spec §14.7).
 - **盤點**:`git grep -nE "asFrame|dragHandle|zOf|counts|upVisible" -- src/js/subflowScene.mjs src/js/subflowTree.mjs src/components/WFlowVue.vue src/components/nodes/NodeWrapper.vue`
 - **測試**:`unit-subflow-tree`(id 1 / '1' / '__proto__')、`unit-subflow-scene`(asFrame、covered 之 zIndex、upVisible 之宿主隱藏祖先)、`unit-subflow-component` C15;E2E-060 之 A 端為框之邊中點且與收合時同邊(外審 F10).
 
@@ -469,10 +471,10 @@
 
 ### R12.1 有效之群組樹只有一份,收斂與輸入順序無關
 
-- **規則**:`opt.groups` 之解讀(id 無效或重複 → 全部略過;節點屬多個群組 → 不屬任何群組;直屬節點跨層 → 整個群組略過;`parent` 懸空或成環 → 最上層、環上全部;與上層群組不同層 → 最上層;無節點者不繪製)只由 `src/js/groupModel.mjs` 之 `buildGroupModel(groups, nodes, levelOf)` 決定;以 `Map`(id 嚴格相等)預建子群組表,判層與收斂為 O(G + M)(G 群組數、M 成員數),不得逐群組線性搜尋(原補丁為 O(G²·d));各群組之 `leaves`(含子孫群組之節點)為輸出,其總長為 Σ(各節點之群組深度)(深鏈且每層皆有節點者為平方級),判層與輸出為遞迴,巢狀深度受呼叫堆疊限制(契約 §15.11 第 7 項;2026-12-09 外審 F19 更正原載「解析為 O(G + M)」之範圍).告知種類由它回傳(`issues`),`WFlowVue` 經 `warnOptIssues` 每實例每類一則.
+- **規則**:`opt.groups` 之解讀(id 無效或重複 → 全部略過;節點屬多個群組 → 不屬任何群組;直屬節點跨層 → 整個群組略過;`parent` 懸空或成環 → 最上層、環上全部;與上層群組不同層 → 最上層;無節點者不繪製)只由 `src/js/groupModel.mjs` 之 `buildGroupModel(groups, nodes, levelOf)` 決定;群組 id、`nodeIds`、`parent` 與節點 id 依比對鍵(R13.1;`1` 與 `'1'` 為同一群組,並存即 ① 全部略過;2026-12-10 改,原載「`Map`(id 嚴格相等)」),以 `IdMap` 預建子群組表,判層與收斂為 O(G + M)(G 群組數、M 成員數),不得逐群組線性搜尋(原補丁為 O(G²·d));各群組之 `leaves`(含子孫群組之節點)為輸出,其總長為 Σ(各節點之群組深度)(深鏈且每層皆有節點者為平方級),判層與輸出為遞迴,巢狀深度受呼叫堆疊限制(契約 §15.11 第 7 項;2026-12-09 外審 F19 更正原載「解析為 O(G + M)」之範圍).告知種類由它回傳(`issues`),`WFlowVue` 經 `warnOptIssues` 每實例每類一則.
 - **單一擁有者**:`groupModel.mjs`(`hasGroups` / `buildGroupModel`).
 - **盤點**:`git grep -nE "\.nodeIds\b|opt\.groups|\.groups\b" -- src`(讀 `group.nodeIds` 者只應在 `groupModel.mjs` 與刪除清理 `graphMutation.cleanGroupNodeIds`);`git grep -nE "buildGroupModel\(|buildGroupLayout\(" -- src`
-- **測試**:`unit-group-model`(五類收斂各含輸入順序對調案、深度、層、`1` 與 `'1'`).
+- **測試**:`unit-group-model`(五類收斂各含輸入順序對調案、深度、層;M1 之 `1` 與 `'1'` 並存全部略過、`nodeIds` 之 `1` 指 `'1'`、`parent` `'7'` 指 `7`).
 
 ### R12.2 群組之版面與代理連線;樣式不入模型
 
@@ -523,11 +525,30 @@
 - **盤點**:`git grep -nE "groupModel|groupLayout" -- src/components/WFlowVue.vue`
 - **測試**:`unit-subflow-default-path` P6、P7(不變);`unit-group-component`(預設路徑);`unit-subflow-keeps-features`(場景 S0~S4 × 既有功能:節點之點擊、拖曳、縮放、雙擊開設定、資訊 popup、右鍵、移入移出、上鎖、建線、框選、刪除鍵、`panToNode`(F1~F12),連線之點擊、雙擊開設定、右鍵(C1~C3 起);於帶子流程／群組之圖中對畫面上看得到之每個節點與連線逐一驗,群組收合時只驗群組外者).
 
-### R12.10 `nodeInternals` 以 id 嚴格相等為鍵(`Map`)
+### R12.10 `nodeInternals` 以 id 之比對鍵為鍵(`IdMap`)
 
-- **規則**:節點之量測尺寸 `WFlowVue.nodeInternals` 為 `Map`(id `1` 與 `'1'` 不共用一格);結構變動(新增、刪除)以新 `Map` 取代,既有項之尺寸更新取代該項;讀取一律 `.get(id)`.下游 `EdgeRenderer` / `EdgeWrapper` / `geometry.getOverlappingNodes` / `viewport.nodesBounds` / `stepRouting` / `edgePath` 皆收 `Map`.
-- **盤點**:`git grep -nE "nodeInternals\[|internals\[|ni\[" -- src`(應為 0)
-- **測試**:`unit-group-component`(I1:id `1` 與 `'1'` 之兩節點各有自己之尺寸;修前紅).
+- **規則**:節點之量測尺寸 `WFlowVue.nodeInternals` 為 `IdMap`(`Map` 之子類,以比對鍵為鍵,R13.1:`1` 與 `'1'` 共用一格,迭代交出節點之原值;2026-12-10 改,原載「`Map`,id 嚴格相等,`1` 與 `'1'` 不共用一格」——有效節點之比對鍵唯一,不再有兩節點爭一格);結構變動(新增、刪除)以新 `IdMap` 取代(`new IdMap(舊表)` 保留原值),既有項之尺寸更新取代該項;讀取一律 `.get(id)` 或 `geometry.internalsOf`.下游 `EdgeRenderer` / `EdgeWrapper` / `geometry.getOverlappingNodes` / `viewport.nodesBounds` / `stepRouting` / `edgePath` 皆收 `Map`(含 `IdMap`).
+- **盤點**:`git grep -nE "nodeInternals\[|internals\[|ni\[" -- src`(應為 0);`git grep -nE "nodeInternals(: |\s*=\s*)new " -- src/components/WFlowVue.vue`(皆為 `IdMap`)
+- **測試**:`unit-group-component` K9(以 `1` 或 `'1'` 寫入同一格、`fitView` 以最後寫入者、鍵為原值);`unit-WFlowVue-features`〈updateNodeInternals〉.
+
+---
+
+## 13. 元素 id 之比對(2026-12-10,Gitea #323 B 輪後續,主控裁示 F6 = A;契約 `spec/流程_互動契約.md` §16)
+
+### R13.1 元素 id 一律以比對鍵比對,單一來源 `elementId.mjs`
+
+- **規則**:①元素 id(節點、連線、群組)為字串或有限數值;比對鍵:字串為其本身、有限數值為 `String(id)`,其他無比對鍵.②id 之比較只用 `sameId` / `includesId` / `indexOfId` / `hasId`;以 id 為鍵之表只用 `IdMap` / `IdSet`(迭代交出首次寫入之原值)或 `idTable()`(無原型之物件,屬性名即比對鍵);不得以 `===`、原生 `Map` / `Set`、`Array.prototype.includes` / `indexOf`、一般物件 `{}` 比對或索引元素 id.③全部入口同一定義:元素自身之 id、`conn.from` / `conn.to`、`node.parent`、`group.nodeIds` / `group.parent`、公開方法之 id 參數、DOM `data-id`(建線經 `canonicalEndpoint` 換回節點之原值)、拖曳與量測之暫存表、選取.④交給宿主之 id 為元素之原值;`requested` / `notFound` 為呼叫端所給之值(`uniqIds` 去重).⑤`opt.nodes` / `opt.conns` 只經 `effectiveElements`(`WFlowVue` computed `nodesEff` / `connsEff` → `nodes` / `conns`):非物件、無比對鍵、比對鍵重複者全部略過,與順序無關,無略過時回原陣列(§14.8 之參照不變);寫回宿主之陣列(`addConn` 之 push、`applyDelete`)用 `rawNodes` / `rawConns`;告知經 `warnOptIssues`(每實例每類一則,不含 id).⑥節點與連線清單之 Vue `key` 加前綴(`'n-'` / `'c-'`),群組圖層原已加前綴(Vue 2 以一般物件作 key 表).⑦`elementId.mjs` 為純函式,不依賴 Vue.
+- **單一擁有者**:`src/js/elementId.mjs`(`idKey`、`isElementId`、`sameId`、`IdMap`、`IdSet`、`indexOfId`、`includesId`、`uniqIds`、`hasId`、`effectiveElements`、`indexById`、`idTable`).
+- **站點全集與判準**(2026-12-10 盤點;已套):`WFlowVue.vue`(computed `nodesEff` / `connsEff` / `nodes` / `conns` / `rawNodes` / `rawConns` / `viewInternals` / `subflowInfo` / `groupNodeById`;data `nodeInternals` / `dragPositions`;methods `nodeById` / `connById` / `addConn` / `updateNodeInternals` / `onNodeResizeCancel` / `onNodeDragPrepare` / `onNodeDragStart` / `onNodeClick` / `onNodeActivate` / `onConnActivate` / `canonicalEndpoint` / `runDelete` / `cleanupAfterDelete` / `getSelectedElements` / `applyFit` / `withGroupDecor` / `openConnInfoPopup` / 子流程與群組之公開方法 / `pruneSelectionForScene` / `isEffectiveGroup`)、`EdgeRenderer.vue`(`visibleNodeIds`、`nodeMap`、`isSelected`、`openConnInfoPopup`、`key`)、`NodeRenderer.vue`(`isSelected`、`openNodeInfoPopup`、`key`)、`GroupLayer.vue`(`keyOf`)、`subflowTree.mjs`、`subflowScene.mjs`、`groupModel.mjs`、`graphMutation.mjs`、`connectPolicy.mjs`.**刻意不套**(非元素 id):`WFlowVue` 之 `groupLayers` 之 `by`(圖層數字)、`allowedKeys.indexOf`(欄位鍵)、`withGroupDecor` 之 `boxIds` 與 `panToNode` 之 `b.id === bid`(收合框之合成 id,單一來源)、`canonicalEndpoint` 之 `n.id !== ep.nodeId`(決定是否換成原值,節點已以 `sameId` 找得)、`upVisible` 之 `id !== null`、`subflowScene` 之 `lv.id === null`(空值判斷)、`groupModel` 之 `takenConnIds` / `proxies` / `cnt`(合成 id 字串、寬度眾數)、`graphMutation.cleanGroupNodeIds` 之 `arrays`(陣列物件之身分)、`EdgeMarkerDefs` 之 `key`(箭頭規格之合成 id)、`EdgeRenderer` / `EdgeWrapper` 之 `nodeInternals` prop 預設 `new Map()`(只在單獨掛載時用;元件內一律傳 `IdMap`)、`geometry.internalsOf` 之一般物件路徑(外部呼叫,屬性名即 `String(id)`)、`Controls` / 表單之按鈕與欄位鍵、`FlowCanvas._ptrs`(pointer id).
+- **盤點**:`git grep -nE "\.id\s*[!=]==|[!=]==\s*\w*\.id\b|new (Map|Set)\(|\.(indexOf|includes)\(" -- src`(命中只應為上列刻意不套者;2026-12-10 為 38 處,含非 id 之列舉值查表);`git grep -nE ":key=\"(node|conn)\.id\"" -- src`(應為 0);`git grep -nE "findDuplicateIds|warnDuplicateIds|_dupIdWarned" -- src`(應為 0).
+- **外審 R1 之補正**(2026-12-10,同輪外審 13 條屬實,已套):⑧`update:nodes` / `update:conns` 與 `getFlowData` 交出宿主原陣列(`rawNodes` / `rawConns`,含被略過之項;`WFlowVue.vue` `emitNodesUpdate` / `emitConnsUpdate` / `getFlowData`),只讀取與繪製用有效清單;⑨`addConn` 之新 id 與重複檢查對 `rawConns`;群組收合框之合成 id 避開宿主全部節點 id(`groupModel` env `idTaken`,含被略過者)與全部連線(env `conns: rawConns`);⑩DOM 之 id 一律 `getAttribute('data-id')` 比字串(`handleDom.mjs`、`WFlowVue` 拖曳之擁有元素),不以 CSS 選擇器拼 id(引號、反斜線之 id 會使選擇器拋錯);空字串 `''` 為有效 id(以 `null` 判無);⑪建線之判定以 `canonicalEndpoint(_connectOrigin)` 取當下之原值(拖曳中宿主改寫起點 id 仍得正確結果);⑫`runDelete` 確認後之重算:`notFound` 合併確認前後兩次(確認期間被移除者以呼叫端原值列出),`cascades` / `descendants` 之 id 以 `IdMap` 換成確認後之原值;⑬`connectPolicy` 之層級比較與自連判定用 `sameId`;⑭`geometry.internalsOf` 收 `IdMap`、一般 `Map`(鍵以比對鍵逐一比較)與一般物件(只讀自有屬性).
+- **測試**:`unit-element-id`(E1 比對鍵與 `IdMap` / `IdSet`;E2 端點;E3 `parent`;E4 群組;E5 公開方法;E6 數值 id 之拖曳建線;E7 拖曳寫回;E8 無效與重複 id 全部略過與告知、與順序無關;E9 內建屬性名之 id,含整批更換清單;R1 外審補正 11 案,對應上列 ⑧～⑭ 與 R13.2 之框選中途關旗標,各案先紅後綠);既有檔中原釘住嚴格相等之案改為本規則(`unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component` C10 / C15、`unit-group-model` M1、`unit-group-scene` GS3、`unit-group-component` K9、`unit-graph-mutation` G10 / G11、`unit-delete-api` A13、`unit-connect-policy` P2).2026-12-10 變異補案(函式層之契約,直接呼叫該函式):`unit-element-id` E1「IdSet.clear; indexOfId / includesId / indexById 之界線」、`unit-connect-policy` P2「nodes 為 null / undefined」、`unit-group-model` M1「節點清單內之非物件之項」、`unit-subflow-tree`「成環時 parentOf 之鍵」.
+
+### R13.2 `elementsSelectable=false` 只擋選取與 activate,事件照發
+
+- **規則**(主控裁示 F16 = A;契約 §7):改選取之入口共 6 處——`onNodeDragPrepare`(按住節點,`selectNodesOnDrag`)、`onNodeClick`、`onConnClick`、`onNodeActivate`、`onConnActivate`、框選(`isBoxSelectActive`)——皆於旗標為 false 時不改選取、不發 `selection-change`(框選於放開時再判一次:拖曳中途旗標改為 false 者不套用框內選取,`endSelection`,外審 R1);`node-click` / `conn-click`(含代理連線,payload 帶 `proxy` 與 `connIds`)照發,次序同先前(有選取變動時先 `selection-change`).`isMultiSelectActive` 已含此旗標,不改.連線之設定入口(`EdgeWrapper.interactive = elementsSelectable`)為既有行為,不在本規則.
+- **盤點**:`git grep -nE "setSelectedNodes\(|setSelectedConns\(|selectedNodes\.push|elementsSelectable" -- src/components/WFlowVue.vue`(每個增加選取之寫入點前須有此旗標之守衛;清理類之寫入只減不增)
+- **測試**:`unit-element-id` S1(點節點、點連線、代理連線、activate、旗標為 true 之對照;按住節點之選取由點節點案涵蓋,修前紅 `selectedNodes` 為 `['Q']`);`unit-multiselect-mode`、`unit-node-activate` A7(不變).
 
 ---
 
@@ -563,6 +584,8 @@
 
 | 首次進版之 commit(日期) | 變更 | 遷移 |
 |---|---|---|
+| 未提交(2026-12-10 實作,Gitea #323 B2 輪,裁示 F6) | 元素 id 一律以比對鍵(`String(id)`)比對(R13.1):`1` 與 `'1'` 為同一元素,於節點、連線、群組之 id,連線端點、`node.parent`、群組 `nodeIds`／`parent`,公開方法之 id 參數與 payload 之 id 集合一致;比對鍵重複或 id 無效之元素一律不繪製、不可引用(原先照繪、由陣列順序決定採用哪一份),每類告警一次且不含 id(原 `duplicate nodes id detected: <ids>`);使用者拖出之連線之 `from`／`to` 與 `connect-start` 之 `nodeId` 改為節點自身之 id(原為字串);`''` 與 `0` 為有效 id(`addConn` 與建線檢查不再視為缺漏);以內建屬性名為 id(`'constructor'` 等)不再使 Vue 報重複 key(Vue 自述可能導致更新錯誤;本輪測試只證得告警) | 以 `1` 與 `'1'` 區分兩元素者改用不同字面;依「保留第一個重複者」者改為 id 不重複;README〈Breaking changes〉 |
+| 未提交(2026-12-10 實作,Gitea #323 B2 輪,裁示 F16) | `elementsSelectable: false` 只擋選取與啟用(R13.2):點擊、按住節點(拖曳前之選取)、框選、多選與 activate 皆不改選取;`node-click`／`conn-click`(含代理)照常發出.原先按住節點仍會選取 | 依「不可選取時不發 click」者改於宿主自行判斷;README〈Breaking changes〉 |
 | 未提交(2026-12-09 實作,Gitea #323) | 移除節點與連線之 `deletable`(業主裁示):不再讀取;表單刪除鈕不再因它停用;`deleteElements` 等之 `'excluded'` 原因與結果、`elements-deleted` 之 `excluded` 欄位移除.刪除有子流程之節點連帶刪除子孫(閘門 payload 之 `nodes` 含子孫;`elements-deleted` 增 `descendants`).建線之 reason 增 `'different-level'` | 能否刪除改由 `opt.funConfirmDeleting` 決定(回非 `true` 即不刪);讀 `excluded` 者移除;README〈Breaking changes〉 |
 | `267426a`(2026-08-31) | `markerStart*` / `markerEnd*` → `markerFrom*` / `markerTo*`(含 `opt.defConnMarker*`) | 鍵名替換,無相容層 |
 | `267426a`(2026-08-31) | `markerStartColor` / `markerEndColor` → `markerFromFaceColor` / `markerToFaceColor`;另增 `markerFromEdgeColor` / `markerToEdgeColor` | 鍵名替換,無相容層 |

@@ -8,24 +8,15 @@
  *   不快取任何狀態; preview 無副作用, apply 才 splice。
  *
  * 政策:
- * - id 為 opaque identity(嚴格相等比對), 不強制轉字串; 只要求各集合內唯一。
+ * - id 依 elementId 之比對鍵比對(1 與 '1' 同, 契約 §16); 交回之 id 為元素之原值, 找不到者照所給之值。
+ *   graph 之 nodes / conns 由呼叫端給: 預覽用有效元素(無效與重複 id 已略過, §16.2), 套用給宿主之陣列本身(就地 splice;
+ *   有效元素之比對鍵在宿主陣列內唯一, 故以比對鍵找到者即該元素)。
  * - 刪除節點時參照完整性優先: 其相鄰邊一律連帶移除; 有子流程者(node.parent, 見 subflowTree)其全部子孫節點與子孫之相鄰邊一併連帶移除
  *   (不因任何欄位而排除, 亦不使整次刪除失敗; 可否刪除只由確認閘門決定)。
  * - 2026-12-09 移除 deletable(節點與連線之欄位不再有作用)與 excluded(契約 §4.4)。
  */
 import { descendantIds } from './subflowTree.mjs'
-
-const uniq = (arr) => {
-    const out = []
-    const seen = new Set()
-    for (const v of (arr || [])) {
-        if (v === undefined || v === null) continue
-        if (seen.has(v)) continue
-        seen.add(v)
-        out.push(v)
-    }
-    return out
-}
+import { IdMap, IdSet, hasId, uniqIds } from './elementId.mjs'
 
 /**
  * 預覽刪除(無副作用): 解析目標、計算連帶之子孫節點與邊, 產出可供確認閘門與提交共用之 plan
@@ -47,28 +38,29 @@ export function previewDelete(graph, target, opt) {
     const nodes = (graph && graph.nodes) || []
     const conns = (graph && graph.conns) || []
     const tree = (opt && opt.tree) || null
-    const reqNodeIds = uniq(target && target.nodeIds)
-    const reqConnIds = uniq(target && target.connIds)
+    //同一請求之 1 與 '1' 只算一次(取先給者; §16.1)
+    const reqNodeIds = uniqIds(target && target.nodeIds)
+    const reqConnIds = uniqIds(target && target.connIds)
 
     const notFound = { nodeIds: [], connIds: [] }
 
-    //nodes: 直接指定者
+    //nodes: 直接指定者(集合內為元素之 id 原值)
     const delNodes = []
-    const delNodeIdSet = new Set()
+    const delNodeIdSet = new IdSet()
     for (const id of reqNodeIds) {
-        const n = nodes.find(x => x.id === id)
+        const n = nodes.find(x => hasId(x, id))
         if (!n) {
             notFound.nodeIds.push(id)
             continue
         }
         delNodes.push(n)
-        delNodeIdSet.add(id)
+        delNodeIdSet.add(n.id)
     }
 
     //子孫: 各直接指定之節點之子孫(依直接指定之順序歸屬, 先者為準; 直接指定者不重列), 物件依圖內順序接於直接指定者之後
     const descendants = []
     if (tree && delNodeIdSet.size > 0) {
-        const claimed = new Set()
+        const claimed = new IdSet()
         for (const id of [...delNodeIdSet]) {
             const own = descendantIds(tree, [id]).filter(d => !delNodeIdSet.has(d) && !claimed.has(d))
             for (const d of own) claimed.add(d)
@@ -86,21 +78,21 @@ export function previewDelete(graph, target, opt) {
 
     //conns: 直接指定者
     const delConns = []
-    const delConnIdSet = new Set()
+    const delConnIdSet = new IdSet()
     for (const id of reqConnIds) {
-        const c = conns.find(x => x.id === id)
+        const c = conns.find(x => hasId(x, id))
         if (!c) {
             notFound.connIds.push(id)
             continue
         }
         delConns.push(c)
-        delConnIdSet.add(id)
+        delConnIdSet.add(c.id)
     }
 
-    //cascade: 被刪節點(含子孫)之相鄰邊(完整性優先); 依圖內順序, 去重
+    //cascade: 被刪節點(含子孫)之相鄰邊(完整性優先); 依圖內順序, 去重. 端點以比對鍵比對, 歸屬之 nodeId 為節點之 id 原值
     const cascades = []
     if (delNodeIdSet.size > 0) {
-        const perNode = new Map()
+        const perNode = new IdMap()
         for (const id of delNodeIdSet) perNode.set(id, [])
         for (const c of conns) {
             const hitFrom = delNodeIdSet.has(c.from)
@@ -143,37 +135,19 @@ export function applyDelete(graph, plan) {
     const conns = (graph && graph.conns) || []
     const removedNodes = []
     const removedConns = []
-    for (const id of uniq(plan && plan.nodeIds)) {
-        const idx = nodes.findIndex(n => n.id === id)
+    for (const id of uniqIds(plan && plan.nodeIds)) {
+        const idx = nodes.findIndex(n => hasId(n, id))
         if (idx === -1) continue
         removedNodes.push(nodes[idx])
         nodes.splice(idx, 1)
     }
-    for (const id of uniq(plan && plan.connIds)) {
-        const idx = conns.findIndex(c => c.id === id)
+    for (const id of uniqIds(plan && plan.connIds)) {
+        const idx = conns.findIndex(c => hasId(c, id))
         if (idx === -1) continue
         removedConns.push(conns[idx])
         conns.splice(idx, 1)
     }
     return { nodes: removedNodes, conns: removedConns }
-}
-
-/**
- * 找出集合內重複之 id(宿主資料錯誤之防呆; 重複 id 會使一切以 id 為鍵之查找/對帳/Vue key 失效)
- *
- * @param {Array} list
- * @returns {Array} 重複之 id(每個只列一次, 依首次重複出現順序)
- */
-export function findDuplicateIds(list) {
-    const seen = new Set()
-    const dup = new Set()
-    for (const it of (list || [])) {
-        if (!it) continue
-        const id = it.id
-        if (seen.has(id)) dup.add(id)
-        else seen.add(id)
-    }
-    return [...dup]
 }
 
 /**
@@ -186,7 +160,8 @@ export function findDuplicateIds(list) {
 export function cleanGroupNodeIds(groups, deletedNodeIds) {
     const out = []
     if (!Array.isArray(groups) || !deletedNodeIds || deletedNodeIds.length === 0) return out
-    const del = new Set(deletedNodeIds)
+    //以比對鍵比對(§16): nodeIds 內寫 1 者亦清 id 為 '1' 之被刪節點; 移除之紀錄照 nodeIds 內之寫法
+    const del = new IdSet(deletedNodeIds)
     //先記錄全部群組之移除, 再移除: 多個群組共用同一個 nodeIds 陣列時, 各群組皆依其原本內容列出(與群組之順序無關)
     const arrays = new Set()
     for (const g of groups) {

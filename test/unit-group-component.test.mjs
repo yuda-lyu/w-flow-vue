@@ -485,19 +485,19 @@ describe('K8 視口(§15.8, D2)', () => {
     })
 })
 
-describe('K9 nodeInternals 之鍵(裁示 8)', () => {
-    test('節點 id 1(數值)與 "1"(字串)之量測互不覆蓋: fitView 以節點 1 自身之量測', async () => {
+describe('K9 nodeInternals 之鍵(裁示 8; §16.1 比對鍵)', () => {
+    test('節點 id 1 之量測以 1 或 "1" 寫入同一格: fitView 以最後寫入之量測; 表內之鍵為原值(§16.1④; 原載兩者互不覆蓋, 2026-12-10 改)', async () => {
         const opt = { width: 800, height: 600, fitViewOnInit: false, nodes: [{ id: 1, name: 'one', position: { x: 0, y: 0 } }, N('S')], conns: [] }
         const w = mountFlow(opt)
         await tick(w)
         w.vm.updateNodeInternals(1, { width: 300, height: 200 })
-        //另一個 id 為字串 '1' 之量測(例如他處之節點或縮放中途之寫入)
-        w.vm.updateNodeInternals('1', { width: 20, height: 10 })
+        w.vm.updateNodeInternals('1', { width: 260, height: 120 })
         await tick(w)
-        w.vm.fitView(0, { nodeIds: [1] })
-        expectFit(w, [{ x: 0, y: 0, w: 300, h: 200 }], 0)
-        expect(w.vm.nodeInternals.get(1).width).toBe(300)
-        expect(w.vm.nodeInternals.get('1').width).toBe(20)
+        w.vm.fitView(0, { nodeIds: ['1'] })
+        expectFit(w, [{ x: 0, y: 0, w: 260, h: 120 }], 0)
+        expect(w.vm.nodeInternals.get(1).width).toBe(260)
+        expect(w.vm.nodeInternals.get('1')).toBe(w.vm.nodeInternals.get(1))
+        expect([...w.vm.nodeInternals.keys()]).toEqual([1, 'S'])
         w.destroy()
     })
 })
