@@ -21,8 +21,8 @@ export const SUBFLOW_LAYOUT = Object.freeze({ padX: 28, padTop: 62, padBottom: 2
  */
 export const CORNER_BUTTON = Object.freeze({ size: 22, outset: 7, gap: 4 })
 
-/** 圖層之 z-index: 第 k 層之框 k×step + body, 框內連線 + edge, 框內節點 + node(再加節點之 zIndex, 見 subflowNodeZ) */
-export const SUBFLOW_LAYER_Z = Object.freeze({ step: 10000, body: 0, edge: 2, node: 3 })
+/** 圖層之 z-index: 第 k 層之框 k×step + body, 框內群組之外框與收合框 + group(§15.9), 框內連線 + edge, 框內節點 + node(再加節點之 zIndex, 見 subflowNodeZ) */
+export const SUBFLOW_LAYER_Z = Object.freeze({ step: 10000, body: 0, group: 1, edge: 2, node: 3 })
 
 /**
  * 齒輪是否占用其角: hover 模式、設定入口開啟、該節點可編修(能力旗標, 不含上鎖——上鎖與解鎖間展開鈕不跳動)

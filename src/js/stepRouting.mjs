@@ -1,5 +1,5 @@
 // --- Step path routing using draw.io OrthConnector algorithm ---
-import { resolveNodeSize } from './geometry.mjs'
+import { resolveNodeSize, internalsOf } from './geometry.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
 
 export function calculateStepPoints(
@@ -12,11 +12,10 @@ export function calculateStepPoints(
     // Collect obstacles (bbox for all visible nodes)
     let obs = []
     if (allNodes && allNodes.length > 0) {
-        let ni = nodeInternals || {}
         for (let i = 0; i < allNodes.length; i++) {
             let n = allNodes[i]
             if (n.hidden) continue
-            let { width: w, height: h } = resolveNodeSize(n, ni[n.id])
+            let { width: w, height: h } = resolveNodeSize(n, internalsOf(nodeInternals, n.id))
             obs.push({ l: n.position.x, t: n.position.y, r: n.position.x + w, b: n.position.y + h })
         }
     }

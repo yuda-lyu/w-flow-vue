@@ -25,6 +25,12 @@ const SUBFLOW_TEXT = {
     nodesCollapseBtnTooltip: 'Collapse',
     nodesSubflowCountText: '{n} nodes',
 }
+//§12〈入口〉所列群組之 3 句(逐字抄自 spec, 2026-12-09 B 輪; 不屬設定彈窗)
+const GROUP_TEXT = {
+    groupsExpandBtnTooltip: 'Expand {name}',
+    groupsCollapseBtnTooltip: 'Collapse {name}',
+    groupsCountText: '{n} nodes',
+}
 
 const KINDS = [
     ['節點', 'node', NODE_TEXT, NODE_SETTINGS_TEXTS],
@@ -54,17 +60,17 @@ describe('X1 每句文字一個 opt 鍵, 鍵集與預設 = §12 表', () => {
         }
     })
 
-    test('OPT_SPEC 之 text 鍵恰為兩表與子流程 3 句之聯集(沒有多出未列入 spec 之文字鍵)', () => {
+    test('OPT_SPEC 之 text 鍵恰為兩表與子流程 3 句、群組 3 句之聯集(沒有多出未列入 spec 之文字鍵)', () => {
         const textKeys = Object.keys(OPT_SPEC).filter(k => OPT_SPEC[k].kind === 'text').sort()
-        expect(textKeys).toEqual(Object.keys({ ...NODE_TEXT, ...CONN_TEXT, ...SUBFLOW_TEXT }).sort())
+        expect(textKeys).toEqual(Object.keys({ ...NODE_TEXT, ...CONN_TEXT, ...SUBFLOW_TEXT, ...GROUP_TEXT }).sort())
     })
 
-    //§12〈入口〉(2026-12-09 子流程): 3 句為 kind text, 預設逐字抄自 spec; 同第 2 項之逐鍵回退
-    test('子流程 3 句: OPT_SPEC kind text 與預設 = §12〈入口〉; 非字串或空字串回退、非空字串照收', () => {
-        for (const k of Object.keys(SUBFLOW_TEXT)) {
-            expect(OPT_SPEC[k]).toEqual({ kind: 'text', def: SUBFLOW_TEXT[k] })
-            expect(resolveOptValue({}, k)).toBe(SUBFLOW_TEXT[k])
-            for (const bad of [123, true, null, '', { a: 1 }]) expect(resolveOptValue({ [k]: bad }, k)).toBe(SUBFLOW_TEXT[k])
+    //§12〈入口〉(2026-12-09 子流程、群組): 各 3 句為 kind text, 預設逐字抄自 spec; 同第 2 項之逐鍵回退
+    test.each([['子流程', SUBFLOW_TEXT], ['群組', GROUP_TEXT]])('%s 3 句: OPT_SPEC kind text 與預設 = §12〈入口〉; 非字串或空字串回退、非空字串照收', (name, table) => {
+        for (const k of Object.keys(table)) {
+            expect(OPT_SPEC[k]).toEqual({ kind: 'text', def: table[k] })
+            expect(resolveOptValue({}, k)).toBe(table[k])
+            for (const bad of [123, true, null, '', { a: 1 }]) expect(resolveOptValue({ [k]: bad }, k)).toBe(table[k])
             expect(resolveOptValue({ [k]: '展開' }, k)).toBe('展開')
             expect(resolveOptValue({ [k]: ' ' }, k)).toBe(' ')
         }

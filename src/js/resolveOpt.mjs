@@ -12,9 +12,15 @@
  *   nullable : truthy 即採用, 否則 null
  *   fn       : 須為函式, 否則 null
  *   text     : 非空字串即採用, 否則(非字串、空字串)回退 def; 純空白照收(顯示文字用)
+ *   num      : 有效數字(數值或數字字串, 契約 §13 有效數字)且 ≥ min(gt 時 > min), 否則回退 def
+ *   numOrAuto: 'auto' 或同 num(> 0), 否則回退 def
+ *   color    : 非空(非純空白)字串, 否則回退 def
+ *   lineStyle: 'solid' / 'dashed' / 'dotted' 或數列字串(如 '6 4'), 否則回退 def
+ * num / numOrAuto / color / lineStyle 給了而不合者由 collectOptIssues 告知(§12 第 7 項)
  */
-import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS, NODE_CORNERS } from './defaults.mjs'
+import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS, NODE_CORNERS, GROUP_TITLE_POSITIONS, GROUP_LINE_STYLES } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
+import { GROUP_ISSUE_MESSAGES } from './groupModel.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
 import { parseBorderRadius, isOuterCornerAnchor } from './nodeStyle.mjs'
 
@@ -94,6 +100,58 @@ export const OPT_SPEC = {
     nodesExpandBtnTooltip: { kind: 'text', def: 'Expand' },
     nodesCollapseBtnTooltip: { kind: 'text', def: 'Collapse' },
     nodesSubflowCountText: { kind: 'text', def: '{n} nodes' },
+    //群組(§15.4): 樣式鍵(數值鍵接受數字字串)與 3 句文字({name} 換成群組名、{n} 換成成員節點數)
+    groupsLineWidth: { kind: 'num', def: 1.3, min: 0 },
+    groupsLineStyle: { kind: 'lineStyle', def: 'dashed' },
+    groupsLineColor: { kind: 'color', def: '#8a94a0' },
+    groupsBackgroundColor: { kind: 'color', def: 'rgba(138,148,160,0.06)' },
+    groupsTitleFontSize: { kind: 'num', def: 12.5, min: 0, gt: true },
+    groupsTitleColor: { kind: 'color', def: '#3d4753' },
+    groupsTitleBorderColor: { kind: 'color', def: '#8a94a0' },
+    groupsTitleBackgroundColor: { kind: 'color', def: '#e9edf1' },
+    groupsTitlePosition: { kind: 'enum', values: GROUP_TITLE_POSITIONS, def: 'auto' },
+    groupsBoxBackgroundColor: { kind: 'color', def: '#f6f7f9' },
+    groupsBoxTextColor: { kind: 'color', def: '#5a6470' },
+    groupsBoxWidth: { kind: 'numOrAuto', def: 'auto' },
+    groupsBoxHeight: { kind: 'num', def: 46, min: 24 },
+    groupsExpandBtnTooltip: { kind: 'text', def: 'Expand {name}' },
+    groupsCollapseBtnTooltip: { kind: 'text', def: 'Collapse {name}' },
+    groupsCountText: { kind: 'text', def: '{n} nodes' },
+}
+
+/** 有效數字(契約 §13): 有限數值, 或去空白後非空且可轉為有限數值之字串; 否則 NaN */
+export function toFiniteNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : NaN
+    if (typeof v === 'string' && v.trim() !== '') {
+        const n = Number(v)
+        return isFinite(n) ? n : NaN
+    }
+    return NaN
+}
+
+const DASH_ARRAY = /^\s*\d+(\.\d+)?([\s,]+\d+(\.\d+)?)*\s*$/
+const numOk = (spec, n) => !isNaN(n) && (spec.gt ? n > spec.min : n >= spec.min)
+
+/** num / numOrAuto / color / lineStyle 之值域判定(未給者不在此判定) */
+function isValidValue(spec, v) {
+    switch (spec.kind) {
+    case 'num': return numOk(spec, toFiniteNumber(v))
+    case 'numOrAuto': return v === 'auto' || numOk({ min: 0, gt: true }, toFiniteNumber(v))
+    case 'color': return typeof v === 'string' && v.trim() !== ''
+    case 'lineStyle': return typeof v === 'string' && (GROUP_LINE_STYLES.indexOf(v) >= 0 || DASH_ARRAY.test(v))
+    default: return true
+    }
+}
+
+/** 值域之種類描述(告知訊息用) */
+function kindDesc(spec) {
+    switch (spec.kind) {
+    case 'num': return spec.gt ? `a number greater than ${spec.min}` : `a number of at least ${spec.min}`
+    case 'numOrAuto': return `'auto' or a positive number`
+    case 'color': return 'a color string'
+    case 'lineStyle': return GROUP_LINE_STYLES.map(v => `'${v}'`).join(', ') + ` or a dash array such as '6 4'`
+    default: return ''
+    }
 }
 
 /** 依 OPT_SPEC 解析單一鍵 */
@@ -111,6 +169,13 @@ export function resolveOptValue(opt, name) {
     case 'nullable': return v || null
     case 'fn': return typeof v === 'function' ? v : null
     case 'text': return (typeof v === 'string' && v !== '') ? v : spec.def
+    case 'num': return (v !== undefined && v !== null && isValidValue(spec, v)) ? toFiniteNumber(v) : spec.def
+    case 'numOrAuto':
+        if (v === 'auto') return v
+        return (v !== undefined && v !== null && isValidValue(spec, v)) ? toFiniteNumber(v) : spec.def
+    case 'color':
+    case 'lineStyle':
+        return (v !== undefined && v !== null && isValidValue(spec, v)) ? v : spec.def
     default: throw new Error(`resolveOpt: unknown kind '${spec.kind}'`)
     }
 }
@@ -122,7 +187,9 @@ export const REMOVED_OPT_KEYS = Object.freeze({
 })
 
 //拼錯即無聲失效之鍵族: 以此前綴開頭而不在 OPT_SPEC 者視為未知鍵(其他 opt 鍵另有具名解析, 不在此檢查範圍)
-const CHECKED_PREFIXES = ['nodesSettings', 'connsSettings', 'settings', 'nodesExpand', 'nodesCollapse', 'nodesSubflow']
+//groups: 群組之樣式與文字鍵(§15.4); 資料鍵 opt.groups 本身不屬設定鍵族, 於檢查時排除
+const CHECKED_PREFIXES = ['nodesSettings', 'connsSettings', 'settings', 'nodesExpand', 'nodesCollapse', 'nodesSubflow', 'groups']
+const DATA_KEYS_IN_PREFIXES = ['groups']
 
 /** 值域不符之訊息(依輸入參數檢測規範: `invalid <名稱>: must be <種類描述>`; 不含傳入之值); using 為所採之預設之描述 */
 function invalidValueMsg(name, desc, using) {
@@ -139,6 +206,8 @@ const GROUP_VALUE_CHECKS = {
     //子流程之角(§14.2、§6): 值域外視為未給(解析見 OPT_SPEC enum)
     nodesExpandCorner: [(v) => NODE_CORNERS.indexOf(v) >= 0, 'one of ' + NODE_CORNERS.map(v => `'${v}'`).join(', '), `'top-left'`],
     nodesSettingsCorner: [(v) => v === 'auto' || NODE_CORNERS.indexOf(v) >= 0, 'one of ' + ['auto', ...NODE_CORNERS].map(v => `'${v}'`).join(', '), `'auto'`],
+    //群組頁籤之位置(§15.4)
+    groupsTitlePosition: [(v) => GROUP_TITLE_POSITIONS.indexOf(v) >= 0, 'one of ' + GROUP_TITLE_POSITIONS.map(v => `'${v}'`).join(', '), `'auto'`],
 }
 
 /** 資料欄位(node.* / conn.*)值域不符之訊息: 由 Node / EdgeWrapper 經 reportOptIssue 告知(每實例同一則一次) */
@@ -171,12 +240,21 @@ export function collectOptIssues(opt) {
         }
         const spec = Object.prototype.hasOwnProperty.call(specByKey, k) ? specByKey[k] : null
         if (!spec) {
+            if (DATA_KEYS_IN_PREFIXES.indexOf(k) >= 0) {
+                //opt.groups 給了而非陣列: 視為未給(§15.1); 只讀該鍵本身, 不走訪其內容
+                if (k === 'groups' && o[k] !== undefined && o[k] !== null && !Array.isArray(o[k])) msgs.push(GROUP_ISSUE_MESSAGES.notArray)
+                continue
+            }
             if (CHECKED_PREFIXES.some(p => k.indexOf(p) === 0)) unknown.push(k)
             continue
         }
         if (spec.kind === 'text') {
             const v = o[k]
             if (v !== undefined && v !== null && typeof v !== 'string') notText.push(k)
+        }
+        else if (spec.kind === 'num' || spec.kind === 'numOrAuto' || spec.kind === 'color' || spec.kind === 'lineStyle') {
+            const v = o[k]
+            if (v !== undefined && v !== null && !isValidValue(spec, v)) msgs.push(invalidValueMsg(`opt.${k}`, kindDesc(spec), `default ${typeof spec.def === 'string' ? `'${spec.def}'` : spec.def}`))
         }
     }
     if (unknown.length) msgs.push(`unknown opt keys ignored: ${unknown.join(', ')}`)

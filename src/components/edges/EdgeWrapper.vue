@@ -8,6 +8,7 @@
   <g
     :class="classes"
     :data-id="conn.id"
+    :data-conn-proxy="isProxy ? 'true' : null"
     @mouseenter="onGroupMouseEnter"
     @mouseleave="onGroupMouseLeave"
     @click.stop="onGroupClick"
@@ -99,7 +100,7 @@
                foreignObject內元素被patch替換後up落在新元素上, click(popup開啟訊號)根本不發生(已於e2e重現: E2E-012表單數變0);
                click時WPopup trigger之內層handler先跑(popup先開), 冒泡至此才轉移active -->
           <!-- 錨點(齒輪)所在角隨設定 popup 之開啟方向(popupDirection)而定, popup 才會開在 label 外之該側, 見 popupPolicy.settingsPopupLayout -->
-          <span v-if="(gearVisible || settingsPopupShow) && interactive && !locked && settingsEnabled" class="vue-flow__edge-settings-anchor" :class="['vue-flow__edge-settings-anchor--' + popupLayout.corner, { 'vue-flow__edge-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
+          <span v-if="(gearVisible || settingsPopupShow) && interactive && !locked && settingsEnabled && !isProxy" class="vue-flow__edge-settings-anchor" :class="['vue-flow__edge-settings-anchor--' + popupLayout.corner, { 'vue-flow__edge-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
               <!-- 受控而非v-model: 開啟請求經onSettingsPopupInput裁決(複選模式中拒開), @show跟隨實際開啟。
                    paddingStyle 歸零之理由同 NodeWrapper: 讓群標題列 full-bleed 貼齊 popup 邊緣 -->
               <WPopup
@@ -157,11 +158,12 @@
 <script>
 import { getPathFunction, parseWaypoints } from '../../js/edgePath.mjs'
 import { effectiveEdgeType, effectiveAnimated, effectiveMarkerStraight, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
-import { getHandlePosition } from '../../js/geometry.mjs'
+import { getHandlePosition, internalsOf } from '../../js/geometry.mjs'
 import { connSourceSide, connTargetSide } from '../../js/anchorPolicy.mjs'
 import { resolveMarker, markerUrl, markerLength } from '../../js/edgeMarker.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
+import { isGroupProxy } from '../../js/groupModel.mjs'
 import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
@@ -210,7 +212,8 @@ export default {
         inforPopupTitleTextFontSize: { type: String, default: '12px' },
         inforPopupDescriptionTextColor: { type: String, default: '#888' },
         inforPopupDescriptionTextFontSize: { type: String, default: '10px' },
-        nodeInternals: { type: Object, default: () => ({}) },
+        //量測尺寸表(WFlowVue 為 Map, 以 id 嚴格相等為鍵; 單獨掛載時亦可給一般物件)
+        nodeInternals: { type: [Map, Object], default: () => new Map() },
         settingsEnabled: { type: Boolean, default: true },
         //設定入口方式: 'hover'(移入顯示齒輪, 點齒輪開設定) | 'click' | 'dblclick'(該動作直接開設定 popup, 不顯示齒輪)
         settingsTrigger: { type: String, default: 'dblclick' },
@@ -247,9 +250,14 @@ export default {
         hostConn() {
             return this.host || this.conn
         },
-        //設定 popup 之可互動旗標(elementPopups.canOpenSettings): 連線以 interactive 為準
+        //設定 popup 之可互動旗標(elementPopups.canOpenSettings): 連線以 interactive 為準; 代理連線無設定(§15.5)
         settingsInteractive() {
-            return this.interactive
+            return this.interactive && !this.isProxy
+        },
+        //群組收合之代理連線(§15.5, D4): 不可選取、刪除, 無齒輪、轉折點、資訊 popup 與設定; 點擊類事件照發並帶 proxy 與 connIds
+        isProxy() {
+            //只認群組版面所建之代理連線物件; 宿主之連線資料帶 groupProxy 欄位者仍為一般連線
+            return isGroupProxy(this.conn)
         },
         //設定 popup 之開啟方向(相對 label): conn.popupDirection → defConn.popupDirection(opt.defConnPopupDirection)→ right;
         //方向 → 錨點角 + placement 與開啟中凍結由 mixins/elementPopups 之 popupLayout 處理(與節點同一份)
@@ -272,6 +280,7 @@ export default {
             //popupSlotFn: 宿主自訂popup內容自slot轉發鏈改為函式prop後, 本元件$scopedSlots不再有宿主slot,
             //缺此判斷時「無name/description但宿主有給conn-popup」之連線會整個不渲染WPopup(自訂popup無聲消失);
             //$scopedSlots保留供直接掛載本元件並帶slot之用法
+            if (this.isProxy) return false
             return !!(this.conn.name || this.conn.description || this.popupSlotFn || this.$scopedSlots['conn-popup'])
         },
         //(效能重構)錨點方位/座標自算(原由EdgeRenderer解析後以props傳入):
@@ -292,12 +301,12 @@ export default {
         sourcePoint() {
             const n = this.effSourceNode
             if (!n) return { x: 0, y: 0 }
-            return getHandlePosition(n, this.sourcePosition, this.nodeInternals[n.id] || {}, this.defNode)
+            return getHandlePosition(n, this.sourcePosition, internalsOf(this.nodeInternals, n.id) || {}, this.defNode)
         },
         targetPoint() {
             const n = this.effTargetNode
             if (!n) return { x: 0, y: 0 }
-            return getHandlePosition(n, this.targetPosition, this.nodeInternals[n.id] || {}, this.defNode)
+            return getHandlePosition(n, this.targetPosition, internalsOf(this.nodeInternals, n.id) || {}, this.defNode)
         },
         sourceX() {
             return this.sourcePoint.x
@@ -330,7 +339,7 @@ export default {
             return parseWaypoints(this.effPoints) || []
         },
         showWaypoints() {
-            return this.settingsEnabled && this.interactive && !this.locked && this.waypointPts.length > 0
+            return this.settingsEnabled && this.interactive && !this.locked && !this.isProxy && this.waypointPts.length > 0
         },
         //新增轉折點之預設位置=路徑中點(新點落於既有線上, 路徑幾乎不變不跳動)
         waypointDefaultPoint() {
@@ -404,14 +413,23 @@ export default {
                 height: g.height !== undefined ? g.height : node.height,
             }
         },
+        //點擊類與移入移出事件之 payload: 代理連線另帶 proxy 與底層連線之 id(§15.5)
+        evtPayload(event) {
+            const p = { conn: this.hostConn, event }
+            if (this.isProxy) {
+                p.proxy = true
+                p.connIds = (this.conn.connIds || []).slice()
+            }
+            return p
+        },
         onGroupMouseEnter(event) {
             this.hovered = true
-            this.$emit('conn-mouseenter', { conn: this.hostConn, event })
+            this.$emit('conn-mouseenter', this.evtPayload(event))
         },
         onGroupMouseLeave(event) {
             this.hovered = false
             this.gearHovered = false
-            this.$emit('conn-mouseleave', { conn: this.hostConn, event })
+            this.$emit('conn-mouseleave', this.evtPayload(event))
         },
         //<g> 層之點擊類事件分流: 齒輪錨區(開設定 popup/activate 由其自身 handler 處理)與轉折點(拖曳手勢, 放開後之 click
         //不得視為點線)一律略過; 其餘(線本體/label 區/hover rect)走原 onClick 語義。
@@ -449,17 +467,17 @@ export default {
                 //連線之popup另有本地直接開啟路徑(非僅WPopup trigger): 同走 elementPopups 之開啟政策(閘門/讓位/延後)
                 this.requestInfoPopup()
             }
-            this.$emit('conn-click', { conn: this.hostConn, event })
+            this.$emit('conn-click', this.evtPayload(event))
         },
         onDoubleClick(event) {
             if (this.settingsTrigger === 'dblclick') {
                 this.cancelPendingInfo()
                 this.openSettingsPopup(event)
             }
-            this.$emit('conn-double-click', { conn: this.hostConn, event })
+            this.$emit('conn-double-click', this.evtPayload(event))
         },
         onContextMenu(event) {
-            this.$emit('conn-context-menu', { conn: this.hostConn, event })
+            this.$emit('conn-context-menu', this.evtPayload(event))
         },
         //pointer 通道(觸控/觸控筆): 跨門檻才視為 label 位移追蹤(見 mixins/pointerGesture)
         onLabelPointerDown(event) {

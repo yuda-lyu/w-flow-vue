@@ -20,7 +20,7 @@ import {
     buildSubflowScene, toDataPoints, subflowLayerZ, subflowNodeZ, subflowHeadInsets, expandButtonShift,
     gearTakesCorner, subflowPalette, titleLines, subflowHeadHeight, SUBFLOW_LAYOUT, CORNER_BUTTON, SUBFLOW_LAYER_Z
 } from '../src/js/subflowScene.mjs'
-import { bboxOf, rectContains } from '../src/js/rect.mjs'
+import { bboxOf, rectContains, growRect } from '../src/js/rect.mjs'
 import { NODE_DEFAULTS } from '../src/js/defaults.mjs'
 
 const N = (id, parent, x, y, w, h, extra = {}) => {
@@ -724,5 +724,12 @@ describe('rect.mjs(§10 矩形之單一實作)', () => {
     })
     test('rectContains: 內矩形較大不算包含', () => {
         expect(rectContains({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 20, h: 20 })).toBe(false)
+    })
+    test('growRect: 四周各加 d; d 為負時寬高不小於 0(rect.mjs 契約; 2026-12-09 mutcheck 補案 M082)', () => {
+        expect(growRect({ x: 10, y: 20, w: 30, h: 40 }, 5)).toEqual({ x: 5, y: 15, w: 40, h: 50 })
+        expect(growRect({ x: 10, y: 20, w: 30, h: 40 }, -5)).toEqual({ x: 15, y: 25, w: 20, h: 30 })
+        //w + 2d 介於 0 與 1 之間及小於 0 者皆取 0(不得取 1)
+        expect(growRect({ x: 0, y: 0, w: 10, h: 10.5 }, -5)).toEqual({ x: 5, y: 5, w: 0, h: 0.5 })
+        expect(growRect({ x: 0, y: 0, w: 4, h: 3 }, -5)).toEqual({ x: 5, y: 5, w: 0, h: 0 })
     })
 })

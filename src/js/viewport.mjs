@@ -3,7 +3,7 @@
  * viewport = { x, y, zoom }: 畫布座標 → 螢幕座標為 screen = flow * zoom + (x, y)。
  * WFlowVue 之 fitView / zoomAtCenter / 滾輪縮放 / panToNode / 框選 / 建線落點皆以此為單一公式來源。
  */
-import { resolveNodeSize } from './geometry.mjs'
+import { resolveNodeSize, internalsOf } from './geometry.mjs'
 
 /**
  * 可見節點之包絡矩形(hidden 節點不計)。
@@ -14,10 +14,9 @@ export function nodesBounds(nodes, nodeInternals, defNode) {
     let minY = Infinity
     let maxX = -Infinity
     let maxY = -Infinity
-    const ni = nodeInternals || {}
     for (const n of (nodes || [])) {
         if (!n || n.hidden || !n.position) continue
-        const { width, height } = resolveNodeSize(n, ni[n.id], defNode)
+        const { width, height } = resolveNodeSize(n, internalsOf(nodeInternals, n.id), defNode)
         minX = Math.min(minX, n.position.x)
         minY = Math.min(minY, n.position.y)
         maxX = Math.max(maxX, n.position.x + width)

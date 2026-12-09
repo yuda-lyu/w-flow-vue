@@ -95,3 +95,9 @@ export const CONN_SETTING_KEYS = [
 
 /** 節點之四角(子流程展開鈕之位置 opt.nodesExpandCorner、齒輪之指定角 opt.nodesSettingsCorner) */
 export const NODE_CORNERS = Object.freeze(['top-left', 'top-right', 'bottom-right', 'bottom-left'])
+
+/** 群組頁籤之位置(opt.groupsTitlePosition; 契約 §15.4): 'auto' 同 'left' */
+export const GROUP_TITLE_POSITIONS = Object.freeze(['auto', 'left', 'center', 'right'])
+
+/** 群組外框之線樣式(opt.groupsLineStyle; 另可為數列如 '6 4') */
+export const GROUP_LINE_STYLES = Object.freeze(['solid', 'dashed', 'dotted'])

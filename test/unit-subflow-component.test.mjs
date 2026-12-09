@@ -1032,17 +1032,22 @@ describe('C15 外審補案(§14.2、§14.3、§14.4、§14.6)', () => {
         const w = mount(WFlowVue, { propsData: { opt }, attachTo: document.body })
         await tick(w)
         w.vm.setViewport({ x: 0, y: 0, zoom: 1 })
-        const before = JSON.stringify(w.vm.nodeInternals.A || null)
+        //nodeInternals 為 Map(裁示 8), 值為量測格(未量測之欄位為 null): 比對格之欄位
+        const snapA = () => {
+            const c = w.vm.nodeInternals.get('A')
+            return c ? JSON.stringify({ width: c.width, height: c.height }) : null
+        }
+        const before = snapA()
         await nodeEl(w, 'A').trigger('mouseenter')
         await tick(w)
         press(w.find('.vue-flow__node[data-id="A"] .vue-flow__resize--bottom-right').element, 300, 300)
         move(300 + W0 + 200, 310)
         await tick(w, 3)
-        expect(w.vm.nodeInternals.A.width).toBeGreaterThan(W0) //前提: 預覽寬大於框寬(取預覽即可觀察)
+        expect(w.vm.nodeInternals.get('A').width).toBeGreaterThan(W0) //前提: 預覽寬大於框寬(取預覽即可觀察)
         w.vm.expandSubflow('A')
         await tick(w, 3)
         expect(w.vm.activeGesture).toBe(null)
-        expect(JSON.stringify(w.vm.nodeInternals.A || null)).toBe(before)
+        expect(snapA()).toBe(before)
         expect(w.vm.subflowScene.frames.get('A').width).toBe(W0)
         release(300 + W0 + 200, 310)
         await tick(w, 3)

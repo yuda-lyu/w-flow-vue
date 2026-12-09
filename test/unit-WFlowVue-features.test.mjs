@@ -603,26 +603,33 @@ describe('getSelectedElements', () => {
 
 // 16. updateNodeInternals
 describe('updateNodeInternals', () => {
+    //nodeInternals 為 Map(以 id 嚴格相等為鍵, 契約裁示 8; 規則帳本 R12.10): 鍵隨 nodes 預建, 量測只改格之欄位
     test('stores dimensions', () => {
         const w = createWrapper()
         w.vm.updateNodeInternals('1', { width: 200, height: 80 })
-        expect(w.vm.nodeInternals['1']).toEqual({ width: 200, height: 80 })
+        expect(w.vm.nodeInternals).toBeInstanceOf(Map)
+        expect({ ...w.vm.nodeInternals.get('1') }).toEqual({ width: 200, height: 80 })
         w.destroy()
     })
     test('skips update when same dimensions', () => {
         const w = createWrapper()
         w.vm.updateNodeInternals('1', { width: 200, height: 80 })
-        const ref1 = w.vm.nodeInternals['1']
+        const map1 = w.vm.nodeInternals
+        const ref1 = map1.get('1')
         w.vm.updateNodeInternals('1', { width: 200, height: 80 })
-        // Should be same reference (no $set called)
-        expect(w.vm.nodeInternals['1']).toBe(ref1)
+        // 同尺寸不換 Map 亦不換格
+        expect(w.vm.nodeInternals).toBe(map1)
+        expect(w.vm.nodeInternals.get('1')).toBe(ref1)
         w.destroy()
     })
     test('updates when dimensions change', () => {
         const w = createWrapper()
         w.vm.updateNodeInternals('1', { width: 200, height: 80 })
+        const map1 = w.vm.nodeInternals
         w.vm.updateNodeInternals('1', { width: 300, height: 90 })
-        expect(w.vm.nodeInternals['1']).toEqual({ width: 300, height: 90 })
+        expect({ ...w.vm.nodeInternals.get('1') }).toEqual({ width: 300, height: 90 })
+        // 既有之鍵: 只改格之欄位(細粒度), 不換 Map
+        expect(w.vm.nodeInternals).toBe(map1)
         w.destroy()
     })
 })

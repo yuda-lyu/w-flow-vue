@@ -59,7 +59,8 @@ export default {
         //節點/連線預設(opt.def* 解析結果): 低頻配置以 props 下傳
         defNode: { type: Object, default: () => ({}) },
         defConn: { type: Object, default: () => ({}) },
-        nodeInternals: { type: Object, default: () => ({}) },
+        //量測尺寸表(WFlowVue 為 Map, 以 id 嚴格相等為鍵, 見 EdgeWrapper)
+        nodeInternals: { type: [Map, Object], default: () => new Map() },
         selectedConnIds: { type: Array, default: () => [] },
         //宿主自訂popup內容之scoped slot函式, 原樣下傳EdgeWrapper(取代條件式slot轉發, 見SlotOutlet之why)
         popupSlotFn: { type: Function, default: null },
@@ -119,7 +120,8 @@ export default {
         openConnInfoPopup(connId) {
             let wrappers = this.$refs.wrappers || []
             let w = wrappers.find(c => c.conn && c.conn.id === connId)
-            if (!w) return false
+            //代理連線無資訊 popup(§15.5)
+            if (!w || w.isProxy) return false
             return w.openInfoPopup() !== false
         },
     },

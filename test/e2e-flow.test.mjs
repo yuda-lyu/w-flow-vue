@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-067(E2E-060~067 之圖為待審圖, 見 PENDING_REVIEW)。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-073(群組案之圖為待審圖, 見 PENDING_REVIEW)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -65,11 +65,12 @@ function expectOk(name, ok, msg) {
 }
 
 /**
- * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉E2E-060~067): 業主審圖認可前不入 test/pics、不比對。
+ * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉之群組案): 業主審圖認可前不入 test/pics、不比對。
  * --baseline 時只准寫入 E2E_BASELINE_OUT_DIR(未設即拋錯, 免誤寫標準圖目錄); 比對模式照常截圖(同一管線)但不比對, 只印待審。
  * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。
+ * (E2E-060~067 之子流程圖已於 2026-12-09 經業主審圖認可入 test/pics, 照常比對。)
  */
-const PENDING_REVIEW = /^flow-E2E-06[0-7]-subflow-/
+const PENDING_REVIEW = /^flow-E2E-0(6[89]|7\d)-group-/
 
 /** pixel baseline(補強層): --baseline 寫檔, 否則比對 */
 async function shot(page, name, opts = {}) {
@@ -722,6 +723,67 @@ async function mouseDrag(page, a, b, steps = 10) {
     await page.waitForTimeout(300)
 }
 const hostNodePos = (page, ids) => evalHost(page, 'return arg.map(id => ({ ...host.opt.nodes.find(n => n.id === id).position }))', ids)
+
+// ─────────────────────────── 群組(E2E-068~073) ───────────────────────────
+
+/**
+ * 群組之宿主資料(setup, 非 act; spec/流程_圖台互動.md E2E-068~073): 最上層 P、Q、R; 群組 G1 = [P, Q](name 'Group 1');
+ * 連線依序為 cPQ(群組內部)、cQR、cPR——代理連線之 connIds 依 opt.conns 之順序(§15.5)。
+ * cQR、cPR 帶 description: 一般連線有資訊 popup 之內容, 代理連線則不得開(E2E-069 據此判定)。
+ */
+function groupOpt(extra = {}) {
+    return {
+        width: 900,
+        height: 560,
+        fitViewOnInit: false,
+        nodes: [
+            { id: 'P', name: 'P', position: { x: 80, y: 120 }, width: 120, height: 50 },
+            { id: 'Q', name: 'Q', position: { x: 300, y: 120 }, width: 120, height: 50 },
+            { id: 'R', name: 'R', position: { x: 620, y: 320 }, width: 120, height: 50 },
+        ],
+        conns: [
+            { id: 'cPQ', from: 'P', to: 'Q' },
+            { id: 'cQR', from: 'Q', to: 'R', description: 'desc-QR' },
+            { id: 'cPR', from: 'P', to: 'R', description: 'desc-PR' },
+        ],
+        groups: [{ id: 'G1', name: 'Group 1', nodeIds: ['P', 'Q'] }],
+        ...extra,
+    }
+}
+const GROUP_EVENTS = ['group-expand-change', 'conn-click', 'selection-change', 'elements-deleted', 'pane-click']
+/**
+ * 掛載群組宿主(setup)。hostEvents 之摘要把帶 id 之物件陣列收為 id 陣列(會丟掉 changed[].expanded 與 groups[].nodeIds),
+ * 故另以 $on 記錄可序列化之全文於 window.__grpEv(不改共用之 e2eHostFlow)。
+ */
+async function mountGroupHost(page, opt) {
+    await mountHostFlow(page, { opt, events: GROUP_EVENTS })
+    await evalHost(page, `
+        const ev = window.__grpEv = []
+        flow.$on('group-expand-change', (p) => ev.push(['group-expand-change', JSON.parse(JSON.stringify(p))]))
+        flow.$on('conn-click', (p) => ev.push(['conn-click', { conn: p.conn ? p.conn.id : null, proxy: p.proxy, connIds: Array.isArray(p.connIds) ? p.connIds.slice() : null }]))
+        flow.$on('elements-deleted', (p) => ev.push(['elements-deleted', { deleted: JSON.parse(JSON.stringify(p.deleted)), groups: p.groups === undefined ? '(absent)' : JSON.parse(JSON.stringify(p.groups)) }]))
+        return true
+    `)
+}
+const grpEvents = (page, name) => page.evaluate((name) => window.__grpEv.filter(e => e[0] === name).map(e => e[1]), name)
+/** 群組之頁籤(展開時在外框上緣, 收合時在收合框上緣)之 client 矩形 */
+const groupTabRect = (page, id) => hostRect(page, `.vue-flow__group-tab[data-group-id="${id}"]`)
+const groupOutlineRect = (page, id) => hostRect(page, `.vue-flow__group-outline[data-group-id="${id}"]`)
+const groupBoxRect = (page, id) => hostRect(page, `.vue-flow__group-box[data-group-id="${id}"]`)
+/** 等收合框之數量到位 */
+const waitGroupBoxes = (page, n) => page.waitForFunction((n) => document.querySelectorAll('#host-box .vue-flow__group-box').length === n, n, { timeout: 5000 })
+/** act: 真實點擊群組之頁籤(先移到頁籤上再按下放開), 並等收合框數量到位 */
+async function clickGroupTab(page, id, boxesAfter) {
+    const t = await groupTabRect(page, id)
+    if (!t) throw new Error(`找不到群組 ${id} 之頁籤`)
+    await page.mouse.move(t.cx, t.cy)
+    await page.waitForTimeout(150)
+    await page.mouse.click(t.cx, t.cy)
+    await waitGroupBoxes(page, boxesAfter)
+    await page.waitForTimeout(300)
+}
+/** 宿主 flow 內節點或連線之元素是否存在 */
+const hostHas = (page, sel) => page.evaluate((sel) => !!document.querySelector('#host-box ' + sel), sel)
 
 // ─────────────────────────── cases ───────────────────────────
 
@@ -1731,7 +1793,7 @@ const CASES = [
         //viewport = computeFitView(可見節點包絡, 容器, padding=50, maxZoom=zoomMax)
         const st = await evalVm(page, `
             const rect = vm.$refs.canvas.getContainerRect()
-            return { viewport: { ...vm.viewport }, nodes: JSON.parse(JSON.stringify(vm.nodes)), internals: JSON.parse(JSON.stringify(vm.nodeInternals)),
+            return { viewport: { ...vm.viewport }, nodes: JSON.parse(JSON.stringify(vm.nodes)), internals: JSON.parse(JSON.stringify(Object.fromEntries(vm.nodeInternals))),
                 defNode: JSON.parse(JSON.stringify(vm.defNode)), container: { width: rect.width, height: rect.height }, zoomMax: vm.zoomMax,
                 pending: vm.viewPending, hasPendingClass: vm.$el.classList.contains('vue-flow--pending') }
         `)
@@ -3441,6 +3503,221 @@ const CASES = [
         expectOk('E2E-067 收合後 A1 不在選取中', !sel2.includes('A1'), JSON.stringify(sel2))
         expectOk('E2E-067 收合後發 selection-change 一次, 其最後一次不含 A1', scs.length === sc0 + 1 && Array.isArray(lastNodes) && !lastNodes.includes('A1'), JSON.stringify(scs))
         await shot(page, 'flow-E2E-067-subflow-collapsed-selection', { clip: await hostClip(page) })
+    }),
+
+    // ─── E2E-068~073 群組(契約 §15): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠(fitView、改 opt 為宿主程式呼叫, 標「未走 UI」); 截圖為待審圖(PENDING_REVIEW) ───
+
+    mkCase('E2E-068', 'group-tab-toggle', async (page) => {
+        //①宿主頁(G1 展開)→ ②於 G1 之頁籤按下、移 6px、放開(GroupLayer .vue-flow__group-tab @click; 頁籤為 affordance, R3.1)→ ③P、Q 與 cPQ 消失, 出現收合框「2 nodes」
+        //→ ⑥元件內收合狀態(不寫回宿主), 發 group-expand-change → ④'再點收合框上之頁籤 → ⑤'復原
+        await mountGroupHost(page, groupOpt())
+        const P0 = await hostRect(page, nodeSel('P'))
+        const Q0 = await hostRect(page, nodeSel('Q'))
+        const vp0 = await evalHost(page, 'return { ...flow.viewport }')
+        const T = await groupTabRect(page, 'G1')
+        //頁籤之 mousedown 不平移視口: 按住移動 6px(仍在頁籤內, 放開仍為同一元素之 click); 若被當成畫布拖曳, 視口會平移 6px
+        await page.mouse.move(T.cx, T.cy)
+        await page.waitForTimeout(150)
+        await page.mouse.down()
+        await page.mouse.move(T.cx + 6, T.cy, { steps: 3 })
+        await page.mouse.up()
+        await waitGroupBoxes(page, 1)
+        await page.waitForTimeout(300)
+        const vp1 = await evalHost(page, 'return { ...flow.viewport }')
+        const hasP = await hostHas(page, nodeSel('P'))
+        const hasQ = await hostHas(page, nodeSel('Q'))
+        const hasPQ = await hostHas(page, '.vue-flow__edge[data-id="cPQ"]')
+        const boxes = await page.evaluate(() => [...document.querySelectorAll('#host-box .vue-flow__group-box')].map(b => b.textContent.trim()))
+        const gec = await grpEvents(page, 'group-expand-change')
+        expectOk('E2E-068 頁籤之 mousedown→mouseup 不平移視口', JSON.stringify(vp1) === JSON.stringify(vp0), `${JSON.stringify(vp0)} → ${JSON.stringify(vp1)}`)
+        expectOk('E2E-068 收合後 P、Q 之節點元素不存在', !hasP && !hasQ, JSON.stringify({ hasP, hasQ }))
+        expectOk('E2E-068 收合後群組內部之 cPQ 不在畫面上', !hasPQ, String(hasPQ))
+        expectOk('E2E-068 收合框恰 1 個且其文字含「2 nodes」', boxes.length === 1 && boxes[0].includes('2 nodes'), JSON.stringify(boxes))
+        expectOk('E2E-068 group-expand-change 恰 1 次且 payload 為 { collapsedIds:[G1], changed:[{ id:G1, expanded:false }] }',
+            gec.length === 1 && JSON.stringify(gec[0]) === JSON.stringify({ collapsedIds: ['G1'], changed: [{ id: 'G1', expanded: false }] }), JSON.stringify(gec))
+        await shot(page, 'flow-E2E-068-group-tab-collapsed', { clip: await hostClip(page) })
+        await clickGroupTab(page, 'G1', 0)
+        const P1 = await hostRect(page, nodeSel('P'))
+        const Q1 = await hostRect(page, nodeSel('Q'))
+        const gec2 = await grpEvents(page, 'group-expand-change')
+        expectOk('E2E-068 再點頁籤即復原: P、Q 之矩形與收合前相同(≤ 0.5px)', sameRect(P0, P1) && sameRect(Q0, Q1), JSON.stringify({ P0, P1, Q0, Q1 }))
+        expectOk('E2E-068 復原時再發 group-expand-change(collapsedIds 為空、G1 expanded:true)',
+            gec2.length === 2 && JSON.stringify(gec2[1]) === JSON.stringify({ collapsedIds: [], changed: [{ id: 'G1', expanded: true }] }), JSON.stringify(gec2))
+    }),
+
+    mkCase('E2E-069', 'group-proxy-click', async (page) => {
+        //①宿主頁 → ②點 G1 之頁籤收合 → ③收合框與一條往 R 之代理連線 → ④真實點擊該代理連線 → ⑤發 conn-click(proxy、connIds), 不選取、不開資訊 popup
+        await mountGroupHost(page, groupOpt())
+        await clickGroupTab(page, 'G1', 1)
+        const proxies = await page.evaluate(() => [...document.querySelectorAll('#host-box .vue-flow__edge[data-conn-proxy="true"]')].length)
+        //代理連線之路徑中點(client 座標); 確認該點之命中即該代理連線(不是收合框或節點)
+        const mid = await page.evaluate(() => {
+            const e = document.querySelector('#host-box .vue-flow__edge[data-conn-proxy="true"]')
+            const p = e && e.querySelector('path')
+            if (!p) return null
+            const pt = p.getPointAtLength(p.getTotalLength() / 2)
+            const m = p.getScreenCTM()
+            const x = m.a * pt.x + m.c * pt.y + m.e
+            const y = m.b * pt.x + m.d * pt.y + m.f
+            const hit = document.elementFromPoint(x, y)
+            const he = hit && hit.closest('.vue-flow__edge')
+            return { x, y, hitProxy: !!he && he.getAttribute('data-conn-proxy') === 'true' }
+        })
+        expectOk('E2E-069 收合後代理連線恰 1 條', proxies === 1, String(proxies))
+        expectOk('E2E-069 前置: 代理連線之中點命中該連線', !!mid && mid.hitProxy, JSON.stringify(mid))
+        const sc0 = (await hostEventsOf(page, 'selection-change')).length
+        await page.mouse.move(mid.x, mid.y)
+        await page.waitForTimeout(150)
+        await page.mouse.click(mid.x, mid.y)
+        await page.waitForTimeout(500)
+        const cc = await grpEvents(page, 'conn-click')
+        const sel = await evalHost(page, 'return { conns: flow.selectedConns.slice(), nodes: flow.selectedNodes.slice() }')
+        const sc1 = (await hostEventsOf(page, 'selection-change')).length
+        //資訊 popup: cQR、cPR 之 description 若被開出即可見(代理連線不帶 name/description, 亦不得有資訊 popup)
+        const popupTexts = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => {
+            if (el.children.length) return false
+            const t = el.textContent || ''
+            if (!t.includes('desc-QR') && !t.includes('desc-PR')) return false
+            const r = el.getBoundingClientRect()
+            return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'
+        }).map(el => el.textContent.trim()))
+        expectOk('E2E-069 conn-click 恰 1 次, proxy === true、connIds 為 [cQR, cPR](依 opt.conns 之順序, 不只第一條)',
+            cc.length === 1 && cc[0].proxy === true && JSON.stringify(cc[0].connIds) === '["cQR","cPR"]', JSON.stringify(cc))
+        expectOk('E2E-069 選取仍為空(selectedConns、selectedNodes)', sel.conns.length === 0 && sel.nodes.length === 0, JSON.stringify(sel))
+        expectOk('E2E-069 不發 selection-change', sc0 === 0 && sc1 === 0, JSON.stringify({ sc0, sc1 }))
+        expectOk('E2E-069 不開資訊 popup(畫面上無 cQR/cPR 之 description)', popupTexts.length === 0, JSON.stringify(popupTexts))
+        //亦無內容為空之 popup: 畫面上無任何可見之 popup 容器(WPopup 之內容層; 2026-12-09 外審補: 只查 description 分不出「開了空 popup」)
+        const popups = await page.evaluate(() => [...document.querySelectorAll('.WPopperFix')].filter((el) => {
+            const r = el.getBoundingClientRect()
+            return getComputedStyle(el).display !== 'none' && r.width > 0 && r.height > 0
+        }).length)
+        expectOk('E2E-069 不開任何 popup(畫面上無可見之 popup 容器)', popups === 0, String(popups))
+        await shot(page, 'flow-E2E-069-group-proxy-click', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-070', 'group-fit-view', async (page) => {
+        //①宿主頁(視口放大並偏移, 頁籤在圖台外)→ ②宿主程式呼叫 fitView()(未走 UI)→ ③外框與頁籤皆在圖台內
+        //→ ②'fitView({ nodeIds:[P] })(未走 UI)→ ③'範圍只以 P 計(不含只含部分成員之外框)→ ②''fitView({ nodeIds:[P,Q] })(未走 UI)→ ③''含外框與頁籤
+        await mountGroupHost(page, groupOpt())
+        await evalHost(page, 'flow.setViewport({ x: -150, y: -160, zoom: 1.6 }); return true')
+        await page.waitForTimeout(300)
+        const inFlow = async () => {
+            const F = await hostRect(page, '.vue-flow')
+            const O = await groupOutlineRect(page, 'G1')
+            const T = await groupTabRect(page, 'G1')
+            return { F, O, T, ok: rectInside(O, F) && rectInside(T, F) }
+        }
+        const s0 = await inFlow()
+        expectOk('E2E-070 前置: 放大偏移後頁籤或外框不全在圖台內', !s0.ok, JSON.stringify(s0))
+        const r1 = await evalHost(page, 'return flow.fitView()')
+        await page.waitForTimeout(300)
+        const s1 = await inFlow()
+        expectOk('E2E-070 fitView() 回 true 且外框與頁籤之矩形皆在圖台內', r1 === true && s1.ok, JSON.stringify({ r1, s1 }))
+        await shot(page, 'flow-E2E-070-group-fit-view', { clip: await hostClip(page) })
+        //nodeIds 只含 P: 外框只含部分成員 → 不納入(D2); 期望值由幾何另算(P 之資料矩形 + 圖台尺寸 + fitViewPadding + zoomMax), 不沿用實作之 withGroupDecor
+        const env = await evalHost(page, 'return { size: flow.containerSize(), pad: flow.fitViewPadding, zmax: flow.zoomMax }')
+        const expP = computeFitView({ minX: 80, minY: 120, maxX: 200, maxY: 170 }, env.size, { padding: env.pad, maxZoom: env.zmax })
+        const r2 = await evalHost(page, 'return flow.fitView(undefined, { nodeIds: [\'P\'] })')
+        await page.waitForTimeout(200)
+        const vp2 = await evalHost(page, 'return { ...flow.viewport }')
+        const near = (a, b) => !!a && !!b && ['x', 'y', 'zoom'].every(k => Math.abs(a[k] - b[k]) < 1e-6)
+        expectOk('E2E-070 fitView({ nodeIds:[P] }) 之視口與只含 P 之計算相同(外框不納入)', r2 === true && near(vp2, expP), JSON.stringify({ r2, vp2, expP, env }))
+        const r3 = await evalHost(page, 'return flow.fitView(undefined, { nodeIds: [\'P\', \'Q\'] })')
+        await page.waitForTimeout(300)
+        const vp3 = await evalHost(page, 'return { ...flow.viewport }')
+        const s3 = await inFlow()
+        expectOk('E2E-070 fitView({ nodeIds:[P,Q] }) 後外框與頁籤皆在圖台內, 且視口不同於只含 P 者', r3 === true && s3.ok && !near(vp3, expP), JSON.stringify({ r3, s3, vp3 }))
+        //全部成員皆指定: 視口 = 含外框與頁籤之範圍之計算(2026-12-09 外審補: 上兩條於只算節點時亦可能成立)。
+        //期望值由契約之算式另算: 外框 = P、Q 之聯集外擴 16(§15.4); 頁籤在外框上緣之外, 高 = max(22, ⌈12.5 + 9.5⌉) = 22,
+        //左緣距外框左緣 12 且右緣不超出外框(前提另驗), 故範圍為 x 64~436、y 82~186
+        const pre3 = await evalHost(page, 'return { f: flow.groupsTitleFontSize }')
+        expectOk('E2E-070 前置: 頁籤之左右緣在外框之內、字級為預設 12.5', s3.T.left >= s3.O.left - 0.5 && s3.T.right <= s3.O.right + 0.5 && pre3.f === 12.5, JSON.stringify({ s3, pre3 }))
+        const expPQ = computeFitView({ minX: 80 - 16, minY: 120 - 16 - 22, maxX: 420 + 16, maxY: 170 + 16 }, env.size, { padding: env.pad, maxZoom: env.zmax })
+        const expNodesOnly = computeFitView({ minX: 80, minY: 120, maxX: 420, maxY: 170 }, env.size, { padding: env.pad, maxZoom: env.zmax })
+        expectOk('E2E-070 前置: 含外框與頁籤之視口不同於只含節點者(本夾具可分辨兩者)', !near(expPQ, expNodesOnly), JSON.stringify({ expPQ, expNodesOnly }))
+        expectOk('E2E-070 fitView({ nodeIds:[P,Q] }) 之視口與含外框與頁籤之計算相同', near(vp3, expPQ), JSON.stringify({ vp3, expPQ }))
+    }),
+
+    mkCase('E2E-071', 'group-node-delete', async (page) => {
+        //①宿主頁 → ②雙擊 P 開設定 → ③設定表單 → ④點 Delete → ⑤P 消失, 外框改包住 Q → ⑥opt.groups[0].nodeIds 就地清理為 [Q], elements-deleted 帶 groups 清理紀錄
+        await mountGroupHost(page, groupOpt())
+        await evalHost(page, 'window.__nid0 = host.opt.groups[0].nodeIds; return true')
+        const O0 = await groupOutlineRect(page, 'G1')
+        const P = await hostRect(page, nodeSel('P'))
+        await page.mouse.move(P.cx, P.cy)
+        await page.waitForTimeout(300)
+        await page.mouse.dblclick(P.cx, P.cy)
+        const del = page.locator('.vue-flow__delete-btn:visible').first()
+        await del.waitFor({ state: 'visible', timeout: 5000 })
+        await del.click()
+        await page.waitForFunction(() => window.__host.opt.nodes.length === 2, null, { timeout: 5000 })
+        await page.waitForTimeout(400)
+        const g = await evalHost(page, 'return { same: host.opt.groups[0].nodeIds === window.__nid0, ids: host.opt.groups[0].nodeIds.slice() }')
+        const ed = await grpEvents(page, 'elements-deleted')
+        const O1 = await groupOutlineRect(page, 'G1')
+        const Q = await hostRect(page, nodeSel('Q'))
+        expectOk('E2E-071 opt.groups[0].nodeIds 就地清理為 [Q](同一陣列物件)', g.same === true && JSON.stringify(g.ids) === '["Q"]', JSON.stringify(g))
+        expectOk('E2E-071 elements-deleted 恰 1 次且 groups 為 [{ id:G1, nodeIds:[P] }]',
+            ed.length === 1 && JSON.stringify(ed[0].groups) === JSON.stringify([{ id: 'G1', nodeIds: ['P'] }]) && JSON.stringify(ed[0].deleted.nodeIds) === '["P"]', JSON.stringify(ed))
+        expectOk('E2E-071 外框改包住 Q 且寬度小於刪除前', rectInside(Q, O1) && !!O0 && O1.width < O0.width, JSON.stringify({ O0, O1, Q }))
+        await shot(page, 'flow-E2E-071-group-node-deleted', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-072', 'group-in-subflow', async (page) => {
+        //①宿主頁(子流程 A 收合, 其內 A1、A2 屬群組 GA)→ ②點 A 之展開鈕 → ③框內出現 GA 之外框與頁籤(層之 z-index)
+        //→ ④點 GA 之頁籤 → ⑤收合框在框內
+        await mountGroupHost(page, subflowOpt({ groups: [{ id: 'GA', name: 'GA', nodeIds: ['A1', 'A2'] }] }))
+        const outlines0 = await page.evaluate(() => document.querySelectorAll('#host-box .vue-flow__group-outline').length)
+        expectOk('E2E-072 收合 A 時不見 GA 之外框', outlines0 === 0, String(outlines0))
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const O = await groupOutlineRect(page, 'GA')
+        const z = await page.evaluate(() => {
+            const o = document.querySelector('#host-box .vue-flow__group-outline[data-group-id="GA"]')
+            const t = document.querySelector('#host-box .vue-flow__group-tab[data-group-id="GA"]')
+            return { outline: o ? getComputedStyle(o.ownerSVGElement).zIndex : null, tab: t ? getComputedStyle(t.ownerSVGElement).zIndex : null }
+        })
+        expectOk('E2E-072 展開 A 後 GA 之外框在框內', rectInside(O, F), JSON.stringify({ O, F }))
+        expectOk('E2E-072 外框之 svg 之 z-index 為 10001、頁籤之 svg 為 10003', z.outline === '10001' && z.tab === '10003', JSON.stringify(z))
+        await shot(page, 'flow-E2E-072-group-in-subflow', { clip: await hostClip(page) })
+        await clickGroupTab(page, 'GA', 1)
+        const B = await groupBoxRect(page, 'GA')
+        const F2 = await hostRect(page, nodeSel('A'))
+        expectOk('E2E-072 點頁籤收合後收合框在框內', rectInside(B, F2), JSON.stringify({ B, F2 }))
+    }),
+
+    mkCase('E2E-073', 'group-style', async (page) => {
+        //①宿主頁(預設樣式: 虛線)→ ②宿主程式改 opt 之樣式鍵(未走 UI; groupsLineWidth 給數字字串)→ ③外框與頁籤之樣式隨之改變, 不發 console.warn
+        const warns = []
+        page.on('console', (m) => {
+            if (m.type() === 'warning') warns.push(m.text())
+        })
+        await mountGroupHost(page, groupOpt())
+        const attrs = () => page.evaluate(() => {
+            const o = document.querySelector('#host-box .vue-flow__group-outline[data-group-id="G1"]')
+            const b = document.querySelector('#host-box .vue-flow__group-tab[data-group-id="G1"] .vue-flow__group-tab-bg')
+            return {
+                stroke: o.getAttribute('stroke'),
+                width: o.getAttribute('stroke-width'),
+                dash: o.getAttribute('stroke-dasharray'),
+                tabFill: b.getAttribute('fill'),
+            }
+        })
+        const a0 = await attrs()
+        await evalHost(page, 'for (const k of Object.keys(arg)) host.$set(host.opt, k, arg[k]); return true', {
+            groupsLineColor: '#c62828',
+            groupsLineStyle: 'solid',
+            groupsLineWidth: '2',
+            groupsTitleBackgroundColor: '#ffe0b2',
+        })
+        await page.waitForTimeout(400)
+        const a1 = await attrs()
+        expectOk('E2E-073 前置: 預設為虛線且色不同', !!a0.dash && a0.dash !== 'none' && a0.stroke !== '#c62828' && a0.tabFill !== '#ffe0b2', JSON.stringify(a0))
+        expectOk('E2E-073 外框 stroke = #c62828、stroke-width = 2(數字字串)、無 stroke-dasharray',
+            a1.stroke === '#c62828' && Number(a1.width) === 2 && (a1.dash === null || a1.dash === 'none' || a1.dash === ''), JSON.stringify(a1))
+        expectOk('E2E-073 頁籤底之 fill = #ffe0b2', a1.tabFill === '#ffe0b2', JSON.stringify(a1))
+        expectOk('E2E-073 不發 console.warn', warns.length === 0, JSON.stringify(warns))
+        await shot(page, 'flow-E2E-073-group-style', { clip: await hostClip(page) })
     }),
 
 ]

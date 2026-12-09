@@ -35,11 +35,23 @@ export function resolveNodeSize(node, live, defNode) {
 }
 
 /**
+ * 量測尺寸表之查找: 元件內為 Map(以 id 嚴格相等為鍵, 數值 1 與字串 '1' 不共用, 裁示 8);
+ * 純函式之外部呼叫亦可傳一般物件(以屬性名查找)。未給回 undefined。
+ * @param {Map|Object|null} nodeInternals
+ * @param {*} id
+ */
+export function internalsOf(nodeInternals, id) {
+    if (!nodeInternals) return undefined
+    if (nodeInternals instanceof Map) return nodeInternals.get(id)
+    return nodeInternals[id]
+}
+
+/**
  * Get all nodes that overlap with a given rectangle.
  */
 export function getOverlappingNodes(rect, nodes, nodeInternals, defNode) {
     return nodes.filter(node => {
-        const { width: w, height: h } = resolveNodeSize(node, nodeInternals && nodeInternals[node.id], defNode)
+        const { width: w, height: h } = resolveNodeSize(node, internalsOf(nodeInternals, node.id), defNode)
         const nodeRect = {
             x: node.position.x,
             y: node.position.y,

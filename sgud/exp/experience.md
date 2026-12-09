@@ -92,6 +92,21 @@
 - **mutcheck 對 jest 專案**:其 `--test-files` 只改寫 mocha 之 test script;本套件 test script 為 `jest && node test/e2e-flow.test.mjs`,改用 `--test-cmd "jest <樣式…> --silent"`(以離開碼判殺;`.vue` 不在變異範圍).
 - **jest 對 Vue 響應式物件之 `toEqual` 失敗訊息可能崩潰而遮掉真正之差異**:斷言 `opt.nodes[i].position` 等響應式物件不符時,jest 之 pretty-format 格式化差異中途拋 `TypeError: Cannot read properties of null (reading 'headHeight')`,先紅階段看起來像程式崩潰而非斷言失敗.改比對純物件副本(`expect({ ...pos }).toEqual(...)`)即得正常之差異訊息;先紅報告須確認每一紅皆為斷言失敗.
 - **場景改變之手勢取消須與上鎖對齊到子元件層**:上鎖時 locked watcher 對全部 Wrapper 呼叫 `cancelLocalGestures`(含尚未跨拖曳門檻、`activeGesture` 仍為 `null` 之按住追蹤);展開／收合只呼叫 `endActiveGesture` 時,按住後未過門檻即被場景改變者,放開前之移動仍會啟動拖曳(外審 F12).凡「同上鎖之政策」之句,實作須逐層比對上鎖做了哪些事,不只比對 WFlowVue 一層.
-- **以 id 為鍵之彙總一律用 `Map`**:`counts`／`subflowInfo` 原以一般物件為鍵,數字 id `1` 與字串 `'1'` 撞鍵、`'__proto__'` 被吞(外審 F1、F9).套件內既有之 `nodeInternals` 亦為一般物件(既有,未改).
+- **以 id 為鍵之彙總一律用 `Map`**:`counts`／`subflowInfo` 原以一般物件為鍵,數字 id `1` 與字串 `'1'` 撞鍵、`'__proto__'` 被吞(外審 F1、F9).`nodeInternals` 於 B 輪改為 `Map`(裁示 8,R12.10);`EdgeRenderer.nodeMap`、`dragPositions` 與 Vue `:key` 仍以一般物件或字串化之鍵,1 與 `'1'` 仍撞(2026-12-09 B 輪外審 F6,未改,列需裁示).
 - **先紅快照晚於某項改動時,該改動之守門改以變異證鑑別力**:P6 效能結構守門所守之 `cornerUi` 早於修前快照引入,修前碼本身即綠;於鏡像植入「每次重繪給新物件」「多一個逐項 prop」兩變異,各使對應之案轉紅,記為先紅之替代證據.
 - **jsdom 下比對 Vue 2 元件之 DOM,先去註解與純空白文字節點**:`@vue/vue2-jest` 以 whitespace `preserve` 編模板,vue-cli 建置則用 `condense`(`node_modules/@vue/cli-service/lib/config/base.js` 之 vue-loader 設定),jsdom 之 DOM 因此比瀏覽器多出純空白文字節點;`wrapper.html()` 之排版輸出又會掩蓋這類差異.本輪一度據 `html()` 寫「DOM 逐字相同」,外審 C-F3 指出後改以 P7 守門:正規化(去註解、去純空白文字節點)後逐字比對 HEAD 傾印之夾具,註解數另行計數.建置產物之 DOM 未於瀏覽器傾印,spec 只寫為推論.
+
+## 6. 群組 B 輪(2026-12-09,Gitea #323)
+
+- **兩種「隱藏」來源交會時,先問「誰蓋住誰」**:群組收合與子流程收合都會使節點不在畫面上;某群組之成員恰為另一收合群組之成員之子流程子孫時,逐群組處理(後處理者覆寫 `repOfNode`)使結果依順序而變、且畫出已消失成員之收合框(外審 F1).先算「被收合群組蓋住之子孫」集合,其他群組一律略過之,結果即與順序無關;測試以群組順序 × 收合順序四種組合斷言同一結果.
+- **以資料欄位判定內部合成物件之身分,宿主資料會撞到**:代理連線以 `conn.groupProxy === true` 判身分,宿主自己之連線資料帶同名欄位即被當代理(外審 F18).合成物件之身分改以模組內 `WeakSet` 記錄(Vue 2 之 props 不換物件參照);合成 id 亦須檢查宿主已用者(F5).
+- **「寫入點」之外仍有改變狀態之路徑**:選取清理只放在唯一寫入點時,宿主改 `opt.groups` 使選取被收合者不會清(F2);失效群組之剔除只靠非同步 watcher 時,宿主在同步事件內補回成員會使舊狀態復活(F7).盤點「狀態 S 之不變式」時,列出所有會使 S 之前提改變之來源(宿主改資料、刪除、事件內之同步回呼),不只列本元件之寫入點.
+- **`jest --testPathIgnorePatterns e2e` 會排掉檔名含 e2e 之單元測試**(`unit-e2ePorts` 等 5 檔):本套件之 jest 設定以 `testMatch` 白名單只收 `unit-*`／`api-*`,全套一律 `npx jest`,不加忽略樣式.
+- **多個物件共用同一個陣列**(宿主把同一個 `nodeIds` 陣列給兩個群組)時,「逐項讀後即就地改」會使後讀者看不到原內容(F10);就地清理一律先記錄再移除.
+- **帳本先於實作寫時,其「盤點」指令與單一擁有者之函式名要在實作後回頭核對**:R12.7 寫 `groupDecorRects|decorRects`、R12.2 寫 `rect.mjs` 之 `unionRect`,實作卻是 `withGroupDecor` 與 `bboxOf([a, b])`,盤點指令命中 0 而無人察覺,至外審 C-F8 才更正.實作完成後逐條跑一次帳本之盤點指令,命中 0 者即帳本與實作不符.
+- **README 之手寫段與元件之 JSDoc 是兩份文件**:B 輪先寫了 README 之 Groups 節,JSDoc(`WFlowVue.vue` 檔頭之 `@prop`／`@method`/`@event`)漏寫(外審 C-F8).新增公開 API 時兩處一起改;子流程節即在 JSDoc 內,可照其格式.
+- **同一行程內連續量多個情境,後量者會混入前一情境之 GC**:效能量測之 subflow 情境緊接 1600 節點之 flat 情境後掛載,單次掛載多約 45%;改以「只掛該情境、連掛 7 次取中位數、每次一個獨立 jest 行程、改前改後交錯」複量,改後只多約 2%(輪間差約 6%),先前之 45% 為量法所致(2026-12-09).情境之間要分行程,或至少各自連量多次取中位數;單次量測之差不得直接寫成退化.
+- **外審副本早於前一位審查者之修正時,後到之審查結果多與前者重複**:C 類 8 條中 5 條與 B 類同題(已先修).兩類並行派出時,收回後先以現行碼逐條核對,重複者記為「同 B 之 F#,已修」,不重修.
+- **eslint 要排在最終全套之前**:B 輪於最終全套(jest＋e2e)之後才對改動檔跑 eslint,新測試檔有 1 處 brace-style(`} finally {` 須拆兩行),只得再單跑該檔.另:本套件之 `unit-WFlowVue-features`、`unit-delete-api` 於 HEAD 即有 73 個既有問題,判「本輪新增」須以 `git show HEAD:<檔> | npx eslint --stdin --stdin-filename <檔>` 比對同檔之 HEAD 數(2026-12-09).
+- **JSDoc 之 `@param` 型別不認箭頭函式型別**(2026-12-10):`{(id:any)=>any}` 使 `jsdoc -c .jsdoc` 報 ERROR(同一標籤於註解起始行與函式行各報一次,故 1 處寫法顯示為 2 個 ERROR);eslint 與 jest 皆不抓,發布階段才卡住.本套件慣例為 `{Function}` 並把簽名寫在說明(如 `domGesture.mjs`、`subflowScene.mjs`).改 `src` 之 JSDoc 後以 `node_modules/.bin/jsdoc -c .jsdoc -d <暫存夾>` 實跑(輸出無 `ERROR`),過後刪暫存夾.
+- **mutcheck 存活者「呼叫端不會給該值」不是處置**(2026-12-10):函式在假值字級、非字串名稱、非最上層呼叫等輸入下行為確實不同者,補函式層之單元案(直接呼叫該函式,斷言其契約行為:未給即取預設、不取 0 或 `'undefined'`);以探針證呼叫端現在不給該值,日後呼叫端一改即無守門.只有刪除不可達分支(死碼)才記「等價」.同形之未抽樣站點(`estimateTextWidth` 之標題 nullish 判定與 `groupTitleLines` 同式)一併補,於鏡像逐項植入證其轉紅.

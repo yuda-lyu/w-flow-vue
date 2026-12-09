@@ -23,6 +23,15 @@ export function bboxOf(list) {
 }
 
 /**
+ * 外擴: 四周各加 d(d 可為負, 寬高不小於 0).
+ * @param {{x:number,y:number,w:number,h:number}} r
+ * @param {number} d
+ */
+export function growRect(r, d) {
+    return { x: r.x - d, y: r.y - d, w: Math.max(0, r.w + d * 2), h: Math.max(0, r.h + d * 2) }
+}
+
+/**
  * outer 是否完全包含 inner(邊界相等算包含).
  * @param {{x:number,y:number,w:number,h:number}} outer
  * @param {{x:number,y:number,w:number,h:number}} inner

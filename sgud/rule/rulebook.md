@@ -100,8 +100,8 @@
 
 - **規則**:上游 WPopup 之互斥關閉掛在 window 之 `mousedown`/`mouseup`,元素之 mousedown 一律讓它冒泡到 window.唯 Handle 與四角為了不讓畫布同時武裝而 `.stop`(mouse 與 pointer 各一),其漏掉之 popup 關閉由手勢啟動時之 `closeAllPopups()` 補強.
 - **盤點**:`git grep -nE "@mousedown\.stop|@pointerdown\.stop" -- src`
-- **站點全集(刻意 `.stop`)**:Handle、NodeBody 四角.
-- **測試**:`unit-gesture-lifecycle` G2.
+- **站點全集(刻意 `.stop`)**:Handle、NodeBody 四角.群組之頁籤(R12.4)與子流程之展開/收合鈕皆不 `.stop`.
+- **測試**:`unit-gesture-lifecycle` G2;`unit-group-component`(頁籤之 mousedown 冒泡至 window).
 
 ### R3.2 設定 popup 之開啟方向由 popupDirection 決定(節點與連線同一規則);錨點在該側之角,開啟期間凍結
 
@@ -139,7 +139,7 @@
 ### R4.4 設定彈窗文字:一句一個 opt 鍵(扁平),不內建語系;節點與連線各一組鍵
 
 - **規則**(業主規範,見 CLAUDE.md〈opt 設計規範〉):
-  - **對外一律扁平**:每句顯示文字一個 opt 鍵、一個字串,外部逐鍵個別傳入;**不得以物件包多鍵文字**(曾提 `opt.nodesSettingsLabels = { groups, fields, options, … }` 被否決).表單之同一句為一個 String prop(opt 鍵去前綴、首字小寫).宿主可見文字只有工具列 6 個 `opt.menu*Tooltip` 與本規則之 74 鍵,皆同一風格.**不內建語系包**,預設英文.
+  - **對外一律扁平**:每句顯示文字一個 opt 鍵、一個字串,外部逐鍵個別傳入;**不得以物件包多鍵文字**(曾提 `opt.nodesSettingsLabels = { groups, fields, options, … }` 被否決).表單之同一句為一個 String prop(opt 鍵去前綴、首字小寫).宿主可見文字只有工具列 6 個 `opt.menu*Tooltip`、本規則之 74 鍵、子流程 3 鍵(R11.8)與群組 3 鍵(R12.8;`{name}` / `{n}` 佔位),皆同一風格.**不內建語系包**,預設英文.
   - **命名**(參照 w-component-vue 之文字 prop 慣例):`{nodes|conns}Settings` + 群標題 `{群鍵}GroupTitle` / 欄位標籤 `TextLabel{欄位鍵}` / 選項 `{類別}TextFor{值}`(類別 = 欄位共同字根 `position` / `marker`;值 kebab → PascalCase,`''` 為 `None`)/ 按鈕 `DeleteText`、`ColorConfirmText` / 圖示鈕 `PointsAddBtnTooltip`、`PointsRemoveBtnTooltip` / 空狀態 `PointsTextEmpty` / 座標框 `PointsXTooltip`、`PointsYTooltip`.鍵數:節點 26、連線 48;節點與連線無共用鍵.
   - **鍵名與預設之單一來源** `src/js/settingsTexts.mjs`(內部):以 `settingsGroups`(群與欄位)與值域模組(SHAPES / SIDES / EDGE_TYPES / MARKER_TYPES)產生鍵;欄位標籤之英文手寫一次(共用語彙一個常數);選項預設 = 例外表(`smoothstep`、`arrowclosed`)→ Title Case,不得擴成完整對照表.OPT_SPEC(kind `text`)、表單 props、WFlowVue 之下傳物件皆由同一模組產生,不得另手寫鍵名清單.
   - **逐鍵回退**:非字串或空字串 → 該句預設;純空白照收(與工具列 tooltip 同規則).WFlowVue(OPT_SPEC kind `text`)與表單(`resolveSettingsTexts`)套同一規則,冪等.
@@ -193,7 +193,7 @@
 ### R6.1 純量 opt 一律登記於 `OPT_SPEC`
 
 - **規則**:純量 opt 登記於 `src/js/resolveOpt.mjs` 之 `OPT_SPEC`(`kind`: `defined` / `truthy` / `enum` / `nonneg` / `padding` / `notFalse` / `nullable` / `fn` / `text`,依 kind 附 `def`),由 `optComputeds()` 各產一個同名 computed;群組型(defNode / defConn / menu)以具名解析函式提供.設定彈窗之 74 個文字鍵由 `settingsTexts.settingsTextOptSpec()` 展開進 OPT_SPEC(kind `text`,R4.4).元件內不逐鍵手寫 fallback.opt 之誤用(已移除鍵 `REMOVED_OPT_KEYS`、設定類鍵族之未知鍵、文字鍵非字串、群組值域鍵之值不在值域內 `GROUP_VALUE_CHECKS`)由 `collectOptIssues` 單一判定.值域鍵(群組型 defNode / defConn 之列舉或布林,給了而無效即告知):登記於 `GROUP_VALUE_CHECKS`(值域判定與預設取自 `defaults.mjs`),訊息格式只由 `invalidValueMsg` 產生(`invalid <名稱>: must be <種類>, using <預設>`,不含值);資料欄位之同類誤用(`node.outerCornerAnchor`、`conn.markerStraight`)由各 wrapper 之 `*Invalid` computed 經 `inject.reportOptIssue` 回報(`WFlowVue.warnOptIssues`,每實例每則一次).新增值域鍵時三處同步:`GROUP_VALUE_CHECKS`、`resolveDefNode`／`resolveDefConn`、(若有資料欄位)wrapper 之回報.
-- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-09 子流程後為 133 鍵 = 手寫 56 + 文字 77(子流程 7 鍵 = 手寫 4 + 文字 3,見 R11.8);2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
+- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-09 群組後為 149 鍵 = 手寫 69 + 文字 80(群組 16 鍵 = 樣式 13 + 文字 3,見 R12.8);子流程後為 133 鍵 = 手寫 56 + 文字 77(子流程 7 鍵 = 手寫 4 + 文字 3,見 R11.8);2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
 - **測試**:`unit-resolve-opt` O1 起.
 
 ---
@@ -203,7 +203,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-09,Gitea #323 子流程 A 輪):64 suites / 3124 tests 全綠(新增 `unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component`、`unit-subflow-delete`、`unit-subflow-default-path`;`deletable` 移除後改寫 `unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`、`unit-WFlowVue`、`unit-settings-texts` 之相關案;變異檢查之補案 29 案:`unit-popup-policy` Q7〈齒輪之指定角〉、`unit-subflow-component` C13〈四角鍵值域內不告知〉、`unit-subflow-scene`〈框色之預設〉〈框內 style 之 z〉).變異檢查(本輪改動之 10 個 `.mjs`,抽 120／1078):殺 97、存活 23;補案 13 項重跑全殺,其餘 10 項為等價(含 4 項不可達之預設),逐項推導見該輪之修正報告.
+- 基準(2026-12-09,Gitea #323 群組 B 輪):68 suites / 3603 tests 全綠(新增 `unit-group-model`、`unit-group-scene`、`unit-group-component`、`unit-subflow-keeps-features`;`unit-settings-texts` X1 加群組 3 句;`nodeInternals` 改 `Map` 後改寫 `unit-WFlowVue-features`、`unit-delete-api`、`unit-subflow-component` 之讀法;`unit-subflow-scene` 加 `growRect`).變異檢查(`src/js` 之 11 檔,抽 110／1171):殺 96、存活 14;補案 9 項重跑全殺(2026-12-10 再補 4 項:`unit-group-model` M8〔頁籤之文字與字級,函式層〕與 `unit-group-scene` GS5 之圖層查不到取 0;基準改為 68 suites / 3610 tests),其餘 5 項為等價(隨機對拍為證),逐項見該輪之修正報告.
+- 前一基準(2026-12-09,Gitea #323 子流程 A 輪):64 suites / 3124 tests 全綠(新增 `unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component`、`unit-subflow-delete`、`unit-subflow-default-path`;`deletable` 移除後改寫 `unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`、`unit-WFlowVue`、`unit-settings-texts` 之相關案;變異檢查之補案 29 案:`unit-popup-policy` Q7〈齒輪之指定角〉、`unit-subflow-component` C13〈四角鍵值域內不告知〉、`unit-subflow-scene`〈框色之預設〉〈框內 style 之 z〉).變異檢查(本輪改動之 10 個 `.mjs`,抽 120／1078):殺 97、存活 23;補案 13 項重跑全殺,其餘 10 項為等價(含 4 項不可達之預設),逐項推導見該輪之修正報告.
 - 前一基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
 - 前一基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
 - 前一基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
@@ -224,9 +225,10 @@
 | 前端 | webpack dev server(`vue-cli-service serve --host 127.0.0.1 --port <實際埠>`),**由 e2e 自行起停**(2026-11-05 起,不再依賴手動 `npm run serve`);基準埠 `8650`,被占用時整組換埠(8750…),見 R-E2E-PORT-01(§7.4) |
 | 瀏覽器 | 無頭 Chromium(headless shell,版本隨 `w-playwright` 所釘之 `playwright-core`),**一律經自有套件 `w-playwright`**(devDependencies;唯一啟動點 `test/tools/e2eLaunch.mjs`),本套件不直接依賴 `playwright`／`playwright-core`;規則 R-WPW-LAUNCH-01(§7.5);受管瀏覽器由 `ensureE2eBrowser()` 於開跑最前集中取得、啟動不安裝(R-WPW-INSTALL-01,§7.6);頁面不連 CDN(R-CDN-01,§7.7) |
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
-| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起,E2E-060~067):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
+| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起;子流程 E2E-060~067 已於同日經業主認可、移入 `test/pics` 並納入比對,現為群組 E2E-068~073,`PENDING_REVIEW = /^flow-E2E-0(6[89]\|7\d)-group-/`):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-09,含 E2E-060~067 之全跑) | 67 案例 / 458 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過、0 張改變;另 8 張待審圖(E2E-060~067,不比對、不在 `test/pics`)(Gitea #323 子流程 A 輪) |
+| 基準(2026-12-09,含 E2E-068~073 之全跑) | 73 案例 / 498 項斷言全過 / 85 張標準圖(`test/pics/`;含同日認可入庫之 E2E-060~067 8 張)全數比對通過、0 張改變;另 6 張待審圖(E2E-068~073,不比對、不在 `test/pics`);`testPending` 0(Gitea #323 群組 B 輪) |
+| 前一基準(2026-12-09,含 E2E-060~067 之全跑) | 67 案例 / 458 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過、0 張改變;另 8 張待審圖(E2E-060~067,不比對、不在 `test/pics`)(Gitea #323 子流程 A 輪) |
 | 前一基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
 
 #### 契約映射
@@ -274,7 +276,7 @@
 ### 7.3 規格與測試之對應
 
 - `spec/流程_互動契約.md`:行為契約,各節之驗收欄指向單元測試代號.
-- `spec/流程_圖台互動.md`:E2E-001~067(054~059 只做語意斷言、無標準圖;060~067 為子流程,各一張待審圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`,其 `events` 收任意事件名、`confirmDeleting` 掛記錄用之刪除閘門);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
+- `spec/流程_圖台互動.md`:E2E-001~073(054~059 只做語意斷言、無標準圖;060~067 為子流程,各一張標準圖,2026-12-09 業主認可後移入 `test/pics/`;068~073 為群組,各一張待審圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`,其 `events` 收任意事件名、`confirmDeleting` 掛記錄用之刪除閘門);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
 - 測試共用之 spec 抄本與配套工具放 `test/tools/`(不帶 `.test.`,jest `testMatch` 只收 `unit-*` / `api-*`):`settingsTextsSpec.mjs` 為互動契約 §12 之文字鍵與預設表;`pendingAudit.mjs` 為 `./testPending` 失敗證據之盤點(判斷哪些事件已處理完可清);`e2ePorts.mjs` 為 e2e 基準埠與埠保留(R-E2E-PORT-01);`e2eLaunch.mjs` 為 e2e 唯一啟動點(R-WPW-LAUNCH-01),`e2eLaunchChild.mjs` 為 `unit-e2eLaunch`／`api-e2eLaunch` 之子行程配套;`e2ePortsChild.mjs`、`e2eServicesChild.mjs`、`e2eFakeDevServer.mjs`、`e2ePortsOccupier.mjs` 為 `unit-e2ePorts` 之真實子行程／假服務／占用者配套;`e2eCdn.mjs` 為頁面不連 CDN 之橋接(R-CDN-01),`cdn.roots.json`／`cdn.manifest.json` 為其清單之根與產物,`e2eCdnChild.mjs` 為 `unit-e2eCdn`／`api-e2eCdn` 之子行程配套,`e2eEnsureChild.mjs` 為 `unit-e2eLaunch` EL-6 驗取得點之子行程配套(R-WPW-INSTALL-01).
 
 ### 7.4 R-E2E-PORT-01 e2e 埠、前端服務起停與下殺(排程第 309 項,2026-11-05 fv309)
@@ -463,6 +465,72 @@
 
 ---
 
+## 12. 群組(`opt.groups`)(2026-12-09,Gitea #323 B 輪;契約 `spec/流程_互動契約.md` §15、§4.4、§13.4)
+
+### R12.1 有效之群組樹只有一份,收斂與輸入順序無關
+
+- **規則**:`opt.groups` 之解讀(id 無效或重複 → 全部略過;節點屬多個群組 → 不屬任何群組;直屬節點跨層 → 整個群組略過;`parent` 懸空或成環 → 最上層、環上全部;與上層群組不同層 → 最上層;無節點者不繪製)只由 `src/js/groupModel.mjs` 之 `buildGroupModel(groups, nodes, levelOf)` 決定;以 `Map`(id 嚴格相等)預建子群組表,判層與收斂為 O(G + M)(G 群組數、M 成員數),不得逐群組線性搜尋(原補丁為 O(G²·d));各群組之 `leaves`(含子孫群組之節點)為輸出,其總長為 Σ(各節點之群組深度)(深鏈且每層皆有節點者為平方級),判層與輸出為遞迴,巢狀深度受呼叫堆疊限制(契約 §15.11 第 7 項;2026-12-09 外審 F19 更正原載「解析為 O(G + M)」之範圍).告知種類由它回傳(`issues`),`WFlowVue` 經 `warnOptIssues` 每實例每類一則.
+- **單一擁有者**:`groupModel.mjs`(`hasGroups` / `buildGroupModel`).
+- **盤點**:`git grep -nE "\.nodeIds\b|opt\.groups|\.groups\b" -- src`(讀 `group.nodeIds` 者只應在 `groupModel.mjs` 與刪除清理 `graphMutation.cleanGroupNodeIds`);`git grep -nE "buildGroupModel\(|buildGroupLayout\(" -- src`
+- **測試**:`unit-group-model`(五類收斂各含輸入順序對調案、深度、層、`1` 與 `'1'`).
+
+### R12.2 群組之版面與代理連線;樣式不入模型
+
+- **規則**:`buildGroupLayout(model, collapsedIds, env)` 由模型、收合集合與畫面矩形算出外框、頁籤、收合框、被隱藏之節點與連線、代理連線(同一對端點併為一條,`connIds` 列全部底層連線,D4);**與處理順序無關之三點**(2026-12-09 外審 F1、F3、F4、F5):①收合群組之成員之子流程子孫(`covered`)不以其他群組繪製外框或收合框、不被其他群組改接(端點由最外層之收合框代之);②宿主隱藏之節點不改接、宿主隱藏之連線不參與代理;③合成 id(代理、收合框)遇宿主已用者跳號(`env.conns`、`env.nodeById`);**只讀幾何鍵**(`groupsTitleFontSize`、`groupsTitlePosition`、`groupsBoxWidth`、`groupsBoxHeight`);色與線樣式只由 `GroupLayer.vue` 經 `groupStyle` 讀取,改色不重算模型、版面與子流程之場景;`groupsLineStyle` 只套外框,收合框為節點之替身,框線恆為實線(色、寬同外框;2026-12-09 外審 C-F4 補記).共用常數(`GROUP_TITLE_POSITIONS`、`NODE_CORNERS`)只定義於 `defaults.mjs` 一次;矩形一律經 `rect.mjs`(`bboxOf` / `growRect`;兩矩形之聯集即 `bboxOf([a, b])`,`groupModel` 內之 `unionOf` 為其別名,不另設 `unionRect`;2026-12-09 外審 C-F8 更正原載 `unionRect`);節點尺寸只經 `geometry.resolveNodeSize`(子流程之場景另有 `sizeOf`,群組沿用場景之 `rects`,不另算).
+- **單一擁有者**:`groupModel.buildGroupLayout`(版面)、`WFlowVue` computed `groupLayout`(唯一呼叫處)、`GroupLayer.vue`(繪製).
+- **盤點**:`git grep -nE "buildGroupLayout\(|groupLayout|groupStyle|GROUP_TITLE_POSITIONS|NODE_CORNERS" -- src`;`git grep -nE "groupsLine|groupsTitleColor|groupsTitleBorderColor|groupsTitleBackgroundColor|groupsBackgroundColor|groupsBoxBackgroundColor|groupsBoxTextColor" -- src/js/groupModel.mjs`(應為 0)
+- **測試**:`unit-group-scene`(GS7 為上列三點,各含順序對調);`unit-group-component`(改色不使 `groupLayout` / `subflowScene` 重算——限宿主原地改鍵;以新 `opt` 物件抽換時重建,契約 §15.11 第 5 項;K13 窄收合框不顯示節點數文字).
+
+### R12.3 代理連線不可選取、不可刪除、不入框選;`conn-click` 照發
+
+- **規則**:代理連線帶 `groupProxy: true` 與 `connIds`;**身分只以 `groupModel.isGroupProxy(c)` 判定**(`WeakSet` 記版面所建之物件;宿主之連線資料自帶 `groupProxy` 欄位者仍為一般連線,2026-12-09 外審 F18);`openConnInfoPopup(代理之 id)` 回 `false`(F17);`EdgeWrapper` 對其不顯示齒輪、轉折點、資訊 popup,不發 `conn-activate`;`WFlowVue.onConnClick` 對其不改選取,`conn-click` / `conn-double-click` / `conn-context-menu` / `conn-mouseenter|leave` 之 payload 加 `proxy: true` 與 `connIds`.框選只看節點,收合中之成員與收合框不入框選.
+- **盤點**:`git grep -nE "groupProxy|connIds|isGroupProxy" -- src`(讀 `.groupProxy` 判身分者應為 0;只在 `groupModel.mjs` 建立時寫入)
+- **測試**:`unit-group-component`(V1:多條底層連線不只留第一條、點擊不選取;K13:資訊 popup API、宿主資料帶 `groupProxy`);`unit-group-scene` GS7(`isGroupProxy`);E2E-069(含「無可見之 popup 容器」).
+
+### R12.4 頁籤為 affordance:不 `.stop`,不代表畫布
+
+- **規則**:頁籤之元素為 `.vue-flow__group-tab`,`hitTest` 歸為 `group-tab`(AFFORDANCE),畫布層之平移、框選、`pane-click`、`canvas-dblclick`、`pane-context-menu` 皆不處理;頁籤不得 `@mousedown.stop`(R3.1:讓 window 之 WPopup 互斥照常).收合框 `.vue-flow__group-box` 歸為 `canvas`.
+- **盤點**:`git grep -nE "group-tab|group-box" -- src`;`git grep -nE "@mousedown\.stop|@pointerdown\.stop" -- src`(站點全集仍只有 Handle 與 NodeBody 四角)
+- **測試**:`unit-group-component`(R3.1:頁籤 mousedown 冒泡至 window;不平移、不清選取).
+
+### R12.5 收合集合之唯一寫入點與選取清理
+
+- **規則**:`collapsedIds` 之唯一寫入點 `WFlowVue._setCollapsedGroupIds`(頁籤與五個公開方法共用;內部方法以底線前綴,不列 README 之公開方法表):取消手勢 → 寫入 → 剔除被隱藏之選取(節點與底層連線)→ 發 `group-expand-change`(`{ collapsedIds, changed }`)→ 選取有變動才發 `selection-change`.公開方法之必填參數型別不符回 `false`.集合以非預設狀態命名(子流程 `expandedIds`、群組 `collapsedIds`).**寫入點以外之兩條清理路徑**(2026-12-09 外審 F2、F7):①宿主改動 `opt.groups` 或節點而使選取被收合 → `groupLayout` 之 watcher 經 `pruneSelectionForGroups` 移除並發 `selection-change`;②失效群組之剔除只經 `_pruneCollapsedGroups`(`groupModel` watcher 與刪除後於 `elements-deleted` 之前同步呼叫共用).
+- **盤點**:`git grep -nE "_setCollapsedGroupIds\(|_pruneCollapsedGroups\(|pruneSelectionForGroups\(|group-expand-change|groupCollapsed" -- src`
+- **測試**:`unit-group-component`(K5、K13).
+
+### R12.6 刪除後就地清理 `nodeIds`(D3)
+
+- **規則**:`runDelete` 實際刪除節點後,`graphMutation.cleanGroupNodeIds(groups, deletedIds)` 就地移除各群組 `nodeIds` 內被刪之 id,回傳 `[{ id, nodeIds }]` 併入 `elements-deleted.groups`;群組本身不移除.**先記錄全部群組之移除再移除**(多個群組共用同一個 `nodeIds` 陣列時各列一筆,2026-12-09 外審 F10).
+- **盤點**:`git grep -nE "cleanGroupNodeIds" -- src`
+- **測試**:`unit-group-component`(D3;K13 共用陣列與順序對調);E2E-071.
+
+### R12.7 fitView 含群組之外框與頁籤(D2)
+
+- **規則**:`applyFit` 之範圍 = 節點範圍 ∪ `groupLayout` 之裝飾矩形(外框 + 頁籤、收合框 + 頁籤);給 `nodeIds` 時展開之群組只在全部成員皆在其內時納入,因收合而不可見之節點以最外層收合框代之.
+- **盤點**:`git grep -nE "withGroupDecor|repOfNode|\.decor\b" -- src`(`applyFit` 之範圍只經 `withGroupDecor`;2026-12-09 外審 C-F8 更正原載之盤點字串 `groupDecorRects|decorRects`,實作無此名)
+- **測試**:`unit-group-component`(D2);E2E-070.
+
+### R12.8 群組之 opt 鍵
+
+- **規則**:樣式 13 鍵與文字 3 鍵(`groupsExpandBtnTooltip` / `groupsCollapseBtnTooltip` / `groupsCountText`,kind `text`,`{name}` / `{n}` 佔位)皆登記於 `OPT_SPEC`、逐鍵 computed;數值鍵(kind `num`:有效數字,含數字字串;附下限)、色鍵(kind `color`:非空字串)、`groupsLineStyle`(kind `lineStyle`)、`groupsTitlePosition`(`enum`)、`groupsBoxWidth`(`'auto'` 或正數)之值域外由 `collectOptIssues` 依 §12 第 7 項告知;`CHECKED_PREFIXES` 加 `groups`(資料鍵 `groups` 除外);`opt.groups` 非陣列告知一次.預設文字只定義於 `OPT_SPEC`(R4.4).不另設 `GROUP_STYLE_*` 平行機制.
+- **盤點**:`git grep -nE "groups[A-Z][A-Za-z]+" -- src/js/resolveOpt.mjs`;`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).filter(k=>k.startsWith('groups')).length)"`(應為 16)
+- **測試**:`unit-resolve-opt`、`unit-settings-texts`、`unit-group-component`(V3:數字字串).
+
+### R12.9 預設路徑不建群組
+
+- **規則**:未給 `opt.groups` 或為空陣列時 `groupModel` / `groupLayout` 為 `null`,不渲染任何 `vue-flow__groups` 元素;R11.2 之結構守門(P6、P7)照舊.
+- **盤點**:`git grep -nE "groupModel|groupLayout" -- src/components/WFlowVue.vue`
+- **測試**:`unit-subflow-default-path` P6、P7(不變);`unit-group-component`(預設路徑);`unit-subflow-keeps-features`(場景 S0~S4 × 既有功能:節點之點擊、拖曳、縮放、雙擊開設定、資訊 popup、右鍵、移入移出、上鎖、建線、框選、刪除鍵、`panToNode`(F1~F12),連線之點擊、雙擊開設定、右鍵(C1~C3 起);於帶子流程／群組之圖中對畫面上看得到之每個節點與連線逐一驗,群組收合時只驗群組外者).
+
+### R12.10 `nodeInternals` 以 id 嚴格相等為鍵(`Map`)
+
+- **規則**:節點之量測尺寸 `WFlowVue.nodeInternals` 為 `Map`(id `1` 與 `'1'` 不共用一格);結構變動(新增、刪除)以新 `Map` 取代,既有項之尺寸更新取代該項;讀取一律 `.get(id)`.下游 `EdgeRenderer` / `EdgeWrapper` / `geometry.getOverlappingNodes` / `viewport.nodesBounds` / `stepRouting` / `edgePath` 皆收 `Map`.
+- **盤點**:`git grep -nE "nodeInternals\[|internals\[|ni\[" -- src`(應為 0)
+- **測試**:`unit-group-component`(I1:id `1` 與 `'1'` 之兩節點各有自己之尺寸;修前紅).
+
+---
+
 ## 8. 已知限制(設計限制,刻意不做)
 
 | 項目 | 依據 |
@@ -477,7 +545,9 @@
 | 捏合只縮放、不同時平移 | 契約 §8 |
 | 子流程:拖曳框內子節點時框身與外部連線端點不即時重排(放開後更新) | 契約 §14.9 第 1 項;審計 §7(A 輪不修) |
 | 子流程:外部連線不繞開展開之框(曲線、直線、step 皆不避障),框身蓋住其下之連線段 | 契約 §14.9 第 2 項;避障繞線屬 C 輪 |
-| 群組外框包含同層之展開框 | 屬 B 輪(群組),本輪無群組 |
+| 群組外框包含同層之展開框(設計事實) | 契約 §15.11 第 1 項;B 輪記錄,不修 |
+| 群組:拖曳一般節點時外框不隨 ghost 即時更新(放開後更新) | 契約 §15.11 第 2 項;B 輪不修 |
+| 群組:代理連線與外框不避障 | 契約 §15.11 第 3 項;C 輪 |
 
 ### 8.1 已知缺陷之處置紀錄
 

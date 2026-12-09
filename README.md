@@ -282,6 +282,50 @@ nodes: [
 
 **Known limitations**: after dragging or resizing a child changes the frame size, the frame re-centers its content, so the dragged node and its siblings may shift on release; connections from outside do not route around an expanded frame, and the opaque frame body hides the part of a connection that passes under it.
 
+## Groups
+
+`opt.groups` draws a dashed outline with a title tab around a set of nodes and lets the user collapse the set into one box. Groups only refer to nodes by id: the nodes stay in `opt.nodes` with their own `position`. Without `opt.groups` (or with an empty array), nothing changes (same DOM, events and rendering as before).
+
+```js
+groups: [
+    { id: 'G1', name: 'Preparation', nodeIds: ['a', 'b'] },
+    { id: 'G2', name: 'Checks', nodeIds: ['c'], parent: 'G1' }, // nested group
+],
+```
+
+- **Fields**: `id` (string or finite number; `1` and `'1'` are different groups), `name` (tab title; line breaks make more lines), `nodeIds` (direct member node ids; unknown ids are skipped), `parent` (id of the enclosing group; missing, `null` or `''` for top level).
+- **Expand / collapse**: groups start expanded and the state is not written to your data. Clicking a tab toggles its group. A collapsed group is drawn as one box (same center as its members, a few member thumbnails and a node count) and hides all its members, including nested groups and subflows.
+- **Connections to a collapsed group** are redrawn from or to the box (the outermost collapsed one). Connections with the same two ends after this are merged into one proxy connection. A proxy is drawn straight with the style of its first connection, without waypoints or label; it cannot be selected, deleted or box-selected, and has no info popup (`openConnInfoPopup` on its id returns `false`). Nodes and connections you hid yourself (`hidden: true`) are not redrawn to the box. Clicking it emits `conn-click` with `{ conn, event, proxy: true, connIds }`, where `connIds` lists every connection it stands for in `opt.conns` order (`conn-double-click`, `conn-context-menu`, `conn-mouseenter` / `conn-mouseleave` likewise).
+- **Methods** (a required argument of the wrong type returns `false`, nothing is thrown; each returns whether anything changed): `expandGroup(id)` (also expands collapsed enclosing groups), `collapseGroup(id)`, `expandGroupsToLevel(k)` (groups at depth ≤ `k` expanded, deeper ones collapsed; top-level groups have depth 1, `k` is an integer ≥ 0, `0` collapses all), `expandAllGroups()`, `collapseAllGroups()`, and `getCollapsedGroupIds()`.
+- **Event**: `group-expand-change` with `{ collapsedIds, changed: [{ id, expanded }] }`, once per change. If hidden members were selected, they are removed from the selection and `selection-change` is emitted once afterwards. The same happens on the next update when you change `opt.groups` so that a selected node ends up inside a collapsed group.
+- **Deleting nodes** removes their ids from every group's `nodeIds` in place (the same arrays you passed), before `elements-deleted`. When `opt.groups` is an array, `elements-deleted` carries `groups: [{ id, nodeIds }]` with the ids removed from each changed group (an empty array if none changed); without `opt.groups` the payload is as before. A group left without nodes stays in `opt.groups` and is simply not drawn; remove it yourself if you want to.
+- **fitView**: `fitView()` and `opt.fitViewOnInit` include the outlines, boxes and tabs on screen. With `fitView(padding, { nodeIds })`, an expanded group's outline counts only when all of its member nodes are listed; a listed node hidden in a collapsed group is replaced by that box. `panToNode(id)` on such a node pans to the box.
+- **Conflicting data** is resolved the same way whatever the order of `opt.groups` and `nodeIds`, with one `console.warn` per kind: a duplicate group id drops all groups with that id; a node listed by more than one group belongs to none; a group whose direct nodes are at different subflow levels is dropped; a `parent` that is missing, points to itself, forms a cycle or is at another level makes the group top-level. A non-array `opt.groups` is ignored with a warning.
+- A tab never starts a pan, box selection or drag, and clicking it does not emit `pane-click` or change the selection. In multi-select mode clicking a tab does nothing. The empty area inside an outline belongs to whatever is under it; a collapsed box behaves like the canvas.
+
+| Key | Default | Description |
+|---|---|---|
+| `opt.groupsLineWidth` | `1.3` | Border width of the outline and the collapsed box (≥ 0). |
+| `opt.groupsLineStyle` | `'dashed'` | Outline style: `'solid'`, `'dashed'`, `'dotted'` or a dash list such as `'6 4'`. The collapsed box stands in for its nodes, so its border is always solid (same color and width as the outline). |
+| `opt.groupsLineColor` | `'#8a94a0'` | Border color of the outline and the collapsed box. |
+| `opt.groupsBackgroundColor` | `'rgba(138,148,160,0.06)'` | Fill inside the outline. |
+| `opt.groupsTitleFontSize` | `12.5` | Tab font size (> 0). |
+| `opt.groupsTitleColor` | `'#3d4753'` | Tab text color. |
+| `opt.groupsTitleBorderColor` | `'#8a94a0'` | Tab border color. |
+| `opt.groupsTitleBackgroundColor` | `'#e9edf1'` | Tab background. |
+| `opt.groupsTitlePosition` | `'auto'` | `'auto'` / `'left'` (12px from the outline's left edge), `'center'` or `'right'`. |
+| `opt.groupsBoxBackgroundColor` | `'#f6f7f9'` | Collapsed box background. |
+| `opt.groupsBoxTextColor` | `'#5a6470'` | Collapsed box text color. |
+| `opt.groupsBoxWidth` | `'auto'` | Collapsed box width: `'auto'` (the most common width among nodes that are not hidden, larger one on a tie) or a positive number. |
+| `opt.groupsBoxHeight` | `46` | Collapsed box height (≥ 24). |
+| `opt.groupsExpandBtnTooltip` | `'Expand {name}'` | Tab tooltip and `aria-label` while collapsed; `{name}` is the group's `name`. |
+| `opt.groupsCollapseBtnTooltip` | `'Collapse {name}'` | Tab tooltip and `aria-label` while expanded. |
+| `opt.groupsCountText` | `'{n} nodes'` | Count in the collapsed box; `{n}` is the number of member nodes. Not shown when the box is too narrow for it. |
+
+Numeric keys also accept numeric strings (`'2'`). A value out of range falls back to the default with one `console.warn`; an unknown key starting with `groups` is reported the same way.
+
+**Known limitations**: proxy connections and outlines do not route around other nodes, outlines or boxes; while a node is being dragged the outline updates on release, not during the drag; an outline around an expanded subflow grows with its frame; groups cannot be dragged as a whole, and a collapsed box cannot start or receive a connection. Replacing the whole `opt` object (instead of changing a key on it) rebuilds the group layout and the subflow scene; the result is the same, only slower. Very deep nesting (thousands of levels) may exceed the JavaScript call stack.
+
 ## Breaking changes
 
 - **`deletable` is removed.** Nodes and connections can no longer be marked undeletable: the field is ignored, the settings form's delete button is never disabled, and the delete key and `deleteElements` / `deleteNodes` / `deleteConns` no longer report an `'excluded'` reason or an `excluded` list. Use `opt.funConfirmDeleting` to decide whether a deletion goes ahead.

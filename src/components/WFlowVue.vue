@@ -37,11 +37,21 @@
     <ViewportTransform
       :viewport="viewport"
     >
-      <!-- 第 0 層(最上層)之連線: 無子流程時即 opt.conns / opt.nodes 本身(§14.8); 容器元素不因有無子流程而換型(V4) -->
+      <!-- 第 0 層之群組外框與收合框(§15.9): 最上層連線之下(DOM 次序在前, 不設 z-index); 無群組時不渲染(§15.10) -->
+      <GroupLayer
+        v-if="groupLayer0"
+        part="body"
+        :layer="0"
+        :outline-list="groupLayer0.outlines"
+        :box-list="groupLayer0.boxes"
+        v-bind="groupLayerProps"
+      />
+
+      <!-- 第 0 層(最上層)之連線: 無子流程且無群組時即 opt.conns / opt.nodes 本身(§14.8); 容器元素不因有無子流程而換型(V4) -->
       <EdgeRenderer
         ref="edgeRenderer"
-        :conns="subflowScene ? subflowScene.connsByLayer[0] : conns"
-        :nodes="viewNodes"
+        :conns="edgeConns0"
+        :nodes="edgeNodes"
         :def-node="defNode"
         :def-conn="defConn"
         :node-internals="viewInternals"
@@ -82,11 +92,22 @@
         ref="edgeLayerRenderers"
         :key="'subflow-layer-' + k"
         :layer="k"
-        :conns="subflowScene.connsByLayer[k]"
+        :conns="groupLayout ? groupLayout.connsByLayer[k] : subflowScene.connsByLayer[k]"
         :conn-hosts="subflowScene.connHostById"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
         v-bind="edgeLayerProps"
         v-on="edgeLayerListeners"
+      />
+
+      <!-- 第 k ≥ 1 層(展開之框內)之群組外框與收合框: z-index = k × 10000 + 1(框身之上、框內連線之下, §15.9) -->
+      <GroupLayer
+        v-for="g in groupDeepLayers"
+        :key="'group-body-' + g.layer"
+        part="body"
+        :layer="g.layer"
+        :outline-list="g.outlines"
+        :box-list="g.boxes"
+        v-bind="groupLayerProps"
       />
 
       <NodeRenderer
@@ -138,6 +159,18 @@
         @node-activate="onNodeActivate"
       />
 
+      <!-- 群組之頁籤(affordance, §15.6): 繪於同層之節點之後(第 0 層 DOM 次序在節點之後; 第 k 層 z-index = k × 10000 + 3) -->
+      <GroupLayer
+        v-for="g in groupLayers"
+        :key="'group-controls-' + g.layer"
+        part="controls"
+        :layer="g.layer"
+        :outline-list="g.outlines"
+        :box-list="g.boxes"
+        v-bind="groupLayerProps"
+        @toggle="onGroupTabToggle"
+      />
+
       <ConnectionLine
         :state="connectionVisual"
         :type="defConnCreatingType"
@@ -184,10 +217,13 @@ import { isSide, oppositeSide, SOURCE_FALLBACK, TARGET_FALLBACK } from '../js/an
 import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defaults.mjs'
 import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
-import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep } from '../js/graphMutation.mjs'
-import { hasSubflow, buildSubflowTree, ancestorIds } from '../js/subflowTree.mjs'
+import { previewDelete, applyDelete, findDuplicateIds, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
+import { hasSubflow, buildSubflowTree, ancestorIds, descendantIds } from '../js/subflowTree.mjs'
 import { buildSubflowScene, toDataPoints, subflowLayerZ } from '../js/subflowScene.mjs'
-import { rectContains } from '../js/rect.mjs'
+import { hasGroups, buildGroupModel, buildGroupLayout, groupIssueMessages, modeWidth } from '../js/groupModel.mjs'
+import { groupLineDash } from '../js/groupStyle.mjs'
+import GroupLayer from './canvas/GroupLayer.vue'
+import { rectContains, bboxOf } from '../js/rect.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
 
@@ -470,6 +506,38 @@ import isenum from 'wsemi/src/isenum.mjs'
  * @event subflow-expand-change  展開狀態有改變時發出, payload { expandedIds, changed:[{ id, expanded }] };
  *   被隱藏者自選取移除, 選取有變動時其後再發 selection-change 一次; 進行中之手勢一律取消(不提交)。
  *
+ * ─── Group(群組; 契約見 spec/流程_互動契約.md §15)───
+ * opt.groups 以外框與頁籤標示一組節點, 可收合為一個收合框; 群組只以 id 引用節點, 不改節點之 position。未給或空陣列時行為、DOM 與事件皆與先前相同。
+ * 衝突(重複 id、節點屬多個群組、直屬節點跨層、parent 懸空/成環/不同層)收斂為較保守之解讀, 與輸入順序無關, 每類 console.warn 一次。
+ * 初始全部展開; 狀態由元件持有(不寫回宿主)。收合時連往成員之連線改接到最外層之收合框, 同一對端點併為一條代理連線:
+ * 不可選取、刪除、不入框選; conn-click 等事件之 payload 加 proxy:true 與 connIds(全部底層連線之 id)。
+ * 刪除節點時自各群組之 nodeIds 就地移除, elements-deleted 增 groups:[{ id, nodeIds }](未給 opt.groups 時不帶); 無節點之群組不自 opt.groups 移除。
+ * fitView 含外框、收合框與頁籤; fitView({ nodeIds }) 只納全部成員皆列入之外框; panToNode 之目標被收合時移至收合框之中心。
+ * @prop {Array}    [opt.groups]                          Groups: [{ id, name, nodeIds, parent }] (id: string or finite number; parent: id of the enclosing group)
+ * @prop {number}   [opt.groupsLineWidth=1.3]             Border width of the outline and the collapsed box (≥ 0; numeric strings accepted)
+ * @prop {string}   [opt.groupsLineStyle='dashed']        Outline style: 'solid' | 'dashed' | 'dotted' | dash list such as '6 4' (the collapsed box border is always solid)
+ * @prop {string}   [opt.groupsLineColor='#8a94a0']       Border color of the outline and the collapsed box
+ * @prop {string}   [opt.groupsBackgroundColor='rgba(138,148,160,0.06)'] Fill inside the outline
+ * @prop {number}   [opt.groupsTitleFontSize=12.5]        Tab font size (> 0)
+ * @prop {string}   [opt.groupsTitleColor='#3d4753']      Tab text color
+ * @prop {string}   [opt.groupsTitleBorderColor='#8a94a0']        Tab border color
+ * @prop {string}   [opt.groupsTitleBackgroundColor='#e9edf1']    Tab background
+ * @prop {string}   [opt.groupsTitlePosition='auto']      Tab position: 'auto' | 'left' | 'center' | 'right'
+ * @prop {string}   [opt.groupsBoxBackgroundColor='#f6f7f9']      Collapsed box background
+ * @prop {string}   [opt.groupsBoxTextColor='#5a6470']    Collapsed box text color
+ * @prop {number|string} [opt.groupsBoxWidth='auto']      Collapsed box width: 'auto' (most common width among nodes that are not hidden, larger on a tie) or a positive number
+ * @prop {number}   [opt.groupsBoxHeight=46]              Collapsed box height (≥ 24)
+ * @prop {string}   [opt.groupsExpandBtnTooltip='Expand {name}']     Tab title / aria-label while collapsed ({name} = group name)
+ * @prop {string}   [opt.groupsCollapseBtnTooltip='Collapse {name}'] Tab title / aria-label while expanded
+ * @prop {string}   [opt.groupsCountText='{n} nodes']     Count in the collapsed box ({n} = number of member nodes; not shown when the box is too narrow)
+ * @method expandGroup(id) → boolean             展開(收合中之上層群組一併展開); 有改變回 true; id 型別不符、不存在或非有效群組回 false
+ * @method collapseGroup(id) → boolean           收合(子群組之狀態保留)
+ * @method expandGroupsToLevel(k) → boolean      深度 ≤ k 者展開、> k 者收合(最上層深度 1; k 為 ≥ 0 之整數, 0 即全部收合)
+ * @method expandAllGroups() / collapseAllGroups() → boolean  有改變回 true
+ * @method getCollapsedGroupIds() → Array        目前收合之有效群組 id(依 opt.groups 之順序)
+ * @event group-expand-change  收合狀態有改變時發出, payload { collapsedIds, changed:[{ id, expanded }] };
+ *   被隱藏者自選取移除, 選取有變動時其後再發 selection-change 一次; 進行中之手勢一律取消(不提交)。
+ *
  * ─── Default Node ──────────────────────────────────────────
  * @prop {string}   [opt.defNodeShape='rectangle']        Default shape: 'rectangle' | 'diamond' | 'ellipse' | 'triangle-up' | ...
  * @prop {number}   [opt.defNodeWidth=100]                Default node width (px)
@@ -623,6 +691,7 @@ export default {
         EdgeRenderer,
         ConnectionLine,
         Controls,
+        GroupLayer,
     },
     props: {
         opt: {
@@ -668,7 +737,10 @@ export default {
             //SelectionBox自行依賴box, 拉框每步僅該元件重渲染, WFlowVue不重渲染(與dragPositions同一細粒度模式)
             selectionVisual: { box: null },
             selectionCrossedThreshold: false,
-            nodeInternals: {},
+            //節點之量測尺寸(裁示 8): Map 以 id 嚴格相等為鍵(數值 1 與字串 '1' 不共用); Vue 2 不觀察 Map 之內容, 故
+            //值為反應式之格 { width, height }(null = 未量測), 鍵隨 nodes 預建(同 dragPositions): 量測只改格之欄位(讀該格者細粒度更新),
+            //鍵集合改變(新增/刪除節點)才換新 Map(讀整個 Map 者更新)
+            nodeInternals: new Map(),
 
             // Interactive lock state (opt.locked sets the initial value only;
             // afterwards toggled via the Controls lock button)
@@ -725,6 +797,9 @@ export default {
             //子流程之展開狀態(§14.2; 元件持有, 不寫回宿主): 已展開之節點 id(初始全部收合)
             subflowExpanded: [],
 
+            //群組之收合狀態(§15.3; 元件持有, 不寫回宿主): 已收合之群組 id(初始全部展開)
+            groupCollapsed: [],
+
         }
     },
     watch: {
@@ -766,10 +841,18 @@ export default {
         nodes: {
             immediate: true,
             handler(ns) {
+                let addCells = null
                 for (const n of (ns || [])) {
                     if (!(n.id in this.dragPositions)) {
                         this.$set(this.dragPositions, n.id, null)
                     }
+                    if (n && !this.nodeInternals.has(n.id)) (addCells || (addCells = [])).push(n.id)
+                }
+                //量測格之鍵預建(一次換一個 Map): 節點首次渲染前備妥, 其後之量測只改格之欄位
+                if (addCells) {
+                    const m = new Map(this.nodeInternals)
+                    for (const id of addCells) m.set(id, this.newInternalsCell(null, null))
+                    this.nodeInternals = m
                 }
                 this.warnDuplicateIds('nodes', ns)
                 this.maybeDeferredInitialFit()
@@ -796,6 +879,19 @@ export default {
                 const keep = t ? ex.filter(id => (t.children.get(id) || []).length > 0) : []
                 if (keep.length !== ex.length) this.subflowExpanded = keep
             },
+        },
+        //群組之有效樹(§15.2): 各類收斂每實例告知一次; 收合集合剔除已非有效群組者(不發事件, §15.3)
+        groupModel: {
+            immediate: true,
+            handler(m) {
+                //opt.groups 非陣列之告知由 collectOptIssues(optIssues)負責, 宿主日後改為非陣列亦告知
+                this.warnOptIssues(groupIssueMessages(m))
+                this._pruneCollapsedGroups()
+            },
+        },
+        //宿主改動 opt.groups 或節點而使選取之節點或連線因群組收合不在畫面上者, 自選取移除(§15.3; 刪除鍵只刪看得到之選取)
+        groupLayout(g) {
+            if (g && this.pruneSelectionForGroups()) this.emitSelectionChange()
         },
         //跨層之連線不畫(§14.5), 每實例告知一次
         subflowCrossLevel: {
@@ -957,7 +1053,7 @@ export default {
                 //展開之框不量測 DOM(NodeWrapper.reportDimensions 略過框), 收合時之量測於展開期間不再更新(宿主改寬高、縮放取消前之預覽):
                 //框以宣告之寬高優先, 未宣告之軸才沿用收合時之量測(§14.3 W/H 之「節點寬/高」)
                 sizeOf: (n, asFrame) => {
-                    const live = ni[n.id]
+                    const live = ni.get(n.id)
                     if (!asFrame || !live) return resolveNodeSize(n, live, dn)
                     return resolveNodeSize(n, { width: declared(n.width) ? null : live.width, height: declared(n.height) ? null : live.height }, dn)
                 },
@@ -979,15 +1075,20 @@ export default {
                 viewPosOf: (id) => dp[id] || null,
             })
         },
-        //畫面上之節點與其尺寸: 無子流程時即 opt.nodes / nodeInternals 本身(identity 不變)
+        //畫面上之節點與其尺寸: 無子流程且無群組收合時即 opt.nodes / nodeInternals 本身(identity 不變);
+        //群組收合之成員(與其子流程之子孫)不在畫面上(§15.4), 由收合框代之(收合框只供連線端點, 見 edgeNodes)
         viewNodes() {
-            return this.subflowScene ? this.subflowScene.nodes : this.nodes
+            const base = this.subflowScene ? this.subflowScene.nodes : this.nodes
+            const g = this.groupLayout
+            if (!g || !g.hiddenNodes.size) return base
+            return base.filter(n => !g.hiddenNodes.has(n.id))
         },
+        //量測尺寸(Map, 以 id 嚴格相等為鍵, 裁示 8): 展開之框以框之尺寸
         viewInternals() {
             const s = this.subflowScene
             if (!s || s.frames.size === 0) return this.nodeInternals
-            const r = { ...this.nodeInternals }
-            for (const [id, f] of s.frames) r[id] = { width: f.width, height: f.height }
+            const r = new Map(this.nodeInternals)
+            for (const [id, f] of s.frames) r.set(id, { width: f.width, height: f.height })
             return r
         },
         //節點 id → { count, frame, host }(Map, 以 id 嚴格相等為鍵; 只列有子節點者、展開之框與場景副本; 無子流程時為 null)
@@ -1016,7 +1117,7 @@ export default {
         //圖層之 EdgeRenderer 共用之 props(第 0 層者於模板逐一給定, 不經此物件)
         edgeLayerProps() {
             return {
-                nodes: this.viewNodes,
+                nodes: this.edgeNodes,
                 defNode: this.defNode,
                 defConn: this.defConn,
                 nodeInternals: this.viewInternals,
@@ -1053,6 +1154,117 @@ export default {
                 'conn-waypoint-start': this.onConnWaypointStart,
                 'conn-waypoint-end': this.onConnWaypointEnd,
             }
+        },
+
+        // --- 群組(§15) ---
+        //有效之群組樹: 未給/空陣列/非陣列為 null(預設路徑不建模型, §15.10); 只讀 opt.groups、節點 id 與子流程之層(不讀樣式與位置)
+        groupModel() {
+            const gs = this.opt.groups
+            if (!hasGroups(gs)) return null
+            const t = this.subflowTree
+            const levelOf = t ? (id) => (t.parentOf.has(id) ? t.parentOf.get(id) : null) : null
+            return buildGroupModel(gs, this.nodes, levelOf)
+        },
+        //節點 id → 節點(Map, 嚴格相等; 只在有群組時建立)
+        groupNodeById() {
+            if (!this.groupModel) return null
+            const m = new Map()
+            for (const n of this.nodes) if (n) m.set(n.id, n)
+            return m
+        },
+        //收合框之寬('auto' = 節點寬度之眾數, 同數取大; §15.4)
+        groupBoxWidth() {
+            const v = this.groupsBoxWidth
+            if (v !== 'auto') return v
+            const ni = this.nodeInternals
+            const dn = this.defNode
+            return modeWidth(this.nodes.filter(n => n && !n.hidden).map(n => resolveNodeSize(n, ni.get(n.id), dn).width), resolveNodeSize(null, null, dn).width)
+        },
+        //群組之版面(外框、頁籤、收合框、被隱藏者、代理連線): 只讀幾何(字級、頁籤位置、收合框寬高), 改色不重算(R12.2);
+        //節點拖曳中之 ghost 不讀(外框以放開後之位置更新, §15.11 第 2 項)
+        groupLayout() {
+            const m = this.groupModel
+            if (!m || !m.list.length) return null
+            const s = this.subflowScene
+            const t = this.subflowTree
+            const byId = this.groupNodeById
+            const ni = this.nodeInternals
+            const dn = this.defNode
+            const rectOf = (id) => {
+                const n = byId.get(id)
+                if (!n || n.hidden) return null
+                if (s) return s.visible.has(id) ? (s.rects.get(id) || null) : null
+                if (!n.position) return null
+                const z = resolveNodeSize(n, ni.get(id), dn)
+                return { x: n.position.x, y: n.position.y, w: z.width, h: z.height }
+            }
+            return buildGroupLayout(m, this.groupCollapsed, {
+                rectOf,
+                levelLayer: (lv) => (s ? (s.layerOf.get(lv) || 0) : 0),
+                descendantsOf: (id) => (t && t.hasHierarchy ? descendantIds(t, [id]) : []),
+                nodeById: (id) => byId.get(id),
+                conns: this.conns,
+                connsByLayer: s ? s.connsByLayer : [this.conns],
+                fontSize: this.groupsTitleFontSize,
+                titlePosition: this.groupsTitlePosition,
+                boxWidth: this.groupBoxWidth,
+                boxHeight: this.groupsBoxHeight,
+            })
+        },
+        //各圖層之外框與收合框([{ layer, outlines, boxes }]; 只列有內容之層)
+        groupLayers() {
+            const g = this.groupLayout
+            if (!g) return []
+            const by = new Map()
+            const slot = (k) => {
+                if (!by.has(k)) by.set(k, { layer: k, outlines: [], boxes: [] })
+                return by.get(k)
+            }
+            for (const o of g.outlines) slot(o.layer).outlines.push(o)
+            for (const b of g.boxes) slot(b.layer).boxes.push(b)
+            return [...by.values()].sort((a, b) => a.layer - b.layer)
+        },
+        groupLayer0() {
+            const l = this.groupLayers[0]
+            return l && l.layer === 0 ? l : null
+        },
+        groupDeepLayers() {
+            return this.groupLayers.filter(l => l.layer > 0)
+        },
+        //群組之繪製樣式(色、線; 不影響版面)與文字: 經 GroupLayer 下傳
+        groupLayerProps() {
+            const d = groupLineDash(this.groupsLineStyle, this.groupsLineWidth)
+            return {
+                groupStyle: {
+                    backgroundColor: this.groupsBackgroundColor,
+                    lineColor: this.groupsLineColor,
+                    lineWidth: this.groupsLineWidth,
+                    lineDasharray: d.dasharray,
+                    lineCap: d.cap,
+                    boxBackgroundColor: this.groupsBoxBackgroundColor,
+                    boxTextColor: this.groupsBoxTextColor,
+                    titleFontSize: this.groupsTitleFontSize,
+                    titleColor: this.groupsTitleColor,
+                    titleBorderColor: this.groupsTitleBorderColor,
+                    titleBackgroundColor: this.groupsTitleBackgroundColor,
+                },
+                defNode: this.defNode,
+                expandBtnTooltipText: this.groupsExpandBtnTooltip,
+                collapseBtnTooltipText: this.groupsCollapseBtnTooltip,
+                countText: this.groupsCountText,
+            }
+        },
+        //連線端點之查找用節點: 畫面上之節點 + 收合框(合成節點); 無群組時即 viewNodes
+        edgeNodes() {
+            const g = this.groupLayout
+            if (!g || !g.boxNodes.length) return this.viewNodes
+            return this.viewNodes.concat(g.boxNodes)
+        },
+        //各層之連線(群組收合改接後者); 無群組時同子流程之場景(無子流程時第 0 層即 opt.conns)
+        edgeConns0() {
+            const g = this.groupLayout
+            if (g) return g.connsByLayer[0]
+            return this.subflowScene ? this.subflowScene.connsByLayer[0] : this.conns
         },
     },
     methods: {
@@ -1132,10 +1344,29 @@ export default {
             if (!this.nodeById(conn.from) || !this.nodeById(conn.to)) return
             this.conns.push(conn)
         },
+        //量測格(反應式之 { width, height }): Vue 2 之 Vue.observable(經實例之 $options._base 取得建構子, 元件不 import vue)
+        newInternalsCell(width, height) {
+            return this.$options._base.observable({ width, height })
+        },
+        //寫入量測尺寸: 既有之格只改欄位(細粒度); 尚無格者(鍵未預建)才換新 Map
         updateNodeInternals(id, internals) {
-            let existing = this.nodeInternals[id]
-            if (existing && existing.width === internals.width && existing.height === internals.height) return
-            this.$set(this.nodeInternals, id, internals)
+            const w = internals ? internals.width : null
+            const h = internals ? internals.height : null
+            const c = this.nodeInternals.get(id)
+            if (c) {
+                if (c.width === w && c.height === h) return
+                c.width = w
+                c.height = h
+                return
+            }
+            const m = new Map(this.nodeInternals)
+            m.set(id, this.newInternalsCell(w, h))
+            this.nodeInternals = m
+        },
+        //量測尺寸之快照(縮放取消之還原用; 格會被就地改寫, 不可存參照); 未量測者為 null
+        snapshotInternals(id) {
+            const c = this.nodeInternals.get(id)
+            return c && (c.width !== null || c.height !== null) ? { width: c.width, height: c.height } : null
         },
         setViewport({ x, y, zoom }) {
             if (x !== undefined) this.viewport.x = x
@@ -1238,12 +1469,14 @@ export default {
             this.$emit('pane-click', event)
         },
         onCanvasContextMenu(event) {
-            //工具列(panel)上之右鍵不代表畫布(affordance 不代表宿主, spec §3); 節點/邊自身已 .stop 不會到此
-            if (classifyHit(event.target, this.$el) === 'panel') return
+            //工具列(panel)、群組頁籤(group-tab, §15.6)上之右鍵不代表畫布(affordance 不代表宿主, spec §3); 節點/邊自身已 .stop 不會到此
+            const kind = classifyHit(event.target, this.$el)
+            if (kind === 'panel' || kind === 'group-tab') return
             this.$emit('pane-context-menu', event)
         },
         onCanvasDblClick(event) {
-            if (classifyHit(event.target, this.$el) === 'panel') return
+            const kind = classifyHit(event.target, this.$el)
+            if (kind === 'panel' || kind === 'group-tab') return
             // Calculate flow-space position from the click
             const rect = this.$refs.canvas.getContainerRect()
             if (!rect) return
@@ -1461,15 +1694,16 @@ export default {
             const s = this.subflowScene
             this._resizeOffset = (s && node) ? (s.offsets.get(node.id) || null) : null
             //縮放預覽會寫入 nodeInternals(onNodeResize); 取消時還原為開始前之量測——節點若隨即畫成框(場景改變取消縮放)即不再量測, 預覽尺寸會殘留
-            this._resizeInternals = node ? { id: node.id, prev: this.nodeInternals[node.id] || null } : null
+            this._resizeInternals = node ? { id: node.id, prev: this.snapshotInternals(node.id) } : null
         },
         onNodeResizeCancel({ nodeId }) {
             this._resizeOffset = null
             const ri = this._resizeInternals
             this._resizeInternals = null
             if (ri && ri.id === nodeId) {
+                //開始前未量測者回復為未量測(格保留, 欄位為 null: 尺寸回到宣告值)
                 if (ri.prev) this.updateNodeInternals(nodeId, ri.prev)
-                else if (nodeId in this.nodeInternals) this.$delete(this.nodeInternals, nodeId)
+                else if (this.nodeInternals.has(nodeId)) this.updateNodeInternals(nodeId, { width: null, height: null })
             }
             if (nodeId in this.dragPositions) this.dragPositions[nodeId] = null
             this.endGesture('resize')
@@ -1668,7 +1902,7 @@ export default {
             this.connectionVisual.active = true
 
             //起點 = 出發邊之連接點(與把手渲染同一 fraction 基準)
-            const pos = getHandlePosition(node, payload.handlePosition, this.viewInternals[payload.nodeId] || {}, this.defNode)
+            const pos = getHandlePosition(node, payload.handlePosition, this.viewInternals.get(payload.nodeId) || {}, this.defNode)
             this.connectionVisual.fromX = pos.x
             this.connectionVisual.fromY = pos.y
             this.connectionVisual.fromPosition = payload.handlePosition
@@ -1858,8 +2092,14 @@ export default {
         onNodeMouseLeave({ node, event }) {
             this.$emit('node-mouseleave', { node, event })
         },
-        onConnClick({ conn, event }) {
+        onConnClick(payload) {
+            const { conn, event } = payload
             if (!this.elementsSelectable) return
+            //代理連線(§15.5, D4): 不可選取, conn-click 照發(帶 proxy 與 connIds)
+            if (payload.proxy) {
+                this.$emit('conn-click', this.connEventPayload(payload))
+                return
+            }
             //連線不參與多選鍵之複選: 按住多選鍵點連線時不變更任何選取(不加入亦不移除), 單擊路徑維持原樣
             if (this.isMultiSelectActive) {
                 this.$emit('conn-click', { conn, event })
@@ -1877,11 +2117,20 @@ export default {
         onConnContextMenu(payload) {
             this.$emit('conn-context-menu', payload)
         },
-        onConnMouseEnter({ conn, event }) {
-            this.$emit('conn-mouseenter', { conn, event })
+        onConnMouseEnter(payload) {
+            this.$emit('conn-mouseenter', this.connEventPayload(payload))
         },
-        onConnMouseLeave({ conn, event }) {
-            this.$emit('conn-mouseleave', { conn, event })
+        onConnMouseLeave(payload) {
+            this.$emit('conn-mouseleave', this.connEventPayload(payload))
+        },
+        //連線事件之對外 payload: { conn, event }; 代理連線另帶 proxy: true 與 connIds(§15.5)
+        connEventPayload(p) {
+            const r = { conn: p.conn, event: p.event }
+            if (p.proxy) {
+                r.proxy = true
+                r.connIds = p.connIds
+            }
+            return r
         },
         onConnSettingsClick(payload) {
             this.$emit('conn-settings-click', payload)
@@ -2095,6 +2344,10 @@ export default {
 
             //提交(以 id 重新解析後 splice)
             const removed = applyDelete(graph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
+            //群組之 nodeIds 就地清理(§15.7, D3; 於 elements-deleted 之前): 未給 opt.groups(非陣列)時不清理、payload 不帶 groups
+            const groupsCleaned = Array.isArray(this.opt.groups) ? cleanGroupNodeIds(this.opt.groups, removed.nodes.map(n => n.id)) : null
+            //因此不再為有效群組者當下即自收合集合移除(不等下一輪 watcher; 宿主於 elements-deleted 內補回成員者視為新群組, 預設展開)
+            if (groupsCleaned && groupsCleaned.length) this._pruneCollapsedGroups()
             this.cleanupAfterDelete(removed, { selection: opt.selection || 'ids' })
 
             //type 變更路徑: 被移除之邊全部歸因於該節點(直接指定之 connIds 於 previewDelete 不算連帶)
@@ -2103,6 +2356,7 @@ export default {
                 plan.cascades = [{ nodeId: opt.cascadeNodeId, connIds: removed.conns.map(c => c.id) }]
             }
             const payload = this.buildDeletedPayload(plan, removed, from)
+            if (groupsCleaned) payload.groups = groupsCleaned
             //所有入口同一事件序列: 僅對實際變動之集合發 update:*, 最後發 elements-deleted
             if (removed.nodes.length > 0) this.emitNodesUpdate()
             if (removed.conns.length > 0) this.emitConnsUpdate()
@@ -2116,10 +2370,15 @@ export default {
             const nodeIds = new Set(removed.nodes.map(n => n.id))
             const connIds = new Set(removed.conns.map(c => c.id))
             this.pruneSelectionAfterDelete(nodeIds, connIds, opt && opt.selection)
+            let ni = null
             for (const id of nodeIds) {
-                if (id in this.nodeInternals) this.$delete(this.nodeInternals, id)
+                if (this.nodeInternals.has(id)) {
+                    if (!ni) ni = new Map(this.nodeInternals)
+                    ni.delete(id)
+                }
                 if (id in this.dragPositions) this.$delete(this.dragPositions, id)
             }
+            if (ni) this.nodeInternals = ni
             this.cancelGesturesForDeleted(nodeIds)
         },
         //選取清理: mode 'clear' 全清, 否則只剔除被刪者(保留其餘選取)
@@ -2278,7 +2537,7 @@ export default {
                 const ids = new Set(s ? req.nodeIds.map(id => s.upVisible(id)).filter(id => id !== null) : req.nodeIds)
                 ns = ns.filter(n => n && ids.has(n.id))
             }
-            const bounds = nodesBounds(ns, this.viewInternals, this.defNode)
+            const bounds = this.withGroupDecor(nodesBounds(ns, this.viewInternals, this.defNode), req.nodeIds)
             if (!bounds) return false
             const maxZoom = req.maxZoom === null ? this.zoomMax : Math.min(req.maxZoom, this.zoomMax)
             const vp = computeFitView(bounds, this.containerSize(), { padding: req.padding, maxZoom })
@@ -2287,6 +2546,32 @@ export default {
             //動畫進行中之 fit 請求(圖台尺寸改變時據以重算); 動畫結束或被取消即清除
             if (duration > 0) this._fitAnim = { req, end: Date.now() + duration }
             return true
+        },
+        //fit 之範圍併入群組之外框、收合框與其頁籤(§15.8, D2): 未給 nodeIds 時全部; 給了時——收合框: 其成員有任一在 nodeIds 內
+        //(因收合而不可見者以最外層之收合框代之); 外框: 其全部成員節點皆在 nodeIds 內才納入(只含部分者不納入)
+        withGroupDecor(bounds, nodeIds) {
+            const g = this.groupLayout
+            if (!g || !g.decor.length) return bounds
+            const want = nodeIds ? new Set(nodeIds) : null
+            const boxIds = new Set()
+            if (want) for (const id of want) if (g.repOfNode.has(id)) boxIds.add(g.repOfNode.get(id))
+            const rs = []
+            for (const d of g.decor) {
+                if (!want) rs.push(d.rect)
+                else if (d.kind === 'box') {
+                    if (boxIds.has(d.boxId)) rs.push(d.rect)
+                }
+                else if (d.leaves.length && d.leaves.every(id => want.has(id))) rs.push(d.rect)
+            }
+            const u = bboxOf(rs)
+            if (!u) return bounds
+            if (!bounds) return { minX: u.x, minY: u.y, maxX: u.x + u.w, maxY: u.y + u.h }
+            return {
+                minX: Math.min(bounds.minX, u.x),
+                minY: Math.min(bounds.minY, u.y),
+                maxX: Math.max(bounds.maxX, u.x + u.w),
+                maxY: Math.max(bounds.maxY, u.y + u.h),
+            }
         },
         //視口移至 target(fitView / panToNode 共用): duration > 0 以 easeInOutCubic 逐幀內插, 否則即刻;
         //開始前取消進行中之視口動畫, 結束時發 viewport-change 並呼叫 onDone
@@ -2359,7 +2644,14 @@ export default {
                 const v = vid === null ? null : s.viewById.get(vid)
                 if (v) node = v
             }
-            let { width: w, height: h } = resolveNodeSize(node, this.viewInternals[node.id], this.defNode)
+            //群組(§15.8): 因群組收合而不可見者移至其最外層之收合框之中心
+            const g = this.groupLayout
+            if (g && g.repOfNode.has(nodeId)) {
+                const bid = g.repOfNode.get(nodeId)
+                const bn = g.boxNodes.find(b => b.id === bid)
+                if (bn) node = bn
+            }
+            let { width: w, height: h } = resolveNodeSize(node, this.viewInternals.get(node.id), this.defNode)
             let zoom = opt.zoom !== undefined ? opt.zoom : this.viewport.zoom
             let duration = opt.duration !== undefined ? opt.duration : 400
             let target = computeCenterView({ x: node.position.x + w / 2, y: node.position.y + h / 2 }, this.containerSize(), zoom)
@@ -2518,6 +2810,112 @@ export default {
             }
             return changed
         },
+
+        // --- 群組之展開與收合(§15.3) ---
+        //是否為有效群組(有節點者)
+        isEffectiveGroup(id) {
+            const m = this.groupModel
+            return !!m && (typeof id === 'string' || typeof id === 'number') && m.byId.has(id)
+        },
+        //頁籤(GroupLayer 之 toggle): 收合中者展開, 展開中者收合; 複選模式不切換(§15.3)
+        onGroupTabToggle({ id }) {
+            if (this.isMultiSelectActive) return
+            if (this.groupCollapsed.indexOf(id) >= 0) this.expandGroup(id)
+            else this.collapseGroup(id)
+        },
+        //展開 id; 收合中之上層群組一併展開。回傳是否有改變; 參數不符或非有效群組回 false
+        expandGroup(id) {
+            if (!this.isEffectiveGroup(id)) return false
+            const m = this.groupModel
+            const chain = []
+            for (let cur = id; cur !== null && cur !== undefined; cur = m.byId.get(cur).parent) chain.push(cur)
+            const drop = new Set(chain.filter(k => this.groupCollapsed.indexOf(k) >= 0))
+            if (!drop.size) return false
+            this._setCollapsedGroupIds(this.groupCollapsed.filter(k => !drop.has(k)), [...drop].reverse().map(k => ({ id: k, expanded: true })))
+            return true
+        },
+        //收合 id(其子群組之狀態保留)
+        collapseGroup(id) {
+            if (!this.isEffectiveGroup(id)) return false
+            if (this.groupCollapsed.indexOf(id) >= 0) return false
+            this._setCollapsedGroupIds([...this.groupCollapsed, id], [{ id, expanded: false }])
+            return true
+        },
+        //深度 ≤ k 者展開、> k 者收合(k 為 ≥ 0 之整數; 0 即全部收合)
+        expandGroupsToLevel(k) {
+            if (typeof k !== 'number' || !Number.isInteger(k) || k < 0) return false
+            const m = this.groupModel
+            if (!m) return false
+            const cur = new Set(this.groupCollapsed)
+            const next = []
+            const changed = []
+            for (const id of m.list) {
+                const want = m.byId.get(id).depth > k
+                if (want) next.push(id)
+                if (want !== cur.has(id)) changed.push({ id, expanded: !want })
+            }
+            if (!changed.length) return false
+            this._setCollapsedGroupIds(next, changed)
+            return true
+        },
+        expandAllGroups() {
+            const ids = this.getCollapsedGroupIds()
+            if (!ids.length) return false
+            this._setCollapsedGroupIds([], ids.map(id => ({ id, expanded: true })))
+            return true
+        },
+        collapseAllGroups() {
+            const m = this.groupModel
+            if (!m) return false
+            const cur = new Set(this.groupCollapsed)
+            const add = m.list.filter(id => !cur.has(id))
+            if (!add.length) return false
+            this._setCollapsedGroupIds([...this.groupCollapsed, ...add], add.map(id => ({ id, expanded: false })))
+            return true
+        },
+        //目前收合之有效群組 id(依 opt.groups 之順序; 含因上層收合而暫不可見者)
+        getCollapsedGroupIds() {
+            const m = this.groupModel
+            if (!m || !this.groupCollapsed.length) return []
+            const cur = new Set(this.groupCollapsed)
+            return m.list.filter(id => cur.has(id))
+        },
+        //收合集合之唯一寫入點(內部方法, 底線前綴不列 README; 頁籤與五個公開方法共用; 次序同 setSubflowExpanded, §15.3):
+        //取消手勢 → 寫入 → 被隱藏之節點與底層連線自選取移除 → group-expand-change → 選取有變動才發 selection-change
+        _setCollapsedGroupIds(next, changed) {
+            this.cancelGesturesForSceneChange()
+            this.groupCollapsed = next
+            const selChanged = this.pruneSelectionForGroups()
+            this.$emit('group-expand-change', { collapsedIds: this.getCollapsedGroupIds(), changed })
+            if (selChanged) this.emitSelectionChange()
+        },
+        //收合集合剔除已非有效群組者(不發事件, §15.3); 宿主抽換 opt.groups 與刪除後之清理共用
+        _pruneCollapsedGroups() {
+            const cur = this.groupCollapsed
+            if (!cur.length) return
+            const m = this.groupModel
+            const keep = m ? cur.filter(id => m.byId.has(id)) : []
+            if (keep.length !== cur.length) this.groupCollapsed = keep
+        },
+        //群組收合而不在畫面上之節點與連線(底層連線之端點被收合)自選取移除; 回傳選取是否有變動
+        pruneSelectionForGroups() {
+            const g = this.groupLayout
+            if (!g) return false
+            let changed = false
+            for (let i = this.selectedNodes.length - 1; i >= 0; i--) {
+                if (g.hiddenNodes.has(this.selectedNodes[i])) {
+                    this.selectedNodes.splice(i, 1)
+                    changed = true
+                }
+            }
+            for (let i = this.selectedConns.length - 1; i >= 0; i--) {
+                if (g.hiddenConns.has(this.selectedConns[i])) {
+                    this.selectedConns.splice(i, 1)
+                    changed = true
+                }
+            }
+            return changed
+        },
     },
 }
 </script>
@@ -2622,5 +3020,9 @@ export default {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
+}
+/* 群組頁籤兼為群組之標籤, 複選模式仍顯示, 但點擊不切換(§15.3): 游標不承諾可點 */
+.vue-flow--multiselecting .vue-flow__group-tab {
+  cursor: default;
 }
 </style>

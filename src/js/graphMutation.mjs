@@ -177,6 +177,38 @@ export function findDuplicateIds(list) {
 }
 
 /**
+ * 刪除後就地清理群組之 nodeIds(契約 §15.7, 業主裁示 D3): 自各群組之 nodeIds 移除被刪之節點 id(重複者一併移除),
+ * 群組本身不移除(無節點之群組依 §15.2 不繪製). 只動陣列內容(splice), 不換陣列物件.
+ * @param {Array} groups opt.groups
+ * @param {Array} deletedNodeIds 實際被刪之節點 id
+ * @returns {Array<{id:any, nodeIds:Array}>} 有變動之群組(依 groups 之順序)與其被移除之 id(依原本在 nodeIds 之順序)
+ */
+export function cleanGroupNodeIds(groups, deletedNodeIds) {
+    const out = []
+    if (!Array.isArray(groups) || !deletedNodeIds || deletedNodeIds.length === 0) return out
+    const del = new Set(deletedNodeIds)
+    //先記錄全部群組之移除, 再移除: 多個群組共用同一個 nodeIds 陣列時, 各群組皆依其原本內容列出(與群組之順序無關)
+    const arrays = new Set()
+    for (const g of groups) {
+        if (!g || typeof g !== 'object' || !Array.isArray(g.nodeIds)) continue
+        const ids = g.nodeIds
+        const removed = []
+        for (let i = 0; i < ids.length; i++) {
+            if (del.has(ids[i])) removed.push(ids[i])
+        }
+        if (removed.length === 0) continue
+        arrays.add(ids)
+        out.push({ id: g.id, nodeIds: removed })
+    }
+    for (const ids of arrays) {
+        for (let i = ids.length - 1; i >= 0; i--) {
+            if (del.has(ids[i])) ids.splice(i, 1)
+        }
+    }
+    return out
+}
+
+/**
  * 深複製快照(與內部狀態脫鉤): 事件為歷史紀錄, 不得因後續畫布變動而失真, 亦防宿主改動事件物件汙染內部。
  * 採 JSON 往返(與 getFlowData 同策略): 函式/undefined 欄位不保留。
  */
