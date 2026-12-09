@@ -55,10 +55,10 @@
         :def-node="defNode"
         :def-conn="defConn"
         :node-internals="viewInternals"
+        :routes="sceneRouting ? sceneRouting.routes : null"
         :selected-conn-ids="selectedConns"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
         :info-enabled="connsInfoPopupEnabled"
-        :interactive="elementsSelectable"
         :locked="locked"
         :settings-popup-background-color="settingsPopupBackgroundColor"
         :settings-popup-text-color="settingsPopupTextColor"
@@ -92,7 +92,7 @@
         ref="edgeLayerRenderers"
         :key="'subflow-layer-' + k"
         :layer="k"
-        :conns="groupLayout ? groupLayout.connsByLayer[k] : subflowScene.connsByLayer[k]"
+        :conns="edgeConnLayers[k] || []"
         :conn-hosts="subflowScene.connHostById"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
         v-bind="edgeLayerProps"
@@ -207,7 +207,8 @@ import NodeRenderer from './nodes/NodeRenderer.vue'
 import EdgeRenderer from './edges/EdgeRenderer.vue'
 import ConnectionLine from './edges/ConnectionLine.vue'
 import Controls from './ui/Controls.vue'
-import { getHandlePosition, getOverlappingNodes, snapPosition, clampPosition, resolveNodeSize } from '../js/geometry.mjs'
+import { getHandlePosition, getOverlappingNodes, snapPosition, clampPosition, resolveNodeSize, nodeRectOf } from '../js/geometry.mjs'
+import { routeScene } from '../js/sceneRouting.mjs'
 import { generateId } from '../js/graph.mjs'
 import { crossedThreshold, isFromMouse } from '../js/domGesture.mjs'
 import { nodesBounds, resolveContainerSize, computeFitView, resolvePadding, screenToFlow, clientToLocal, zoomAroundPoint, clampZoom, computeCenterView, recenterForResize, easeInOutCubic } from '../js/viewport.mjs'
@@ -227,6 +228,36 @@ import GroupLayer from './canvas/GroupLayer.vue'
 import { rectContains, bboxOf } from '../js/rect.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
+
+//各實例最近一次於非拖曳中算得之繞線結果(拖曳中沿用, §17.7); 不放 data, 不觸發重繪
+const routingAtRest = new WeakMap()
+
+//場景繞線(§17; 由 computed sceneRouting 呼叫, 讀取之反應式資料即其依賴): 無子流程且無群組時 null(預設路徑, §17.8)
+function routeSceneOf(vm) {
+    const s = vm.subflowScene
+    const g = vm.groupLayout
+    if (!s && !g) return null
+    const t = vm.subflowTree
+    const parentOf = s && t ? t.parentOf : null
+    const boxLayer = g ? new IdMap(g.boxes.map(b => [b.boxId, b.layer])) : null
+    return routeScene({
+        layers: g ? g.connsByLayer : s.connsByLayer,
+        nodes: vm.edgeNodes,
+        internals: vm.viewInternals,
+        defNode: vm.defNode,
+        defConn: vm.defConn,
+        //節點所在之層之圖層: 最上層 0, 展開之框 P 內為 P 之圖層; 收合框為其群組之層
+        layerOfNode: (n) => {
+            if (n.groupBox) return (boxLayer && boxLayer.get(n.id)) || 0
+            if (!parentOf) return 0
+            const p = parentOf.get(n.id)
+            return (p === null || p === undefined) ? 0 : (s.layerOf.get(p) || 0)
+        },
+        boxes: g ? g.boxes : [],
+        outlines: g ? g.outlines : [],
+        frames: s ? s.frames : null,
+    })
+}
 
 /**
  * WFlowVue — Vue 2 flow/graph editor component.
@@ -1144,9 +1175,9 @@ export default {
                 defNode: this.defNode,
                 defConn: this.defConn,
                 nodeInternals: this.viewInternals,
+                routes: this.sceneRouting ? this.sceneRouting.routes : null,
                 selectedConnIds: this.selectedConns,
                 infoEnabled: this.connsInfoPopupEnabled,
-                interactive: this.elementsSelectable,
                 locked: this.locked,
                 settingsPopupBackgroundColor: this.settingsPopupBackgroundColor,
                 settingsPopupTextColor: this.settingsPopupTextColor,
@@ -1216,8 +1247,8 @@ export default {
                 if (!n || n.hidden) return null
                 if (s) return s.visible.has(id) ? (s.rects.get(id) || null) : null
                 if (!n.position) return null
-                const z = resolveNodeSize(n, ni.get(id), dn)
-                return { x: n.position.x, y: n.position.y, w: z.width, h: z.height }
+                //節點矩形之單一來源(§17.4; 繞線之障礙同此)
+                return nodeRectOf(n, ni.get(id), dn)
             }
             return buildGroupLayout(m, this.groupCollapsed, {
                 rectOf,
@@ -1285,9 +1316,23 @@ export default {
         },
         //各層之連線(群組收合改接後者); 無群組時同子流程之場景(無子流程時第 0 層即 opt.conns)
         edgeConns0() {
-            const g = this.groupLayout
-            if (g) return g.connsByLayer[0]
-            return this.subflowScene ? this.subflowScene.connsByLayer[0] : this.conns
+            const r = this.sceneRouting
+            if (r) return r.connsByLayer[0]
+            return this.conns
+        },
+        //各層之連線(上移後, §17.6); 無階層時不建(第 0 層經 edgeConns0 即 opt.conns 本身)
+        edgeConnLayers() {
+            const r = this.sceneRouting
+            return r ? r.connsByLayer : []
+        },
+        //繞線與上移(§17): 只在有階層(子流程之場景或群組之版面)時計算; 無階層為 null, 不呼叫避障(§17.8).
+        //拖曳節點或框頭中不重算(§17.7: 參考場景之全場景繞線逾 4 ms; 框頭拖曳時場景隨框之 ghost 逐步重建), 沿用拖曳前之結果;
+        //放開後 isDraggingNode 轉 false 即重算(拖曳中本 computed 只依賴 isDraggingNode)
+        sceneRouting() {
+            if (this.isDraggingNode && routingAtRest.has(this)) return routingAtRest.get(this)
+            const r = routeSceneOf(this)
+            routingAtRest.set(this, r)
+            return r
         },
     },
     methods: {
@@ -2714,12 +2759,11 @@ export default {
         openConnInfoPopup(connId) {
             let r = this.$refs.edgeRenderer
             if (!r || !this.connsInfoPopupEnabled) return false
-            //子流程內之連線位於其框之圖層(§14.3)
-            const s = this.subflowScene
-            if (s && s.connHostById.has(connId)) {
-                const k = s.connsByLayer.findIndex(list => list.some(c => sameId(c.id, connId)))
-                const layers = this.$refs.edgeLayerRenderers || []
-                const lr = k > 0 ? layers.find(x => x.layer === k) : null
+            //子流程內之連線位於其框之圖層(§14.3), 上移之連線位於上移後之圖層(§17.6): 依繪製時之各層連線尋找
+            const byLayer = this.edgeConnLayers
+            const k = byLayer.findIndex(list => Array.isArray(list) && list.some(c => sameId(c.id, connId)))
+            if (k > 0) {
+                const lr = (this.$refs.edgeLayerRenderers || []).find(x => x.layer === k)
                 if (lr) r = lr
             }
             return r.openConnInfoPopup(connId)

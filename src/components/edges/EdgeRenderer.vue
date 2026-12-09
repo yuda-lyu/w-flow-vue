@@ -16,7 +16,7 @@
       :popup-slot-fn="popupSlotFn"
       :info-enabled="infoEnabled"
       :node-internals="nodeInternals"
-      :interactive="interactive"
+      :route="routes ? (routes.get(conn.id) || null) : null"
       :locked="locked"
       :settings-popup-background-color="settingsPopupBackgroundColor"
       :settings-popup-text-color="settingsPopupTextColor"
@@ -68,8 +68,9 @@ export default {
         popupSlotFn: { type: Function, default: null },
         //資訊 popup 開關(opt.connsInfoPopupEnabled)
         infoEnabled: { type: Boolean, default: true },
-        interactive: { type: Boolean, default: true },
         locked: { type: Boolean, default: false },
+        //避障路徑(sceneRouting.routeScene 之 routes, 以連線 id 之比對鍵為鍵; 無階層時為 null, §17.8)
+        routes: { type: Map, default: null },
         settingsPopupBackgroundColor: { type: String, default: '#fff' },
         settingsPopupTextColor: { type: String, default: '#333' },
         settingsPopupTextFontSize: { type: String, default: '12px' },

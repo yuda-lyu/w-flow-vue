@@ -7,6 +7,7 @@
  * S5 只影響 bezier(含強制轉折點之 bezier); straight/step/smoothstep 之路徑不變。
  * S6 繼承: conn.markerStraight → opt.defConnMarkerStraight → true(預設取直); 只認布林 true/false。
  * S7 誤用(非布林, 含 'true'、1、0、物件): 視為未給(回退上一層), 以 console.warn 每實例每則一次告知(§12 第 7 項), 訊息不含傳入之值。
+ * connStraightLens(2026-12-10 變異檢查補案): EdgeWrapper 與繞線之上移判定(§17.6)共用之取直長度, 關閉時兩端皆 0。
  *
  * jsdom 無版面: 本檔驗路徑字串與資料流; 箭頭底邊處之實際夾角與離軸距離由真瀏覽器量(E2E-059)。
  */
@@ -16,7 +17,7 @@ import EdgeWrapper from '../src/components/edges/EdgeWrapper.vue'
 import { getBezierPath, getStraightPath, getSmoothStepPath, getStepPath } from '../src/js/edgePath.mjs'
 import { markerLength, markerDef, resolveMarker } from '../src/js/edgeMarker.mjs'
 import { resolveDefConn, collectOptIssues } from '../src/js/resolveOpt.mjs'
-import { effectiveMarkerStraight } from '../src/js/edgeStyle.mjs'
+import { effectiveMarkerStraight, connStraightLens } from '../src/js/edgeStyle.mjs'
 import { CONN_DEFAULTS } from '../src/js/defaults.mjs'
 
 //解析 'M x,y [L x,y] C a,b c,d e,f [L x,y]' 為指令陣列
@@ -478,5 +479,15 @@ describe('S7 誤用之可觀察性(不靜默回退; 訊息不含傳入之值)', 
         expect(w.vm.markerStraightInvalid).toBe(true)
         expect(w.vm.pathData.path).toBe(straight14)
         w.destroy()
+    })
+})
+
+describe('connStraightLens(EdgeWrapper 與繞線之上移判定共用; S1、S4、S6; 2026-12-10 變異檢查補案)', () => {
+    test('開啟時各端 = 該端箭頭長度(size × 10 / 12), 無箭頭之端 0; 關閉時(conn 或 opt 層)兩端皆 0', () => {
+        const arrows = { markerFrom: 'arrow', markerFromSize: 24, markerTo: 'arrowclosed', markerToSize: 12 }
+        expect(connStraightLens(arrows, {})).toEqual({ from: 20, to: 10 })
+        expect(connStraightLens({ ...arrows, markerStraight: false }, {})).toEqual({ from: 0, to: 0 })
+        expect(connStraightLens({ markerFrom: 'arrow', markerFromSize: 24 }, { markerStraight: false })).toEqual({ from: 0, to: 0 })
+        expect(connStraightLens({ markerTo: '' }, {})).toEqual({ from: 0, to: 0 })
     })
 })

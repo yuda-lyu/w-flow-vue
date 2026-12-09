@@ -2,7 +2,7 @@
  * 邊之樣式/類別/轉折點解析 —— 純函式(EdgeWrapper 之 computed 只做委派)。
  * 線色/線寬與 marker 同一 resolveLineStyle(edgeMarker.mjs), 兩處不再各自維護 fallback 鏈。
  */
-import { resolveLineStyle } from './edgeMarker.mjs'
+import { resolveLineStyle, resolveMarker, markerLength } from './edgeMarker.mjs'
 import { CONN_DEFAULTS } from './defaults.mjs'
 
 /** 有效邊型: conn.type → defConn.type → CONN_DEFAULTS.type */
@@ -56,6 +56,19 @@ export function effectiveMarkerStraight(conn, defConn) {
     if (typeof c.markerStraight === 'boolean') return c.markerStraight
     if (typeof d.markerStraight === 'boolean') return d.markerStraight
     return CONN_DEFAULTS.markerStraight
+}
+
+/**
+ * 箭頭段取直之長度(bezier 之 sourceStraight / targetStraight; EdgeWrapper 與繞線之上移判定共用):
+ * 取直開啟時各端 = 該端箭頭長度(edgeMarker.markerLength, 與 marker 繪製同一幾何), 無箭頭之端為 0; 關閉時兩端皆 0
+ * @returns {{ from: number, to: number }}
+ */
+export function connStraightLens(conn, defConn) {
+    if (!effectiveMarkerStraight(conn, defConn)) return { from: 0, to: 0 }
+    return {
+        from: markerLength(resolveMarker(conn, defConn, 'from')),
+        to: markerLength(resolveMarker(conn, defConn, 'to')),
+    }
 }
 
 /** 根 <g> 之 class 陣列 */

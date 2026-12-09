@@ -131,6 +131,55 @@ function buildRoundedPath(points, borderRadius) {
     return { path, labelX: label.x, labelY: label.y }
 }
 
+/** smoothstep 轉角之預設圓角半徑(getSmoothStepPath 未給 borderRadius 時; EdgeWrapper 不給) */
+export const SMOOTHSTEP_RADIUS = 5
+
+/**
+ * smoothstep 實繪之幾何(圓角後)之折線: 與 buildRoundedPath 同一圓角(直線段 + 以轉角為控制點之二次曲線),
+ * 每個圓角取 samples 等分之點. 供上移判定(契約 §17.6), 不影響路徑字串.
+ * @param {Array<{x:number,y:number}>} points 正交點列
+ * @param {number} [borderRadius=SMOOTHSTEP_RADIUS]
+ * @param {number} [samples=4]
+ * @returns {Array<{x:number,y:number}>}
+ */
+export function roundedPolyline(points, borderRadius = SMOOTHSTEP_RADIUS, samples = 4) {
+    const out = []
+    const add = (x, y) => {
+        const last = out[out.length - 1]
+        if (!last || last.x !== x || last.y !== y) out.push({ x, y })
+    }
+    if (!Array.isArray(points) || points.length === 0) return out
+    add(points[0].x, points[0].y)
+    for (let i = 1; i < points.length - 1; i++) {
+        const prev = points[i - 1]
+        const curr = points[i]
+        const next = points[i + 1]
+        const dx1 = curr.x - prev.x
+        const dy1 = curr.y - prev.y
+        const dx2 = next.x - curr.x
+        const dy2 = next.y - curr.y
+        const len1 = Math.sqrt(dx1 * dx1 + dy1 * dy1)
+        const len2 = Math.sqrt(dx2 * dx2 + dy2 * dy2)
+        if (len1 === 0 || len2 === 0) {
+            add(curr.x, curr.y)
+            continue
+        }
+        const r = Math.min(borderRadius, len1 / 2, len2 / 2)
+        const bx = curr.x - (dx1 / len1) * r
+        const by = curr.y - (dy1 / len1) * r
+        const ax = curr.x + (dx2 / len2) * r
+        const ay = curr.y + (dy2 / len2) * r
+        add(bx, by)
+        for (let k = 1; k <= samples; k++) {
+            const t = k / samples
+            const u = 1 - t
+            add(u * u * bx + 2 * u * t * curr.x + t * t * ax, u * u * by + 2 * u * t * curr.y + t * t * ay)
+        }
+    }
+    if (points.length > 1) add(points[points.length - 1].x, points[points.length - 1].y)
+    return out
+}
+
 /**
  * Calculate the control point offset for bezier curves based on handle position.
  */
@@ -161,7 +210,20 @@ function straightOffset(len, position) {
  * 控制點距離 max(兩曲線端點距離 × curvature, 25) 與標籤皆以取直後之曲線端點計算。
  * @returns {{ path: string, labelX: number, labelY: number }}
  */
-export function getBezierPath({
+export function getBezierPath(params) {
+    const g = bezierGeometry(params)
+    let path = `M ${g.start.x},${g.start.y}`
+    for (const s of g.segs) {
+        path += s.c ? ` C ${s.c[0]},${s.c[1]} ${s.c[2]},${s.c[3]} ${s.x},${s.y}` : ` L ${s.x},${s.y}`
+    }
+    return { path, labelX: g.labelX, labelY: g.labelY }
+}
+
+/**
+ * bezier 之幾何(getBezierPath 與 getPathPolyline 共用, 路徑字串與既有逐字相同):
+ * start 為起點, segs 依序為直線段 { x, y } 或三次曲線段 { c: [c1x, c1y, c2x, c2y], x, y }.
+ */
+function bezierGeometry({
     sourceX, sourceY, sourcePosition = 'bottom',
     targetX, targetY, targetPosition = 'top',
     curvature = 0.25,
@@ -169,13 +231,17 @@ export function getBezierPath({
     sourceStraight = 0,
     targetStraight = 0,
 }) {
-    //箭頭段取直: 曲線端點(cs / ct)內縮至箭頭底邊, head / tail 為兩端之直線段(不取直時 cs / ct 即原端點, 兩段為空字串)
+    //箭頭段取直: 曲線端點(cs / ct)內縮至箭頭底邊, head / tail 為兩端之直線段(不取直時 cs / ct 即原端點, 兩段為空)
     const so = straightOffset(sourceStraight, sourcePosition)
     const to = straightOffset(targetStraight, targetPosition)
     const cs = { x: sourceX + (so ? so.x : 0), y: sourceY + (so ? so.y : 0) }
     const ct = { x: targetX + (to ? to.x : 0), y: targetY + (to ? to.y : 0) }
-    const head = so ? ` L ${cs.x},${cs.y}` : ''
-    const tail = to ? ` L ${targetX},${targetY}` : ''
+    const segs = []
+    if (so) segs.push({ x: cs.x, y: cs.y })
+    const finish = (labelX, labelY) => {
+        if (to) segs.push({ x: targetX, y: targetY })
+        return { start: { x: sourceX, y: sourceY }, segs, labelX, labelY }
+    }
 
     // Forced waypoints: smooth curve passing exactly through each point (Catmull-Rom → cubic)
     const wps = parseWaypoints(points)
@@ -185,7 +251,6 @@ export function getBezierPath({
         const sn = sideNormal(sourcePosition)
         const tn = sideNormal(targetPosition)
         const segLen = (a, b) => Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2)
-        let path = `M ${sourceX},${sourceY}${head}`
         for (let i = 0; i < pts.length - 1; i++) {
             const p0 = pts[i - 1] || pts[i]
             const p1 = pts[i]
@@ -205,11 +270,10 @@ export function getBezierPath({
                 c2x = p2.x + tn.x * k
                 c2y = p2.y + tn.y * k
             }
-            path += ` C ${c1x},${c1y} ${c2x},${c2y} ${p2.x},${p2.y}`
+            segs.push({ c: [c1x, c1y, c2x, c2y], x: p2.x, y: p2.y })
         }
-        path += tail
         const label = labelAtHalfLength(pts)
-        return { path, labelX: label.x, labelY: label.y }
+        return finish(label.x, label.y)
     }
 
     const dist = Math.sqrt(Math.pow(ct.x - cs.x, 2) + Math.pow(ct.y - cs.y, 2))
@@ -223,12 +287,12 @@ export function getBezierPath({
     const controlX2 = ct.x + t.x
     const controlY2 = ct.y + t.y
 
-    const path = `M ${sourceX},${sourceY}${head} C ${controlX1},${controlY1} ${controlX2},${controlY2} ${ct.x},${ct.y}${tail}`
+    segs.push({ c: [controlX1, controlY1, controlX2, controlY2], x: ct.x, y: ct.y })
 
     const labelX = (cs.x + controlX1 + controlX2 + ct.x) / 4
     const labelY = (cs.y + controlY1 + controlY2 + ct.y) / 4
 
-    return { path, labelX, labelY }
+    return finish(labelX, labelY)
 }
 
 /**
@@ -255,50 +319,81 @@ export function getStraightPath({ sourceX, sourceY, targetX, targetY, points }) 
  * Get step (right-angle) path.
  * @returns {{ path: string, labelX: number, labelY: number }}
  */
-export function getStepPath({
-    sourceX, sourceY, sourcePosition = 'bottom',
-    targetX, targetY, targetPosition = 'top',
-    offset = CONN_DEFAULTS.defOffset,
-    allNodes, nodeInternals,
-    points,
-}) {
-    // Forced waypoints bypass automatic routing (anchors still honored at both ends)
-    const wps = parseWaypoints(points)
-    const pts = wps
-        ? orthogonalizeThroughPoints(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, wps, offset)
-        : calculateStepPoints(
-            sourceX, sourceY, sourcePosition,
-            targetX, targetY, targetPosition,
-            offset, allNodes, nodeInternals
-        )
+export function getStepPath(params) {
+    const pts = orthogonalPoints(params)
     const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x},${p.y}`).join(' ')
     const label = labelAtHalfLength(pts)
     return { path, labelX: label.x, labelY: label.y }
 }
 
 /**
- * Get smooth step (rounded right-angle) path.
- * @returns {{ path: string, labelX: number, labelY: number }}
+ * step / smoothstep 之正交點列(兩者共用): 有轉折點 → 經轉折點正交化; 否則 route(避障路徑, 含兩端; 契約 §17.4,
+ * 由呼叫端確認其兩端與本端點相同才給)→ 否則預設路徑(calculateStepPoints). route 未給時與既有逐字相同.
  */
-export function getSmoothStepPath({
+function orthogonalPoints({
     sourceX, sourceY, sourcePosition = 'bottom',
     targetX, targetY, targetPosition = 'top',
-    borderRadius = 5,
     offset = CONN_DEFAULTS.defOffset,
     allNodes, nodeInternals,
     points,
+    route,
 }) {
     // Forced waypoints bypass automatic routing (anchors still honored at both ends)
     const wps = parseWaypoints(points)
-    const pts = wps
-        ? orthogonalizeThroughPoints(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, wps, offset)
-        : calculateStepPoints(
-            sourceX, sourceY, sourcePosition,
-            targetX, targetY, targetPosition,
-            offset, allNodes, nodeInternals
-        )
+    if (wps) return orthogonalizeThroughPoints(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, wps, offset)
+    if (Array.isArray(route) && route.length >= 2) return route
+    return calculateStepPoints(
+        sourceX, sourceY, sourcePosition,
+        targetX, targetY, targetPosition,
+        offset, allNodes, nodeInternals
+    )
+}
 
-    return buildRoundedPath(pts, borderRadius)
+/**
+ * 連線之幾何折線(契約 §17.6 之上移判定用): step 為其正交點列, smoothstep 為圓角後之幾何(roundedPolyline),
+ * straight 為端點與轉折點, bezier 以每段三次曲線取 samples 等分之點(含箭頭段之直線). 參數同路徑函式.
+ * @param {string} type 有效邊型
+ * @param {Object} params
+ * @param {number} [samples=16]
+ * @returns {Array<{x:number,y:number}>}
+ */
+export function getPathPolyline(type, params, samples = 16) {
+    if (type === 'step') return orthogonalPoints(params)
+    if (type === 'smoothstep') return roundedPolyline(orthogonalPoints(params), params.borderRadius === undefined ? SMOOTHSTEP_RADIUS : params.borderRadius)
+    if (type === 'straight') {
+        const wps = parseWaypoints(params.points)
+        return [{ x: params.sourceX, y: params.sourceY }, ...(wps || []), { x: params.targetX, y: params.targetY }]
+    }
+    const g = bezierGeometry(params)
+    const out = [{ x: g.start.x, y: g.start.y }]
+    let cur = g.start
+    for (const s of g.segs) {
+        if (!s.c) {
+            out.push({ x: s.x, y: s.y })
+        }
+        else {
+            const [c1x, c1y, c2x, c2y] = s.c
+            for (let k = 1; k <= samples; k++) {
+                const t = k / samples
+                const u = 1 - t
+                out.push({
+                    x: u * u * u * cur.x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * s.x,
+                    y: u * u * u * cur.y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * s.y,
+                })
+            }
+        }
+        cur = { x: s.x, y: s.y }
+    }
+    return out
+}
+
+/**
+ * Get smooth step (rounded right-angle) path.
+ * @returns {{ path: string, labelX: number, labelY: number }}
+ */
+export function getSmoothStepPath(params) {
+    const borderRadius = params.borderRadius === undefined ? SMOOTHSTEP_RADIUS : params.borderRadius
+    return buildRoundedPath(orthogonalPoints(params), borderRadius)
 }
 
 /**

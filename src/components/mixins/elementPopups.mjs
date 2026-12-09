@@ -5,7 +5,7 @@
  *
  * 使用元件須提供:
  *   props: settingsTrigger, settingsEnabled, locked, infoEnabled(資訊 popup 開關, 預設 true)
- *   computed settingsInteractive(): 元素可互動旗標(節點 draggable / 連線 interactive)
+ *   computed settingsInteractive(): 元素可互動旗標(節點 draggable / 連線非代理; 連線不綁 elementsSelectable, §17.9)
  *   computed settingsPopupDirection(): 設定 popup 之開啟方向(節點 node.popupDirection → defNode; 連線 conn.popupDirection → defConn)
  *   method emitActivate(event): 發 *-activate(直接開設定時該元素成為唯一 active)
  */

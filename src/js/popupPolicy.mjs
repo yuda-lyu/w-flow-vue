@@ -14,7 +14,7 @@ export function canOpenPopup({ multiSelectActive, hostCanOpen }) {
     return !multiSelectActive && !!hostCanOpen
 }
 
-/** 設定 popup 可否開: 元素可互動(節點 draggable / 連線 interactive)、未上鎖、設定功能啟用、且 popup 閘門放行 */
+/** 設定 popup 可否開: 元素可互動(節點 draggable / 連線非代理)、未上鎖、設定功能啟用、且 popup 閘門放行 */
 export function canOpenSettings({ interactive, locked, settingsEnabled, popupOpen }) {
     return !!interactive && !locked && !!settingsEnabled && !!popupOpen
 }

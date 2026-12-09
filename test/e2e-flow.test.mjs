@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-073(待審圖之機制見 PENDING_REVIEW; 目前無待審圖)。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-077(待審圖之機制見 PENDING_REVIEW; 目前無待審圖)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -68,7 +68,8 @@ function expectOk(name, ok, msg) {
  * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉中標為待審之案): 業主審圖認可前不入 test/pics、不比對。
  * --baseline 時只准寫入 E2E_BASELINE_OUT_DIR(未設即拋錯, 免誤寫標準圖目錄); 比對模式照常截圖(同一管線)但不比對, 只印待審。
  * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。新增待審案時把 null 換成其檔名之正規式。
- * (E2E-060~067 之子流程圖於 2026-12-09、E2E-068~073 之群組圖經業主審圖認可、2026-12-10 入 test/pics, 照常比對; 目前無待審圖。)
+ * (E2E-060~067 之子流程圖於 2026-12-09、E2E-068~073 之群組圖經業主審圖認可、2026-12-10 入 test/pics, 照常比對;
+ *  E2E-074~077 之繞線與圖層圖〔4 張, 076 與 075 共用〕於 2026-12-10 經主控審圖認可入 test/pics, 照常比對。)
  */
 const PENDING_REVIEW = null
 
@@ -784,6 +785,149 @@ async function clickGroupTab(page, id, boxesAfter) {
 }
 /** 宿主 flow 內節點或連線之元素是否存在 */
 const hostHas = (page, sel) => page.evaluate((sel) => !!document.querySelector('#host-box ' + sel), sel)
+
+// ─────────────────────────── 繞線與圖層(E2E-074~077) ───────────────────────────
+
+/**
+ * 繞線之宿主資料(setup, 非 act; spec/流程_圖台互動.md E2E-074~076, 契約 §17): 最上層 X、A(子節點 A1、A2 與 A1→A2)、Y, 各 100×40;
+ * cXY(step)與 cXYb(bezier)皆 X 右 → Y 左, 兩端連接點同高(y 140), 故以兩端節點為障礙之預設路徑為穿過 A 之水平直線。
+ * A 展開之框 = 左上 (300,110)、寬 300 + 2×28 = 356、高 62 + 40 + 26 = 128(§14.3), Y(x 760)在框右緣 656 之右, 不被框蓋住。
+ * A1 之 zIndex 50000、Y 之 zIndex 5 供 E2E-076 驗疊序(第 1 層夾值、第 0 層不夾值)。
+ */
+function routeOpt() {
+    return {
+        width: 1000,
+        height: 500,
+        fitViewOnInit: false,
+        nodes: [
+            { id: 'X', name: 'X', position: { x: 80, y: 120 }, width: 100, height: 40 },
+            { id: 'A', name: 'A', position: { x: 300, y: 110 }, width: 100, height: 40 },
+            { id: 'A1', name: 'A1', parent: 'A', position: { x: 0, y: 0 }, width: 100, height: 40, zIndex: 50000 },
+            { id: 'A2', name: 'A2', parent: 'A', position: { x: 200, y: 0 }, width: 100, height: 40 },
+            { id: 'Y', name: 'Y', position: { x: 760, y: 120 }, width: 100, height: 40, zIndex: 5 },
+        ],
+        conns: [
+            { id: 'cXY', from: 'X', to: 'Y', type: 'step', fromPosition: 'right', toPosition: 'left' },
+            { id: 'cXYb', from: 'X', to: 'Y', type: 'bezier', fromPosition: 'right', toPosition: 'left' },
+            { id: 'cA', from: 'A1', to: 'A2', type: 'step', fromPosition: 'right', toPosition: 'left' },
+        ],
+    }
+}
+const mountRouteHost = (page) => mountHostFlow(page, { opt: routeOpt(), events: SUBFLOW_EVENTS })
+/** act: 真實點擊 A 之框頭收合鈕(與展開鈕同一元素)並等框消失 */
+async function clickCollapseA(page) {
+    const cb = await expandBtnRect(page)
+    if (!cb) throw new Error('找不到 A 之收合鈕')
+    await page.mouse.click(cb.cx, cb.cy)
+    await waitSubflow(page, false)
+    await page.waitForTimeout(300)
+}
+/** 連線之路徑(interaction path 之 d)解析為 client 座標之點列; cmds 為 d 內出現之指令(step 應只有 M、L) */
+const hostConnPoly = (page, id) => page.evaluate((id) => {
+    const p = document.querySelector(`#host-box .vue-flow__edge[data-id="${id}"] .vue-flow__edge-interaction`)
+    if (!p) return null
+    const m = p.getScreenCTM()
+    const d = p.getAttribute('d')
+    const pts = d.split(/[ML]/).map(s => s.trim()).filter(Boolean).map((s) => {
+        const [x, y] = s.split(/[\s,]+/).map(Number)
+        return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f }
+    })
+    return { d, cmds: [...new Set(d.match(/[A-Za-z]/g) || [])].sort().join(''), pts }
+}, id)
+/**
+ * 正交折線之某段是否進入矩形(各邊內縮 inset)之內部; 沿邊或只碰邊不算(獨立判定, 不沿用實作之 rect.mjs)。
+ * 斜段回 'oblique'(step 路徑不應有斜段, 由呼叫端斷言)
+ */
+const polyCrossesRect = (pts, r, inset = 0.5) => {
+    const L = r.left + inset
+    const T = r.top + inset
+    const RR = r.right - inset
+    const B = r.bottom - inset
+    let hit = false
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]
+        const p = pts[i]
+        if (Math.abs(a.y - p.y) < 0.01) {
+            if (a.y > T && a.y < B && Math.min(a.x, p.x) < RR && Math.max(a.x, p.x) > L) hit = true
+        }
+        else if (Math.abs(a.x - p.x) < 0.01) {
+            if (a.x > L && a.x < RR && Math.min(a.y, p.y) < B && Math.max(a.y, p.y) > T) hit = true
+        }
+        else {
+            return 'oblique'
+        }
+    }
+    return hit
+}
+const ptDist = (a, b) => (!!a && !!b) ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity
+/** 某連線之 <g> 所在之連線容器(<svg class="vue-flow__edges">)之 inline z-index('' 為第 0 層) */
+const edgeLayerZ = (page, id) => page.evaluate((id) => {
+    const g = document.querySelector(`#host-box .vue-flow__edge[data-id="${id}"]`)
+    const svg = g && g.closest('svg.vue-flow__edges')
+    return svg ? svg.style.zIndex : null
+}, id)
+/** 節點元素之 computed z-index */
+const nodeZ = (page, id) => page.evaluate((id) => {
+    const el = document.querySelector(`#host-box .vue-flow__node[data-id="${id}"]`)
+    return el ? getComputedStyle(el).zIndex : null
+}, id)
+/**
+ * 連線路徑上落在框(各邊內縮 4px)內、且不在任何子節點矩形(外擴 2px)內之一點(取符合者之中間一點), 與該點之命中:
+ * inEdge = elementFromPoint 在該連線之 <g> 內; under = elementsFromPoint 之疊層中, 該 <g> 之下是否有框(節點 A)之元素
+ * (證明此點確在框上: 連線若不上移, 命中者即框)
+ */
+const edgeHitInFrame = (page, id, F, kids) => page.evaluate(({ id, F, kids }) => {
+    const g = document.querySelector(`#host-box .vue-flow__edge[data-id="${id}"]`)
+    const p = g && g.querySelector('.vue-flow__edge-interaction')
+    if (!p) return null
+    const m = p.getScreenCTM()
+    const len = p.getTotalLength()
+    const inR = (q, r, d) => q.x > r.left + d && q.x < r.right - d && q.y > r.top + d && q.y < r.bottom - d
+    const cand = []
+    for (let i = 0; i <= 400; i++) {
+        const s = p.getPointAtLength(len * i / 400)
+        const q = { x: m.a * s.x + m.c * s.y + m.e, y: m.b * s.x + m.d * s.y + m.f }
+        if (inR(q, F, 4) && !kids.some(k => inR(q, k, -2))) cand.push(q)
+    }
+    if (cand.length === 0) return { pt: null }
+    const pt = cand[Math.floor(cand.length / 2)]
+    const hit = document.elementFromPoint(pt.x, pt.y)
+    const stack = document.elementsFromPoint(pt.x, pt.y)
+    const gi = stack.findIndex(el => g.contains(el))
+    const fi = stack.findIndex(el => !!el.closest && !!el.closest('#host-box .vue-flow__node[data-id="A"]'))
+    return { pt, n: cand.length, inEdge: !!hit && g.contains(hit), under: gi >= 0 && fi > gi, hitCls: hit ? String(hit.getAttribute('class')) : null }
+}, { id, F, kids })
+
+/**
+ * E2E-077 之宿主資料(無階層; setup): 兩節點一連線(帶名稱, 移入其標籤), 齒輪以 hover 呈現, 元素不可選取(裁示 B: 齒輪只依上鎖)
+ */
+function gearOpt() {
+    return {
+        width: 900,
+        height: 520,
+        fitViewOnInit: false,
+        elementsSelectable: false,
+        connsSettingsTrigger: 'hover',
+        nodes: [
+            { id: 'P', name: 'P', position: { x: 120, y: 120 }, width: 100, height: 40 },
+            { id: 'Q', name: 'Q', position: { x: 520, y: 120 }, width: 100, height: 40 },
+        ],
+        conns: [{ id: 'cPQ', from: 'P', to: 'Q', name: 'Link' }],
+    }
+}
+const GEAR_SEL = '.vue-flow__edge[data-id="cPQ"] .vue-flow__edge-settings'
+/** 齒輪是否可見(存在、有面積、visibility visible) */
+const gearShown = (page) => page.evaluate((sel) => {
+    const el = document.querySelector('#host-box ' + sel)
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === 'visible'
+}, GEAR_SEL)
+/** 設定表單(.vue-flow__settings-form)之可見數 */
+const visibleSettingsForms = (page) => page.evaluate(() => [...document.querySelectorAll('.vue-flow__settings-form')].filter((el) => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'
+}).length)
 
 // ─────────────────────────── cases ───────────────────────────
 
@@ -3718,6 +3862,124 @@ const CASES = [
         expectOk('E2E-073 頁籤底之 fill = #ffe0b2', a1.tabFill === '#ffe0b2', JSON.stringify(a1))
         expectOk('E2E-073 不發 console.warn', warns.length === 0, JSON.stringify(warns))
         await shot(page, 'flow-E2E-073-group-style', { clip: await hostClip(page) })
+    }),
+
+    // ─── E2E-074~077 繞線與圖層(契約 §17): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠; 標準圖 2026-12-10 經主控審圖認可入庫 ───
+
+    mkCase('E2E-074', 'route-avoid', async (page) => {
+        //①宿主頁(A 收合; X、A、Y 同列)→ ③cXY 繞開 A → ②真實點擊 A 之展開鈕 → ③框出現, cXY 改繞開框 → ⑥兩端不變(元件內繞線, 不寫回宿主)
+        await mountRouteHost(page)
+        const X = await hostRect(page, nodeSel('X'))
+        const Y = await hostRect(page, nodeSel('Y'))
+        const A = await hostRect(page, nodeSel('A'))
+        //§4.1 連接點為邊之中點: X 右側、Y 左側
+        const s0 = { x: X.right, y: X.cy }
+        const t0 = { x: Y.left, y: Y.cy }
+        const p0 = await hostConnPoly(page, 'cXY')
+        //前提: 兩端連接點同高 ⇒ 以兩端節點為障礙之預設 step 路徑為 s0→t0 之水平直線, 其穿過 A(修正前之畫面即此)
+        expectOk('E2E-074 前提: 預設路徑(兩端同高之直線)穿過 A', Math.abs(s0.y - t0.y) <= 0.5 && polyCrossesRect([s0, t0], A) === true, JSON.stringify({ s0, t0, A }))
+        expectOk('E2E-074 cXY 之 d 為 M/L 折線', !!p0 && p0.cmds === 'LM' && p0.pts.length >= 2, JSON.stringify(p0))
+        expectOk('E2E-074 收合時 cXY 不穿過 A 之矩形內部(內縮 0.5px)', !!p0 && polyCrossesRect(p0.pts, A) === false, JSON.stringify({ pts: p0 && p0.pts, A }))
+        expectOk('E2E-074 收合時兩端在 X 右側、Y 左側之連接點(≤ 0.5px)', !!p0 && ptDist(p0.pts[0], s0) <= 0.5 && ptDist(p0.pts[p0.pts.length - 1], t0) <= 0.5,
+            JSON.stringify({ first: p0 && p0.pts[0], last: p0 && p0.pts[p0.pts.length - 1], s0, t0 }))
+        await shot(page, 'flow-E2E-074-route-avoid-collapsed', { clip: await hostClip(page) })
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const p1 = await hostConnPoly(page, 'cXY')
+        expectOk('E2E-074 前置: 框之左上角 = A 之左上角、尺寸 356×128', Math.abs(F.left - A.left) <= 0.5 && Math.abs(F.top - A.top) <= 0.5 && Math.abs(F.width - 356) <= 0.5 && Math.abs(F.height - 128) <= 0.5, JSON.stringify({ A, F }))
+        expectOk('E2E-074 展開後 cXY 為 M/L 折線且不穿過框之矩形內部(內縮 0.5px)', !!p1 && p1.cmds === 'LM' && polyCrossesRect(p1.pts, F) === false, JSON.stringify({ pts: p1 && p1.pts, F }))
+        expectOk('E2E-074 展開後兩端不變(≤ 0.5px)', !!p1 && ptDist(p1.pts[0], s0) <= 0.5 && ptDist(p1.pts[p1.pts.length - 1], t0) <= 0.5,
+            JSON.stringify({ first: p1 && p1.pts[0], last: p1 && p1.pts[p1.pts.length - 1], s0, t0 }))
+        expectOk('E2E-074 展開後路徑改變(改繞開框)', !!p1 && p1.d !== p0.d, `${p0.d} → ${p1 && p1.d}`)
+        await shot(page, 'flow-E2E-074-route-avoid-expanded', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-075', 'route-layer-lift', async (page) => {
+        //①宿主頁 → ②真實點擊 A 之展開鈕 → ③框蓋住 cXYb(曲線, 不避障)之一段 → ④該連線改由第 1 層之連線容器繪製, 框內之路徑點命中連線 → ②'點框頭之收合鈕 → ⑥回到第 0 層
+        await mountRouteHost(page)
+        const z0 = await edgeLayerZ(page, 'cXYb')
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const kids = [await hostRect(page, nodeSel('A1')), await hostRect(page, nodeSel('A2'))]
+        const z1 = await edgeLayerZ(page, 'cXYb')
+        const h = await edgeHitInFrame(page, 'cXYb', F, kids)
+        expectOk('E2E-075 前置: 收合時 cXYb 在第 0 層(容器無 z-index)', z0 === '', JSON.stringify(z0))
+        expectOk('E2E-075 展開後 cXYb 之容器 z-index 為 10002(第 1 層)', z1 === '10002', JSON.stringify(z1))
+        expectOk('E2E-075 前提: 路徑上有落在框內(內縮 4px)且不在子節點上之點, 其下方為框', !!h && !!h.pt && h.under === true, JSON.stringify(h))
+        expectOk('E2E-075 該點之 elementFromPoint 為連線之元素(不被框遮住)', !!h && h.inEdge === true, JSON.stringify(h))
+        await shot(page, 'flow-E2E-075-route-layer-lift', { clip: await hostClip(page) })
+        await clickCollapseA(page)
+        const z2 = await edgeLayerZ(page, 'cXYb')
+        expectOk('E2E-075 收合後回到第 0 層(容器無 z-index)', z2 === '', JSON.stringify(z2))
+    }),
+
+    mkCase('E2E-076', 'route-layer-order', async (page) => {
+        //①宿主頁(A1 之 zIndex 50000、Y 之 zIndex 5)→ ②真實點擊 A 之展開鈕 → ③框、第 1 層連線容器與子節點依層疊放, 最上層節點不夾值
+        await mountRouteHost(page)
+        await clickExpandA(page)
+        const z = {
+            frame: await nodeZ(page, 'A'),
+            edges1: await edgeLayerZ(page, 'cA'),
+            A1: await nodeZ(page, 'A1'),
+            A2: await nodeZ(page, 'A2'),
+            Y: await nodeZ(page, 'Y'),
+        }
+        expectOk('E2E-076 框之 z-index = 10000', z.frame === '10000', JSON.stringify(z))
+        expectOk('E2E-076 第 1 層連線容器 = 10002', z.edges1 === '10002', JSON.stringify(z))
+        expectOk('E2E-076 A1 = 19999(10003 + 夾值 9996)、A2 = 10003', z.A1 === '19999' && z.A2 === '10003', JSON.stringify(z))
+        expectOk('E2E-076 最上層之 Y = 5(第 0 層不夾值)', z.Y === '5', JSON.stringify(z))
+        //畫面與 E2E-075 展開後相同(同資料、同操作), 共用 flow-E2E-075-route-layer-lift.png, 不另設標準圖(spec〈標準圖對照〉)
+    }),
+
+    mkCase('E2E-077', 'conn-gear-unselectable', async (page) => {
+        //①宿主頁(無階層; elementsSelectable: false, 齒輪 hover 呈現)→ ②滑鼠移入連線之標籤 → ③齒輪出現 → ④點齒輪 → ⑤設定 popup 開啟、選取仍為空
+        //→ ②'點選單之鎖頭鈕 → ③'再移入標籤, 齒輪不出現(裁示 B: 齒輪只依上鎖, 不依 elementsSelectable)
+        await mountHostFlow(page, { opt: gearOpt(), events: ['conn-settings-click', 'selection-change'] })
+        const lb = await hostRect(page, '.vue-flow__edge[data-id="cPQ"] .vue-flow__edge-label')
+        if (!lb) throw new Error('找不到 cPQ 之標籤')
+        await page.mouse.move(lb.cx, lb.cy, { steps: 5 })
+        await page.waitForTimeout(500)
+        const shown1 = await gearShown(page)
+        expectOk('E2E-077 移入標籤後齒輪可見', shown1 === true, JSON.stringify(shown1))
+        const g = await hostRect(page, GEAR_SEL)
+        if (!g) throw new Error('找不到齒輪')
+        await page.mouse.move(g.cx, g.cy, { steps: 5 })
+        await page.waitForTimeout(150)
+        await page.mouse.click(g.cx, g.cy)
+        await page.waitForTimeout(600)
+        const forms = await visibleSettingsForms(page)
+        const clicks = await hostEventsOf(page, 'conn-settings-click')
+        const sel = await evalHost(page, 'return { conns: flow.selectedConns.slice(), nodes: flow.selectedNodes.slice() }')
+        const sc = await hostEventsOf(page, 'selection-change')
+        expectOk('E2E-077 點齒輪後設定表單可見', forms === 1, `forms=${forms}`)
+        expectOk('E2E-077 發 conn-settings-click 恰 1 次', clicks.length === 1, JSON.stringify(clicks))
+        expectOk('E2E-077 選取仍為空、不發 selection-change', sel.conns.length === 0 && sel.nodes.length === 0 && sc.length === 0, JSON.stringify({ sel, sc }))
+        //截圖範圍: 宿主 flow 之畫布與設定 popup 之聯集(popup 可能開出畫布外)
+        const u = await page.evaluate(() => {
+            const rs = [document.querySelector('#host-box .vue-flow'), ...document.querySelectorAll('.vue-flow__settings-form')].filter(Boolean).map(e => e.getBoundingClientRect())
+            const l = Math.min(...rs.map(r => r.left))
+            const t = Math.min(...rs.map(r => r.top))
+            return { x: l, y: t, width: Math.max(...rs.map(r => r.right)) - l, height: Math.max(...rs.map(r => r.bottom)) - t }
+        })
+        await shot(page, 'flow-E2E-077-conn-gear-unselectable', { clip: clipAround(u, 0) })
+        //act: 真實點擊宿主 flow 選單之鎖頭鈕(移到鈕上再點, 同 clickMenu 之理由)
+        const btns = await page.$$('#host-box .vue-flow__panel [role="button"]')
+        if (btns.length <= MENU.interactive) throw new Error(`宿主選單按鈕不足: ${btns.length}`)
+        const bb = await btns[MENU.interactive].boundingBox()
+        await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 5 })
+        await page.waitForTimeout(150)
+        await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2)
+        await page.waitForTimeout(500)
+        const locked = await evalHost(page, 'return flow.locked')
+        await page.mouse.move(lb.cx, lb.cy, { steps: 5 })
+        await page.waitForTimeout(500)
+        //正向證據: 游標確在標籤上(否則「齒輪不出現」無鑑別力)
+        const onLabel = await page.evaluate(({ x, y }) => {
+            const el = document.elementFromPoint(x, y)
+            return !!el && !!el.closest('#host-box .vue-flow__edge[data-id="cPQ"] .vue-flow__edge-label')
+        }, { x: lb.cx, y: lb.cy })
+        const exists = await hostHas(page, GEAR_SEL)
+        expectOk('E2E-077 上鎖後移入標籤, 齒輪不出現', locked === true && onLabel === true && exists === false, JSON.stringify({ locked, onLabel, exists }))
     }),
 
 ]

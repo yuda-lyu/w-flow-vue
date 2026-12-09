@@ -2,6 +2,7 @@ import { nodeShape } from './nodeStyle.mjs'
 import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { NODE_DEFAULTS } from './defaults.mjs'
 import { IdMap, idKey } from './elementId.mjs'
+import { connSourceSide, connTargetSide } from './anchorPolicy.mjs'
 
 /**
  * 節點某邊連接點之畫布絕對座標(邊端點與把手圓心同一基準)。
@@ -33,6 +34,39 @@ export function resolveNodeSize(node, live, defNode) {
     const width = pos(l.width) || pos(n.width) || pos(d.width) || NODE_DEFAULTS.width
     const height = pos(l.height) || pos(n.height) || pos(d.height) || NODE_DEFAULTS.height
     return { width, height }
+}
+
+/**
+ * 節點之矩形 —— 單一事實來源(繞線之障礙、群組之成員矩形共用; 契約 §17.4): position + resolveNodeSize.
+ * @param {Object} node
+ * @param {Object|null} [live] 量測尺寸 { width, height }(展開之框即框之尺寸, 見 WFlowVue.viewInternals)
+ * @param {Object} [defNode]
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+export function nodeRectOf(node, live, defNode) {
+    const { width, height } = resolveNodeSize(node, live, defNode)
+    return { x: node.position.x, y: node.position.y, w: width, h: height }
+}
+
+/**
+ * 連線兩端之座標與方位 —— 單一事實來源(EdgeWrapper 與繞線共用; 契約 §17.4):
+ * 方位 connSourceSide / connTargetSide(conn → defConn → 內建), 座標 getHandlePosition(量測尺寸取自 nodeInternals).
+ * 端點節點缺者該端為 (0,0)(同 EdgeWrapper 之既有行為; 畫面上不繪製此類連線).
+ * @param {Object} conn
+ * @param {Object|null} sourceNode
+ * @param {Object|null} targetNode
+ * @param {Map|Object|null} nodeInternals
+ * @param {Object} [defNode]
+ * @param {Object} [defConn]
+ * @returns {{ sourceX:number, sourceY:number, sourcePosition:string, targetX:number, targetY:number, targetPosition:string }}
+ */
+export function resolveConnEndpoints(conn, sourceNode, targetNode, nodeInternals, defNode, defConn) {
+    const sourcePosition = connSourceSide(conn, defConn)
+    const targetPosition = connTargetSide(conn, defConn)
+    const at = (n, side) => (n ? getHandlePosition(n, side, internalsOf(nodeInternals, n.id) || {}, defNode) : { x: 0, y: 0 })
+    const s = at(sourceNode, sourcePosition)
+    const t = at(targetNode, targetPosition)
+    return { sourceX: s.x, sourceY: s.y, sourcePosition, targetX: t.x, targetY: t.y, targetPosition }
 }
 
 /**

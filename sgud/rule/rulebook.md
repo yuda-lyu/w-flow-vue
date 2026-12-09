@@ -178,7 +178,7 @@
 - **規則**:`markerStraight` 解析順序 `conn.markerStraight` → `defConn.markerStraight`(`opt.defConnMarkerStraight`)→ `CONN_DEFAULTS.markerStraight = true`;只認布林,其餘視為未給(誤用依契約 §12 第 7 項告知).取直只作用於 bezier:有箭頭之端,曲線端點內縮「箭頭長度」(沿外向法線),以直線段接到端點,控制點與標籤以內縮後之曲線端點計算.箭頭長度只由 `edgeMarker.markerLength` 給(= size × 10 / 12,與 `markerDef` 之三角形同一幾何:改 `markerDef` 之 path、viewBox 或 `refX` 時同步改,`unit-marker-straight` S2 以 `markerDef` 輸出反算).建線預覽線無箭頭,不取直.
 - **單一擁有者**:取值 `edgeStyle.effectiveMarkerStraight`;長度 `edgeMarker.markerLength`;幾何 `edgePath.getBezierPath`(`sourceStraight` / `targetStraight`);接線 `EdgeWrapper` computed `straightLens`.
 - **盤點**:`git grep -nE "markerStraight|markerLength|sourceStraight|targetStraight|straightLens" -- src`(取直參數寫入 1 處:`EdgeWrapper.pathData`;取直實作 1 處:`getBezierPath`)
-- **測試**:`unit-marker-straight` S1~S7;E2E-059.
+- **測試**:`unit-marker-straight` S1~S7、`connStraightLens`(EdgeWrapper 與繞線之上移判定共用之取直長度:開啟時各端 = 箭頭長度、無箭頭之端 0、關閉時兩端 0;2026-12-10 變異檢查補案);E2E-059.
 - **已知限制**:①兩端相距小於箭頭長度兩倍時直線段與曲線段重疊(外觀仍為直線);②`step` / `smoothstep` 不在本規則範圍:末段直線約 `defOffset`(24px,smoothstep 另扣圓角 5px),箭頭尺寸大於約 23px(smoothstep)或 29px(step)時箭頭長度超過末段直線,線仍可能由側面進入(既有行為,未動);③設定表單與 `CONN_SETTING_KEYS` 不含此欄(比照 `curvature`).
 
 ### R5.3 形狀值域
@@ -203,7 +203,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-10,Gitea #323 B2 輪,裁示 F6 / F16 與外審 R1):69 suites / 3657 tests 全綠(新增 `unit-element-id` 41 案:E1～E9、S1、R1 與變異補案一案;既有 9 檔依 F6 改寫釘住嚴格相等之案,見 R13.1;變異補案另 3 案:`unit-connect-policy` nodes 為 null、`unit-group-model` 節點清單之非物件項、`unit-subflow-tree` 成環時 parentOf 之鍵).變異檢查(改動之 8 個 src 模組,抽樣 80/517):殺 77、等價 2(M040、M076,附隨機對拍與負對照)、逾時 1(M073,同步無窮迴圈).
+- 基準(2026-12-10,Gitea #323 C 輪,繞線與圖層、裁示 B;含外審修正與變異檢查補案):72 suites / 3748 tests 全綠(新增 `unit-avoid-routing` 37 案〔V1～V9〕、`unit-scene-routing` 41 案〔S1～S8、W1～W8,含 W7 拖曳凍結〕、`unit-conn-gear-lock` 12 案〔K1～K6〕;`unit-marker-straight` 增 `connStraightLens` 1 案).變異檢查(改動之 8 個 src 模組,抽樣 120/1547):首跑殺 98、存活 21、逾時 1;補案 18 項重跑 18/18 殺;等價 3(M081、M082 `rect.mjs` 之 `clip` 相等時賦同值,M119 `sceneRouting.mjs` 之 `own` 重複複製,皆附原碼對變異碼之對拍與負對照);逾時 1(M015 `lowerBound` 之同步無窮迴圈而懸置).
+- 前一基準(2026-12-10,Gitea #323 B2 輪,裁示 F6 / F16 與外審 R1):69 suites / 3657 tests 全綠(新增 `unit-element-id` 41 案:E1～E9、S1、R1 與變異補案一案;既有 9 檔依 F6 改寫釘住嚴格相等之案,見 R13.1;變異補案另 3 案:`unit-connect-policy` nodes 為 null、`unit-group-model` 節點清單之非物件項、`unit-subflow-tree` 成環時 parentOf 之鍵).變異檢查(改動之 8 個 src 模組,抽樣 80/517):殺 77、等價 2(M040、M076,附隨機對拍與負對照)、逾時 1(M073,同步無窮迴圈).
 - 前一基準(2026-12-09,Gitea #323 群組 B 輪):68 suites / 3603 tests 全綠(新增 `unit-group-model`、`unit-group-scene`、`unit-group-component`、`unit-subflow-keeps-features`;`unit-settings-texts` X1 加群組 3 句;`nodeInternals` 改 `Map` 後改寫 `unit-WFlowVue-features`、`unit-delete-api`、`unit-subflow-component` 之讀法;`unit-subflow-scene` 加 `growRect`).變異檢查(`src/js` 之 11 檔,抽 110／1171):殺 96、存活 14;補案 9 項重跑全殺(2026-12-10 再補 4 項:`unit-group-model` M8〔頁籤之文字與字級,函式層〕與 `unit-group-scene` GS5 之圖層查不到取 0;基準改為 68 suites / 3610 tests),其餘 5 項為等價(隨機對拍為證),逐項見該輪之修正報告.
 - 前一基準(2026-12-09,Gitea #323 子流程 A 輪):64 suites / 3124 tests 全綠(新增 `unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component`、`unit-subflow-delete`、`unit-subflow-default-path`;`deletable` 移除後改寫 `unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`、`unit-WFlowVue`、`unit-settings-texts` 之相關案;變異檢查之補案 29 案:`unit-popup-policy` Q7〈齒輪之指定角〉、`unit-subflow-component` C13〈四角鍵值域內不告知〉、`unit-subflow-scene`〈框色之預設〉〈框內 style 之 z〉).變異檢查(本輪改動之 10 個 `.mjs`,抽 120／1078):殺 97、存活 23;補案 13 項重跑全殺,其餘 10 項為等價(含 4 項不可達之預設),逐項推導見該輪之修正報告.
 - 前一基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
@@ -226,9 +227,11 @@
 | 前端 | webpack dev server(`vue-cli-service serve --host 127.0.0.1 --port <實際埠>`),**由 e2e 自行起停**(2026-11-05 起,不再依賴手動 `npm run serve`);基準埠 `8650`,被占用時整組換埠(8750…),見 R-E2E-PORT-01(§7.4) |
 | 瀏覽器 | 無頭 Chromium(headless shell,版本隨 `w-playwright` 所釘之 `playwright-core`),**一律經自有套件 `w-playwright`**(devDependencies;唯一啟動點 `test/tools/e2eLaunch.mjs`),本套件不直接依賴 `playwright`／`playwright-core`;規則 R-WPW-LAUNCH-01(§7.5);受管瀏覽器由 `ensureE2eBrowser()` 於開跑最前集中取得、啟動不安裝(R-WPW-INSTALL-01,§7.6);頁面不連 CDN(R-CDN-01,§7.7) |
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
-| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起;子流程 E2E-060~067 已於同日、群組 E2E-068~073 已於 2026-12-10 經業主認可移入 `test/pics` 並納入比對,目前無待審圖,`PENDING_REVIEW = null`):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
+| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起;子流程 E2E-060~067 已於同日、群組 E2E-068~073 已於 2026-12-10 經業主認可移入 `test/pics` 並納入比對;繞線與圖層 E2E-074~077 之 4 張亦於 2026-12-10 經主控審圖認可移入〔原載「為待審,`PENDING_REVIEW = /^flow-E2E-07[4-7]-/`」→ 改〕;現無待審圖,`PENDING_REVIEW = null`):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除(2026-12-10 起新圖由主控審定) |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-10,Gitea #323 B2 輪) | 73 案例 / 504 項斷言全過 / 91 張標準圖(`test/pics/`;含同日認可入庫之 E2E-068~073 6 張)全數比對通過,雜湊前後 0 張改變;無待審圖;`testPending` 0 |
+| 基準(2026-12-10,Gitea #323 C 輪之 4 張入庫後) | 77 案例 / 530 項斷言(C 輪之 526 項＋入庫之 4 項 pixel 比對)/ 95 張標準圖(`test/pics/`);入庫時以最終碼重產比對:074 兩張與 077 逐位元相同,075 差 14 像素(收合鈕圓邊之反鋸齒,最大通道差 1)、pixelmatch 0;比對模式只跑 E2E-074~077 為 26 項全過;全跑由發布前之 `npm test` 執行;無待審圖 |
+| 前一基準(2026-12-10,Gitea #323 C 輪) | 77 案例 / 526 項斷言全過 / 91 張標準圖(`test/pics/`)全數比對通過,雜湊前後 0 張改變(含有階層之 E2E-060~073:繞線與上移未改其畫面);另 4 張待審圖(E2E-074 兩張、075、077;076 與 075 共用,不在 `test/pics`、不比對);`testPending` 0 |
+| 前一基準(2026-12-10,Gitea #323 B2 輪) | 73 案例 / 504 項斷言全過 / 91 張標準圖(`test/pics/`;含同日認可入庫之 E2E-068~073 6 張)全數比對通過,雜湊前後 0 張改變;無待審圖;`testPending` 0 |
 | 前一基準(2026-12-09,含 E2E-068~073 之全跑) | 73 案例 / 498 項斷言全過 / 85 張標準圖(`test/pics/`;含同日認可入庫之 E2E-060~067 8 張)全數比對通過、0 張改變;另 6 張待審圖(E2E-068~073,不比對、不在 `test/pics`);`testPending` 0(Gitea #323 群組 B 輪) |
 | 前一基準(2026-12-09,含 E2E-060~067 之全跑) | 67 案例 / 458 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過、0 張改變;另 8 張待審圖(E2E-060~067,不比對、不在 `test/pics`)(Gitea #323 子流程 A 輪) |
 | 前一基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
@@ -278,7 +281,7 @@
 ### 7.3 規格與測試之對應
 
 - `spec/流程_互動契約.md`:行為契約,各節之驗收欄指向單元測試代號.
-- `spec/流程_圖台互動.md`:E2E-001~073(054~059 只做語意斷言、無標準圖;060~067 為子流程,各一張標準圖,2026-12-09 業主認可後移入 `test/pics/`;068~073 為群組,各一張待審圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`,其 `events` 收任意事件名、`confirmDeleting` 掛記錄用之刪除閘門);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
+- `spec/流程_圖台互動.md`:E2E-001~077(054~059 只做語意斷言、無標準圖;060~067 為子流程,各一張標準圖,2026-12-09 業主認可後移入 `test/pics/`;068~073 為群組,各一張標準圖,2026-12-10 認可入庫〔原載「各一張待審圖」→ 2026-12-10 改〕;074~077 為繞線與圖層,共 4 張標準圖〔076 與 075 共用〕,2026-12-10 主控審圖認可入庫〔原載「共 4 張待審圖」→ 同日改〕;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`,其 `events` 收任意事件名、`confirmDeleting` 掛記錄用之刪除閘門);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
 - 測試共用之 spec 抄本與配套工具放 `test/tools/`(不帶 `.test.`,jest `testMatch` 只收 `unit-*` / `api-*`):`settingsTextsSpec.mjs` 為互動契約 §12 之文字鍵與預設表;`pendingAudit.mjs` 為 `./testPending` 失敗證據之盤點(判斷哪些事件已處理完可清);`e2ePorts.mjs` 為 e2e 基準埠與埠保留(R-E2E-PORT-01);`e2eLaunch.mjs` 為 e2e 唯一啟動點(R-WPW-LAUNCH-01),`e2eLaunchChild.mjs` 為 `unit-e2eLaunch`／`api-e2eLaunch` 之子行程配套;`e2ePortsChild.mjs`、`e2eServicesChild.mjs`、`e2eFakeDevServer.mjs`、`e2ePortsOccupier.mjs` 為 `unit-e2ePorts` 之真實子行程／假服務／占用者配套;`e2eCdn.mjs` 為頁面不連 CDN 之橋接(R-CDN-01),`cdn.roots.json`／`cdn.manifest.json` 為其清單之根與產物,`e2eCdnChild.mjs` 為 `unit-e2eCdn`／`api-e2eCdn` 之子行程配套,`e2eEnsureChild.mjs` 為 `unit-e2eLaunch` EL-6 驗取得點之子行程配套(R-WPW-INSTALL-01).
 
 ### 7.4 R-E2E-PORT-01 e2e 埠、前端服務起停與下殺(排程第 309 項,2026-11-05 fv309)
@@ -377,6 +380,9 @@
 - **盤點**:`git grep -nE "NODE_SLOT_KEYS|NODE_OUTER_REGIONS|pickNodeSlotFns|vue-flow__node-outer" -- src`;`git grep -n "z-index" -- src/components/nodes`
 - **測試**:`unit-node-slots` S1~S5;E2E-055、E2E-056.
 - **已知限制**:選取於 mousedown 即更新 scope.selected,slot 依之以 `v-if` / `:key` 換掉游標下元素時瀏覽器不發 `click`(2026-12-04 真瀏覽器探測:`mousedown` 目標被移除後只有 `mouseup`、無 `click`);寫明於 README 與契約,不改選取時機.
+- **與圖層之 z-index 分屬兩層**(2026-12-10,Gitea #323 C 輪;契約 §17.6):上列 0／1／2／3 為**節點根之內**之疊序(節點根為定位且帶 z-index 時自成疊層脈絡,宿主內容蓋不到內建操作點);節點根本身之 z-index 為**節點之間**之疊序——第 0 層不設、照節點之 `zIndex`(與無階層時相同),第 k ≥ 1 層 = k × 10000 + 3 + `zIndex`(夾於 [−3, 9996],只在其層內比較).兩者不得混用:不得以加大節點內元素之 z-index 使其越過其他節點,亦不得以節點之 `zIndex` 改變節點內各區之次序.
+- **盤點(圖層)**:`git grep -nE "SUBFLOW_LAYER_Z|subflowLayerZ\(|subflowNodeZ\(" -- src`(層之 z 只由 `subflowScene.mjs` 之 `SUBFLOW_LAYER_Z` 定義;節點之夾值只經 `subflowNodeZ`).
+- **測試(圖層)**:`unit-scene-routing` W4(第 0 層不夾值、第 1 層夾值)、W8(第 0 層之 `zIndex` 逾 9996 與低於 −3 者亦不夾值,外審補案);E2E-076.
 
 ### R10.3 資訊 popup 開啟入口一律經 `elementPopups` 之開關
 
@@ -546,9 +552,52 @@
 
 ### R13.2 `elementsSelectable=false` 只擋選取與 activate,事件照發
 
-- **規則**(主控裁示 F16 = A;契約 §7):改選取之入口共 6 處——`onNodeDragPrepare`(按住節點,`selectNodesOnDrag`)、`onNodeClick`、`onConnClick`、`onNodeActivate`、`onConnActivate`、框選(`isBoxSelectActive`)——皆於旗標為 false 時不改選取、不發 `selection-change`(框選於放開時再判一次:拖曳中途旗標改為 false 者不套用框內選取,`endSelection`,外審 R1);`node-click` / `conn-click`(含代理連線,payload 帶 `proxy` 與 `connIds`)照發,次序同先前(有選取變動時先 `selection-change`).`isMultiSelectActive` 已含此旗標,不改.連線之設定入口(`EdgeWrapper.interactive = elementsSelectable`)為既有行為,不在本規則.
+- **規則**(主控裁示 F16 = A;契約 §7):改選取之入口共 6 處——`onNodeDragPrepare`(按住節點,`selectNodesOnDrag`)、`onNodeClick`、`onConnClick`、`onNodeActivate`、`onConnActivate`、框選(`isBoxSelectActive`)——皆於旗標為 false 時不改選取、不發 `selection-change`(框選於放開時再判一次:拖曳中途旗標改為 false 者不套用框內選取,`endSelection`,外審 R1);`node-click` / `conn-click`(含代理連線,payload 帶 `proxy` 與 `connIds`)照發,次序同先前(有選取變動時先 `selection-change`).`isMultiSelectActive` 已含此旗標,不改.**連線之設定入口(齒輪、轉折點)不受此旗標約束**(2026-12-10,主控裁示 B,契約 §17.9;原載「連線之設定入口(`EdgeWrapper.interactive = elementsSelectable`)為既有行為,不在本規則」→ 改):只受 `locked`、`connsSettingsEnabled` 與代理連線約束,與節點之齒輪對稱;`EdgeWrapper` / `EdgeRenderer` 之 `interactive` prop 已移除;齒輪之 activate 經 `onConnActivate`,旗標為 false 即返回(不改選取).
 - **盤點**:`git grep -nE "setSelectedNodes\(|setSelectedConns\(|selectedNodes\.push|elementsSelectable" -- src/components/WFlowVue.vue`(每個增加選取之寫入點前須有此旗標之守衛;清理類之寫入只減不增)
 - **測試**:`unit-element-id` S1(點節點、點連線、代理連線、activate、旗標為 true 之對照;按住節點之選取由點節點案涵蓋,修前紅 `selectedNodes` 為 `['Q']`);`unit-multiselect-mode`、`unit-node-activate` A7(不變).
+- **盤點(設定入口)**:`git grep -nE "interactive" -- src/components/edges`(應為 0;2026-12-10 為 0;`WFlowVue.vue` 之命中只有 `toggle-interactive` 事件與 `locked` 之說明,與本規則無關;`popupPolicy.canOpenSettings` 之 `interactive` 參數保留,連線傳入「非代理」);`git grep -nE "showWaypoints|canOpenSettings\(" -- src/components/edges/EdgeWrapper.vue`(轉折點與齒輪之條件只含 `locked`、`settingsEnabled`、`isProxy`).
+- **測試(設定入口)**:`unit-conn-gear-lock`(K1～K5:旗標為 false 時齒輪、設定 popup、`conn-settings-click`、轉折點拖曳皆可用且選取不改;上鎖時皆不可用;代理連線無齒輪;K2 之 dblclick 模式單擊不開;K6:代理連線於 click 與 dblclick 模式皆無設定入口、不改選取、`conn-click` 照發一次,外審補案);E2E-077.
+
+---
+
+## 14. 繞線與圖層(2026-12-10,Gitea #323 C 輪;契約 `spec/流程_互動契約.md` §17)
+
+(節號接 §13,置於此處.)
+
+### R14.1 端點與節點矩形只有一個來源
+
+- **規則**:連線兩端之座標與方位只由 `geometry.resolveConnEndpoints`(內經 `connSourceSide` / `connTargetSide` + `getHandlePosition`)計算,EdgeWrapper 與場景繞線共用;節點之矩形只由 `geometry.nodeRectOf`(`position` + `resolveNodeSize`:量測 > 宣告 > `defNode` > 內建)計算,繞線之障礙與群組版面(無子流程時之成員矩形,`WFlowVue.groupLayout` 之 `rectOf`)共用.不得在繞線、版面或元件內另寫「位置 + 寬高」或「邊中點」之算式.
+- **單一擁有者**:`src/js/geometry.mjs`(`resolveConnEndpoints`、`nodeRectOf`).
+- **盤點**:`git grep --untracked -nE "resolveConnEndpoints\(|nodeRectOf\(" -- src`(不加 `--untracked` 時,未入版控之 `sceneRouting.mjs` 等新檔搜不到;git 2.53 實測).
+- **站點全集與判準**(2026-12-10):**已套**——`EdgeWrapper.vue` computed `endpoints`(`resolveConnEndpoints`)、`sceneRouting.mjs` `routeScene`(`resolveConnEndpoints`、`nodeRectOf`)、`WFlowVue.vue` computed `groupLayout` 之 `rectOf`(`nodeRectOf`).**刻意不套**(不是連線端點或障礙矩形):`WFlowVue` 之 `onConnectStart` 系(`getHandlePosition`,建線之起點,同一底層函式)、`subflowScene.sizeOf`(框之尺寸,宣告優先,R11.9 ①)、`groupLayout` 之 `modeWidth`(收合框寬度眾數)、`NodeFace` / `NodeWrapper` / `nodeStyle`(繪製與角區)、`viewport.nodesBounds`、`geometry.getOverlappingNodes`(框選).**既有、未改**:`stepRouting.mjs` 之 `resolveNodeSize` 未傳 `defNode`(預設路徑之迴避用,宣告與量測皆無之節點取內建尺寸;C 輪不動,於修正報告提出).
+- **測試**:`unit-avoid-routing` V6(與 EdgeWrapper 之端點逐值相同、`nodeRectOf` 之量測 > 宣告 > `defNode`);`unit-scene-routing` S4.
+
+### R14.2 避障只在有階層時、只對 step / smoothstep 且無轉折點者
+
+- **規則**:`WFlowVue` computed `sceneRouting` 為唯一呼叫 `routeScene` 處;無子流程之場景且無群組版面時回 `null`(不呼叫 `avoidRoute`,`EdgeRenderer.routes` 為 `null`,路徑字串與先前逐字相同,R11.2、R12.9 之結構守門照舊).避障對象:`effectiveEdgeType` ∈ `ROUTED_EDGE_TYPES`(`step`、`smoothstep`,只定義於 `sceneRouting.mjs`)、`parseWaypoints(conn.points)` 為 `null`、且預設路徑(`calculateStepPoints`,只以兩端節點)穿過同層障礙之內部(`rect.polylineCrossesRect`;沿邊不算)者;其餘照預設路徑.障礙依契約 §17.2(同層之可見節點〔展開之子流程以框〕、收合框連同頁籤〔為一端者只框〕、與兩端皆不相交之群組外框連同頁籤);不可通行區 = 障礙外擴 `defOffset / 2`;**無從避開之障礙不計**:不可通行區含任一端出入段端點者,或其矩形被任一端之出入段穿過者(判定只在 `avoidRouting.unavoidableObstacle`,場景之改道判定與 `avoidRoute` 共用);收合框、外框之框身與頁籤各為一個矩形(相交與穿越分別判定,不以外接矩形);場景之障礙查找以 `SCENE_INDEX`(格 256、跨格逾 64 者改逐項比對)為界(2026-12-10 外審後補正).
+- **單一擁有者**:`src/js/sceneRouting.mjs`(`routeScene`、`ROUTED_EDGE_TYPES`、`SCENE_INDEX`);`WFlowVue.vue` 模組層函式 `routeSceneOf`(組輸入)與 computed `sceneRouting`.
+- **盤點**:`git grep --untracked -nE "routeScene\(|sceneRouting|ROUTED_EDGE_TYPES|unavoidableObstacle" -- src`(呼叫 `routeScene` 者只應為 `WFlowVue.routeSceneOf`;`unavoidableObstacle` 只在 `avoidRouting.mjs` 定義、`avoidRoute` 與 `routeScene` 兩處呼叫);`git grep -nE ":routes=|routes\.get\(" -- src/components`(`EdgeRenderer` 一處下傳 `route`).
+- **測試**:`unit-scene-routing` S1～S3、W1(結構守門:`sceneRouting === null`、`avoidRouteStats.calls` 不增、`routes` 為 `null`、`conns` 為 `opt.conns` 本身)、W2、W5、W6、S7(出入段穿過之窄節點不計、框身與頁籤分別判定、相距 4 × 10⁶ 之查找量)、W8(代理連線〔step〕亦避障)、S8(變異檢查補案:水平相距 4 × 10⁹ 之查找量〔格數含 x、y 兩向〕、遠處外框之讀取次數不隨連線數增加〔格索引與逐項篩選〕、連線所在之層無障礙時不拋錯);`unit-avoid-routing` V4、V8(`unavoidableObstacle`);E2E-074.
+
+### R14.3 避障之演算法與上限只在 `avoidRouting.mjs`
+
+- **規則**:`avoidRoute(p1, s1, p2, s2, obstacles, { stub, region })`:兩端沿法向走出 `stub`(= `defOffset`)為起訖;格網線取自起訖與範圍內各不可通行區之邊界;Dijkstra 之成本 = 曼哈頓長度 + 每次轉折 `AVOID_ROUTE.bend`(30);範圍 = 兩端與所穿過障礙之外接矩形外擴 `AVOID_ROUTE.regionPad`(160);格數上限 `AVOID_ROUTE.maxCells`(40000),超過或無路者回 `null`(照預設路徑,圖層仍依 R14.5;含起訖點之障礙依 §17.2 不計,故起訖點不在不可通行區).常數只定義於 `AVOID_ROUTE`;`avoidRouteStats`(`calls`、`capped`)只供測試觀察,不入公開 API.路徑經 `simplifyOrthogonal` 去共線且同向之中間點(折返點保留).Dijkstra 之狀態含行進之四向、不折返:起點之方向為起點出入段之方向,抵達終點之方向須同終點出入段之方向(不同軸者另加一次轉折,相反者不可;2026-12-10 外審後由「水平/垂直」改四向).
+- **單一擁有者**:`src/js/avoidRouting.mjs`.
+- **盤點**:Grep 工具於 `src` 搜 `avoidRoute\(|AVOID_ROUTE|avoidRouteStats`(呼叫 `avoidRoute` 者只應為 `sceneRouting.mjs`;`avoidRouteStats` 只在 `avoidRouting.mjs` 自身與測試).
+- **測試**:`unit-avoid-routing` V1～V5、V7(V5 為上限之數字:格數超過即回 `null` 且 `capped` 增、上限內之最大場景之耗時)、V8(不折返、抵達方向之轉折懲罰與懲罰值 30 各有鑑別之格局〔以隨機搜尋取得〕、`simplifyOrthogonal` 保留折返點)、V9(變異檢查補案:座標非有限數、範圍外不計 `capped`、範圍邊界對格線之容差、障礙覆蓋範圍角落或上緣〔差分陣列前綴和於索引 0〕、外擴障礙之右下角格點、三障礙之最小代價〔堆序〕、出入段端點重合於範圍角落、`simplifyOrthogonal` 小數共線點、`roundedPolyline` 長度 1 段／零長段／單點).
+
+### R14.4 EdgeWrapper 只在兩端完全相等時採用避障路徑
+
+- **規則**:`routeScene` 之每條路徑帶其兩端(`sourceX` / `sourceY` / `targetX` / `targetY`);`EdgeWrapper.routePoints` 只在當下之 `endpoints` 與之完全相等(`===`,不設容差)時回其點列,否則 `null`(照預設路徑:拖曳 ghost、尺寸尚未量測等);路徑函式(`edgePath` 之 step / smoothstep)收 `route` 時照點列繪製,標籤在正交折線(圓角不計)之長度之一半(同預設路徑).有轉折點者一律照轉折點(不收 `route`).
+- **盤點**:`git grep -nE "routePoints|route\b" -- src/components/edges/EdgeWrapper.vue src/js/edgePath.mjs`
+- **測試**:`unit-scene-routing` W3;`unit-avoid-routing` V7.
+
+### R14.5 上移與拖曳中不重算
+
+- **規則**:①連線之最終幾何(避障路徑、預設路徑、轉折點路徑;曲線經 `getPathPolyline` 取樣)穿過較其層為高之展開框之內部(兩端之框除外)者,改由所穿過之框之最高層之連線容器繪製(`edgeConnLayers`;z = k × 10000 + 2),不改連線之資料、事件與選取;無上移且無改道時各層之連線陣列為 A、B 輪之陣列本身(identity 不變).②拖曳節點或框頭中(`isDraggingNode`)`sceneRouting` 回傳拖曳前之結果(快取於模組層 `WeakMap` `routingAtRest`,不放 `data`、不在 computed 內寫 `this`——`vue/no-side-effects-in-computed-properties`),放開後重算;判準與實測見契約 §17.7(參考場景 1600 節點 mix 29.71 ms;外審修正與變異補案後之最終碼重測 19.22 ms;皆 > 4 ms).
+- **盤點**:`git grep -nE "edgeConnLayers|routingAtRest|isDraggingNode" -- src/components/WFlowVue.vue`
+- **測試**:`unit-scene-routing` S5、W4(上移、收合後回第 0 層)、W6(identity)、W7(拖曳框頭中 `sceneRouting` 同一物件、`avoidRouteStats.calls` 不增、路徑不變;放開後重算)、S7(未畫在畫面上之框不使上移、`smoothstep` 以圓角判定上移)、S8(bezier 以該連線之 `curvature` 之曲線判定上移;變異檢查補案)、W8(`openConnInfoPopup` 找得到已上移之連線、被收合之群組藏起之框不使上移、第 2 層 z 20002、第 0 層節點之 `zIndex` 逾界亦不夾值);E2E-075、E2E-076.
+- **外審後之補正**(2026-12-10,契約 §17.6):上移之判定只計畫在畫面上之框(其 id 在端點查找用之節點內;被收合之群組藏起之框不計);`smoothstep` 以圓角後之幾何判定(`edgePath.roundedPolyline`,半徑 `SMOOTHSTEP_RADIUS` 5,與 `buildRoundedPath` 同一圓角);公開方法 `openConnInfoPopup` 依上移後之容器(`edgeConnLayers`)尋找連線;拖曳轉折點中亦不重算(場景只讀放開後寫回之 `conn.points`).
 
 ---
 
@@ -565,10 +614,11 @@
 | 圖台根為固定 px(`opt.width` / `opt.height`,預設 800×600),無 ResizeObserver | 宿主負責給尺寸;窄螢幕宿主須自行餵寬高 |
 | 捏合只縮放、不同時平移 | 契約 §8 |
 | 子流程:拖曳框內子節點時框身與外部連線端點不即時重排(放開後更新) | 契約 §14.9 第 1 項;審計 §7(A 輪不修) |
-| 子流程:外部連線不繞開展開之框(曲線、直線、step 皆不避障),框身蓋住其下之連線段 | 契約 §14.9 第 2 項;避障繞線屬 C 輪 |
+| 子流程:外部連線不繞開展開之框(曲線、直線、step 皆不避障),框身蓋住其下之連線段 | 2026-12-10 C 輪已做(R14):step / smoothstep 避障,其餘上移不被框身遮住;本列保留為沿革 |
 | 群組外框包含同層之展開框(設計事實) | 契約 §15.11 第 1 項;B 輪記錄,不修 |
 | 群組:拖曳一般節點時外框不隨 ghost 即時更新(放開後更新) | 契約 §15.11 第 2 項;B 輪不修 |
-| 群組:代理連線與外框不避障 | 契約 §15.11 第 3 項;C 輪 |
+| 群組:代理連線與外框不避障 | 2026-12-10 C 輪已做(R14.2):代理連線(step 者)避障;外框與收合框為障礙,本身不因連線移動(契約 §17.10 第 4 項) |
+| 繞線:拖曳節點或框頭中不即時重算(放開後重算);曲線、直線、有轉折點者不避障(以上移保證不被框身遮住);避障路徑之間不互避、不避標籤;上移之連線可能被較高層之節點蓋住 | 契約 §17.10;R14.5 之判準與實測(契約 §17.7) |
 
 ### 8.1 已知缺陷之處置紀錄
 
@@ -584,6 +634,8 @@
 
 | 首次進版之 commit(日期) | 變更 | 遷移 |
 |---|---|---|
+| 未提交(2026-12-10 實作,Gitea #323 C 輪,主控裁示 B) | 連線之齒輪與轉折點不再受 `elementsSelectable` 約束(R13.2、契約 §17.9):旗標為 false 時齒輪顯示、可開設定 popup、發 `conn-settings-click`,轉折點可拖曳;選取仍不改.`EdgeWrapper` / `EdgeRenderer` 之內部 prop `interactive` 移除 | 要舊行為者設 `connsSettingsEnabled: false` 或 `locked: true`;README〈Breaking changes〉 |
+| 未提交(2026-12-10 實作,Gitea #323 C 輪) | 有子流程或群組之圖:穿過同層節點、展開之框、收合框或無關之群組外框之 step / smoothstep 連線(無轉折點者,含代理連線)改走避障路徑;穿過較高層之框之連線改由較高層之連線容器繪製(不再被框身遮住).無階層之圖不變(R14.2) | 無選項;要固定路徑者給轉折點(`conn.points`,不改道);README〈Breaking changes〉 |
 | 未提交(2026-12-10 實作,Gitea #323 B2 輪,裁示 F6) | 元素 id 一律以比對鍵(`String(id)`)比對(R13.1):`1` 與 `'1'` 為同一元素,於節點、連線、群組之 id,連線端點、`node.parent`、群組 `nodeIds`／`parent`,公開方法之 id 參數與 payload 之 id 集合一致;比對鍵重複或 id 無效之元素一律不繪製、不可引用(原先照繪、由陣列順序決定採用哪一份),每類告警一次且不含 id(原 `duplicate nodes id detected: <ids>`);使用者拖出之連線之 `from`／`to` 與 `connect-start` 之 `nodeId` 改為節點自身之 id(原為字串);`''` 與 `0` 為有效 id(`addConn` 與建線檢查不再視為缺漏);以內建屬性名為 id(`'constructor'` 等)不再使 Vue 報重複 key(Vue 自述可能導致更新錯誤;本輪測試只證得告警) | 以 `1` 與 `'1'` 區分兩元素者改用不同字面;依「保留第一個重複者」者改為 id 不重複;README〈Breaking changes〉 |
 | 未提交(2026-12-10 實作,Gitea #323 B2 輪,裁示 F16) | `elementsSelectable: false` 只擋選取與啟用(R13.2):點擊、按住節點(拖曳前之選取)、框選、多選與 activate 皆不改選取;`node-click`／`conn-click`(含代理)照常發出.原先按住節點仍會選取 | 依「不可選取時不發 click」者改於宿主自行判斷;README〈Breaking changes〉 |
 | 未提交(2026-12-09 實作,Gitea #323) | 移除節點與連線之 `deletable`(業主裁示):不再讀取;表單刪除鈕不再因它停用;`deleteElements` 等之 `'excluded'` 原因與結果、`elements-deleted` 之 `excluded` 欄位移除.刪除有子流程之節點連帶刪除子孫(閘門 payload 之 `nodes` 含子孫;`elements-deleted` 增 `descendants`).建線之 reason 增 `'different-level'` | 能否刪除改由 `opt.funConfirmDeleting` 決定(回非 `true` 即不刪);讀 `excluded` 者移除;README〈Breaking changes〉 |

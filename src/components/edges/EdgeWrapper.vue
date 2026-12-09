@@ -100,7 +100,7 @@
                foreignObject內元素被patch替換後up落在新元素上, click(popup開啟訊號)根本不發生(已於e2e重現: E2E-012表單數變0);
                click時WPopup trigger之內層handler先跑(popup先開), 冒泡至此才轉移active -->
           <!-- 錨點(齒輪)所在角隨設定 popup 之開啟方向(popupDirection)而定, popup 才會開在 label 外之該側, 見 popupPolicy.settingsPopupLayout -->
-          <span v-if="(gearVisible || settingsPopupShow) && interactive && !locked && settingsEnabled && !isProxy" class="vue-flow__edge-settings-anchor" :class="['vue-flow__edge-settings-anchor--' + popupLayout.corner, { 'vue-flow__edge-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
+          <span v-if="(gearVisible || settingsPopupShow) && !locked && settingsEnabled && !isProxy" class="vue-flow__edge-settings-anchor" :class="['vue-flow__edge-settings-anchor--' + popupLayout.corner, { 'vue-flow__edge-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
               <!-- 受控而非v-model: 開啟請求經onSettingsPopupInput裁決(複選模式中拒開), @show跟隨實際開啟。
                    paddingStyle 歸零之理由同 NodeWrapper: 讓群標題列 full-bleed 貼齊 popup 邊緣 -->
               <WPopup
@@ -157,10 +157,9 @@
 
 <script>
 import { getPathFunction, parseWaypoints } from '../../js/edgePath.mjs'
-import { effectiveEdgeType, effectiveAnimated, effectiveMarkerStraight, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
-import { getHandlePosition, internalsOf } from '../../js/geometry.mjs'
-import { connSourceSide, connTargetSide } from '../../js/anchorPolicy.mjs'
-import { resolveMarker, markerUrl, markerLength } from '../../js/edgeMarker.mjs'
+import { effectiveEdgeType, effectiveAnimated, connStraightLens, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
+import { resolveConnEndpoints } from '../../js/geometry.mjs'
+import { resolveMarker, markerUrl } from '../../js/edgeMarker.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
 import { isGroupProxy } from '../../js/groupModel.mjs'
@@ -201,7 +200,6 @@ export default {
         popupSlotFn: { type: Function, default: null },
         //資訊 popup 開關(opt.connsInfoPopupEnabled; elementPopups 據此拒開)
         infoEnabled: { type: Boolean, default: true },
-        interactive: { type: Boolean, default: true },
         locked: { type: Boolean, default: false },
         settingsPopupBackgroundColor: { type: String, default: '#fff' },
         settingsPopupTextColor: { type: String, default: '#333' },
@@ -222,6 +220,8 @@ export default {
         formTexts: { type: Object, default: () => ({}) },
         //子流程內之連線(場景副本)之宿主原物件(§14.4; 最上層之連線即原物件, 為 null)
         host: { type: Object, default: null },
+        //避障路徑 { sourceX, sourceY, targetX, targetY, points }(契約 §17.4): 兩端與本連線當下之兩端完全相等才採用; 無階層時為 null
+        route: { type: Object, default: null },
     },
     data() {
         return {
@@ -250,9 +250,10 @@ export default {
         hostConn() {
             return this.host || this.conn
         },
-        //設定 popup 之可互動旗標(elementPopups.canOpenSettings): 連線以 interactive 為準; 代理連線無設定(§15.5)
+        //設定 popup 之可互動旗標(elementPopups.canOpenSettings): 連線之設定入口只受上鎖、settingsEnabled 與代理約束,
+        //不受 elementsSelectable 約束(裁示 B, 契約 §7、§17.9; 上鎖與 settingsEnabled 由 canOpenSettings 另判); 代理連線無設定(§15.5)
         settingsInteractive() {
-            return this.interactive && !this.isProxy
+            return !this.isProxy
         },
         //群組收合之代理連線(§15.5, D4): 不可選取、刪除, 無齒輪、轉折點、資訊 popup 與設定; 點擊類事件照發並帶 proxy 與 connIds
         isProxy() {
@@ -286,27 +287,27 @@ export default {
         //(效能重構)錨點方位/座標自算(原由EdgeRenderer解析後以props傳入):
         //  含拖曳/縮放ghost(細粒度反應式), 僅本邊兩端節點變動時本元件才重渲染
         //方位由邊自己持有(anchorPolicy 單一來源: conn → defConn → 內建): 射出方向為節點外接矩形該邊之法向量
-        sourcePosition() {
-            return connSourceSide(this.conn, this.dc)
-        },
-        targetPosition() {
-            return connTargetSide(this.conn, this.dc)
-        },
         effSourceNode() {
             return this.effNode(this.sourceNode)
         },
         effTargetNode() {
             return this.effNode(this.targetNode)
         },
+        //兩端之座標與方位: 繞線(sceneRouting)與本元件同一函式(geometry.resolveConnEndpoints, 契約 §17.4); 含拖曳/縮放 ghost
+        endpoints() {
+            return resolveConnEndpoints(this.conn, this.effSourceNode, this.effTargetNode, this.nodeInternals, this.defNode, this.dc)
+        },
+        sourcePosition() {
+            return this.endpoints.sourcePosition
+        },
+        targetPosition() {
+            return this.endpoints.targetPosition
+        },
         sourcePoint() {
-            const n = this.effSourceNode
-            if (!n) return { x: 0, y: 0 }
-            return getHandlePosition(n, this.sourcePosition, internalsOf(this.nodeInternals, n.id) || {}, this.defNode)
+            return { x: this.endpoints.sourceX, y: this.endpoints.sourceY }
         },
         targetPoint() {
-            const n = this.effTargetNode
-            if (!n) return { x: 0, y: 0 }
-            return getHandlePosition(n, this.targetPosition, internalsOf(this.nodeInternals, n.id) || {}, this.defNode)
+            return { x: this.endpoints.targetX, y: this.endpoints.targetY }
         },
         sourceX() {
             return this.sourcePoint.x
@@ -338,8 +339,9 @@ export default {
         waypointPts() {
             return parseWaypoints(this.effPoints) || []
         },
+        //轉折點之顯示與拖曳只受上鎖、settingsEnabled 與代理約束(裁示 B, §17.9)
         showWaypoints() {
-            return this.settingsEnabled && this.interactive && !this.locked && !this.isProxy && this.waypointPts.length > 0
+            return this.settingsEnabled && !this.locked && !this.isProxy && this.waypointPts.length > 0
         },
         //新增轉折點之預設位置=路徑中點(新點落於既有線上, 路徑幾乎不變不跳動)
         waypointDefaultPoint() {
@@ -357,17 +359,22 @@ export default {
             const v = this.conn.markerStraight
             return v !== undefined && v !== null && typeof v !== 'boolean'
         },
-        //箭頭段取直(effectiveMarkerStraight: conn → defConn → true): 開啟時各端之取直長度 = 該端箭頭長度(edgeMarker.markerLength,
+        //箭頭段取直(edgeStyle.connStraightLens; effectiveMarkerStraight: conn → defConn → true): 開啟時各端之取直長度 = 該端箭頭長度(edgeMarker.markerLength,
         //與 marker 繪製同一幾何), 無箭頭之端為 0; 只有 bezier 使用(其他邊型之路徑函式不讀此二參數)
         straightLens() {
-            if (!effectiveMarkerStraight(this.conn, this.dc)) return { from: 0, to: 0 }
-            return {
-                from: markerLength(resolveMarker(this.conn, this.dc, 'from')),
-                to: markerLength(resolveMarker(this.conn, this.dc, 'to')),
-            }
+            return connStraightLens(this.conn, this.dc)
+        },
+        //避障路徑之採用(§17.4): 兩端與當下之兩端完全相等(===, 不設容差)才採用; 拖曳中之 ghost 等使端點改變者照預設路徑
+        routePoints() {
+            const r = this.route
+            if (!r || !Array.isArray(r.points)) return undefined
+            const e = this.endpoints
+            if (r.sourceX !== e.sourceX || r.sourceY !== e.sourceY || r.targetX !== e.targetX || r.targetY !== e.targetY) return undefined
+            return r.points
         },
         pathData() {
             const fn = getPathFunction(this.edgeType)
+            const route = this.routePoints
             return fn({
                 sourceX: this.sourceX,
                 sourceY: this.sourceY,
@@ -383,6 +390,8 @@ export default {
 
                 nodeInternals: this.nodeInternals,
                 offset: this.dc.defOffset,
+                //只在有避障路徑時才帶此鍵(無階層時參數與先前逐字相同, §17.8)
+                ...(route ? { route } : {}),
             })
         },
         //線色/線寬與 marker 同一 resolveLineStyle; 選取態 +1px(edgeStyle.computeConnStyle)
@@ -545,7 +554,7 @@ export default {
             this.armPointer(event, (down) => this.onWaypointMouseDown(i, down))
         },
         onWaypointMouseDown(i, event) {
-            if (!this.interactive || this.locked || !this.settingsEnabled) return
+            if (this.locked || !this.settingsEnabled) return
             //啟動守衛(domGesture.gestureBlockedReason 單一來源): 複選模式 / 進行中手勢 / 非主鍵不啟動(先於 preventDefault/樣式建立)
             if (gestureBlockedReason({ button: event.button, multiSelectActive: this.getMultiSelectActive(), activeGesture: this.getActiveGesture() })) return
             this.endWaypointGesture()
