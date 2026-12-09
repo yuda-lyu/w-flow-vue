@@ -11,8 +11,9 @@
  * D5 確認進行中(await 未回覆)之重入請求一律被擋, 不重複刪除亦不重複呼叫 callback。
  * D6 await 期間目標已被他途刪除: 以 id 重新解析「已確認之集合」——全數消失則不刪不發事件; 目標節點消失但已確認之連帶邊仍在 → 仍刪該邊(不留孤兒邊), 事件只含實際被刪者。
  * D7 await 期間元件被銷毀: 不再操作狀態。
- * D8 deletable:false 之元素自始排除於確認 payload 與刪除之外。
- * D9 elements-deleted 之 payload 只含實際被刪者。
+ * D8 (2026-12-09 改寫)deletable 已移除: 帶 deletable:false 之元素照常進確認 payload 並被刪; 可否刪除只由確認閘門決定。
+ *    (原載「deletable:false 之元素自始排除於確認 payload 與刪除之外」→ 不成立, 見 spec §4.4。)
+ * D9 elements-deleted 之 payload 只含實際被刪者, 且不再有 excluded 欄位。
  */
 import Vue from 'vue'
 import { mount } from '@vue/test-utils'
@@ -319,32 +320,44 @@ describe('D7 await 期間元件被銷毀: 不再操作狀態', () => {
     })
 })
 
-describe('D8/D9 deletable:false 之排除與 elements-deleted payload', () => {
-    test('deletable:false 不進 payload 亦不被刪; elements-deleted 只含實際被刪者', async () => {
+describe('D8/D9 deletable 已移除(2026-12-09, §4.4: 可否刪除只由確認閘門決定)與 elements-deleted payload', () => {
+    test('帶 deletable:false 之節點照常進 payload 並被刪; elements-deleted 含全部實際被刪者', async () => {
         const seen = []
         const opt = mkOpt({ funConfirmDeleting: async (p) => { seen.push(p); return true } })
-        opt.nodes[0].deletable = false //節點1 不可刪
+        opt.nodes[0].deletable = false //已無作用之屬性
         const w = mountFlow(opt)
         w.vm.setSelectedNodes(['1', '2'])
         expect(await w.vm.deleteSelectedElements()).toBe(true)
-        //確認 payload 不含不可刪之節點1
-        expect(seen[0].nodes.map(n => n.id)).toEqual(['2'])
-        //實際只刪節點2(及其連帶邊)
-        expect(w.vm.nodes.map(n => n.id)).toEqual(['1', '3'])
+        //確認 payload 含節點1 與 2(deletable 不再排除)
+        expect(seen[0].nodes.map(n => n.id)).toEqual(['1', '2'])
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['3'])
         const ev = w.emitted('elements-deleted')
         expect(ev).toHaveLength(1)
-        expect(ev[0][0].deleted.nodes.map(n => n.id)).toEqual(['2'])
+        expect(ev[0][0].deleted.nodes.map(n => n.id)).toEqual(['1', '2'])
+        expect(Object.prototype.hasOwnProperty.call(ev[0][0], 'excluded')).toBe(false)
         w.destroy()
     })
 
-    test('全部選取皆 deletable:false: 不呼叫 callback 亦不發事件', async () => {
+    test('只選 deletable:false 之節點: 照常呼叫 callback 一次並刪除', async () => {
         let calls = 0
         const opt = mkOpt({ funConfirmDeleting: async () => { calls++; return true } })
         opt.nodes[0].deletable = false
         const w = mountFlow(opt)
         w.vm.setSelectedNodes(['1'])
+        expect(await w.vm.deleteSelectedElements()).toBe(true)
+        expect(calls).toBe(1)
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['2', '3'])
+        expect(w.emitted('elements-deleted')).toHaveLength(1)
+        w.destroy()
+    })
+
+    test('閘門回 false 時帶 deletable:false 者與其他元素同樣不刪(唯一之可否判定)', async () => {
+        const opt = mkOpt({ funConfirmDeleting: async () => false })
+        opt.nodes[0].deletable = false
+        const w = mountFlow(opt)
+        w.vm.setSelectedNodes(['1', '2'])
         expect(await w.vm.deleteSelectedElements()).toBe(false)
-        expect(calls).toBe(0)
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['1', '2', '3'])
         expect(w.emitted('elements-deleted')).toBeFalsy()
         w.destroy()
     })

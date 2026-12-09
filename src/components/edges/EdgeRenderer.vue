@@ -1,11 +1,12 @@
 <template>
-  <svg class="vue-flow__edges">
+  <svg class="vue-flow__edges" :style="layerStyle">
     <EdgeMarkerDefs :conns="conns" :def-conn="defConn" />
     <EdgeWrapper
       v-for="conn in visibleConns"
       ref="wrappers"
       :key="conn.id"
       :conn="conn"
+      :host="connHosts ? (connHosts.get(conn.id) || null) : null"
       :def-node="defNode"
       :def-conn="defConn"
       :source-node="nodeMap[conn.from]"
@@ -47,6 +48,7 @@
 <script>
 import EdgeWrapper from './EdgeWrapper.vue'
 import EdgeMarkerDefs from './EdgeMarkerDefs.vue'
+import { subflowLayerZ } from '../../js/subflowScene.mjs'
 
 export default {
     name: 'EdgeRenderer', // lock support
@@ -79,8 +81,17 @@ export default {
         settingsExcludes: { type: Array, default: () => [] },
         //設定表單之顯示文字(內部傳遞, 見 EdgeWrapper.formTexts)
         formTexts: { type: Object, default: () => ({}) },
+        //子流程之圖層(§14.7): 0 為最上層(不設 z-index, 與無子流程時同一疊序); k ≥ 1 為第 k 個展開之框內之連線
+        layer: { type: Number, default: 0 },
+        //場景副本之連線 id → 宿主原物件(Map; 只在子流程內之圖層有值), 交給 EdgeWrapper 換回事件之 payload
+        connHosts: { type: Map, default: null },
     },
     computed: {
+        //根元素固定為 svg(各圖層同一結構), 只以 z-index 疊於其框之上、框內節點之下
+        layerStyle() {
+            const z = subflowLayerZ(this.layer, 'edge')
+            return z === null ? null : { zIndex: z }
+        },
         visibleConns() {
             const visibleNodeIds = new Set(this.nodes.filter(n => !n.hidden).map(n => n.id))
             const list = this.conns.filter(

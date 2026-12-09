@@ -8,7 +8,9 @@
  *   content: null|'fill'|'toggle',   // node-content: 填滿之色塊 / 依 selected 切換 class 與文字
  *   outer: [區名...], outerSize: [寬, 高],
  *   popup: true|false,        // node-popup 帶可定位之 .h-popup
- *   css: '...'                // 宿主自身之 CSS(附加於 head 末端)
+ *   css: '...',               // 宿主自身之 CSS(附加於 head 末端)
+ *   events: [事件名...],       // 另記錄之事件(E2E-060~067): 各引數摘要為可序列化值(見下方 sum), 記為 [事件名, 摘要1, 摘要2, ...]
+ *   confirmDeleting: true     // 宿主提供 opt.funConfirmDeleting: 記錄 ['confirm-deleting', 摘要] 後回 true(函式不能經 cfg 序列化, 故於頁內建立)
  * }
  */
 export async function mountHostFlow(page, cfg) {
@@ -44,6 +46,38 @@ export async function mountHostFlow(page, cfg) {
         box.appendChild(mountEl)
         const ev = []
         window.__hostEv = ev
+        //事件引數之摘要(可序列化): DOM 事件記為 '[event]'; 帶 id 之物件(節點/連線)陣列記為 id 陣列;
+        //物件之欄位若為節點(帶 id 與 position)記其 id, 另記 <鍵>IsOrig = 是否為宿主 opt.nodes 內之原物件(契約 §14.4)
+        const isNode = (x) => !!x && typeof x === 'object' && !Array.isArray(x) && 'id' in x && 'position' in x
+        const sum = (v) => {
+            if (v instanceof Event) return '[event]'
+            if (Array.isArray(v)) return v.map(x => (x && typeof x === 'object' && 'id' in x) ? x.id : sum(x))
+            if (v && typeof v === 'object') {
+                const o = {}
+                for (const k of Object.keys(v)) {
+                    const x = v[k]
+                    if (x instanceof Event) continue
+                    if (isNode(x)) {
+                        o[k] = x.id
+                        o[k + 'IsOrig'] = !!window.__host && window.__host.opt.nodes.includes(x)
+                        continue
+                    }
+                    o[k] = sum(x)
+                }
+                return o
+            }
+            return v
+        }
+        if (cfg.confirmDeleting) {
+            cfg.opt.funConfirmDeleting = async (p) => {
+                ev.push(['confirm-deleting', sum(p)])
+                return true
+            }
+        }
+        const extraOn = {}
+        for (const name of (cfg.events || [])) {
+            extraOn[name] = (...args) => ev.push([name, ...args.map(sum)])
+        }
         const full = { width: '100%', height: '100%', display: 'block', background: '#cde' }
         const size = cfg.outerSize || [14, 10]
         window.__host = new Vue({
@@ -71,6 +105,7 @@ export async function mountHostFlow(page, cfg) {
                         'update:conns': () => ev.push(['update:conns']),
                         'viewport-change': (vp) => ev.push(['viewport-change', vp]),
                         'init': () => ev.push(['init']),
+                        ...extraOn,
                     },
                 })])
             },

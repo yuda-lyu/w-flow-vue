@@ -1,5 +1,5 @@
 <template>
-  <svg v-if="active" class="vue-flow__connection-line">
+  <svg v-if="active" class="vue-flow__connection-line" :style="zIndex === null ? null : { zIndex }">
     <path :class="pathClasses" :d="pathD" :style="computedLineStyle" />
   </svg>
 </template>
@@ -18,6 +18,8 @@ export default {
         lineStyle: { type: Object, default: null },
         //step/smoothstep 之法線 stub 長(與正式邊同一 defConn.defOffset, 否則放開後路徑跳動)
         offset: { type: Number, default: undefined },
+        //有子流程之圖層時疊於全部圖層之上(§14.7; 無圖層為 null, 不設 z-index)
+        zIndex: { type: Number, default: null },
     },
     computed: {
         active() {

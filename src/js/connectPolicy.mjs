@@ -7,7 +7,8 @@
  * - preview(拖曳中 hover 判定)與 commit(放開建立)共用同一候選建構與判定器, 相同 endpoint 對必得相同結論。
  * - endpoint descriptor(由 handleDom.mjs 自 DOM 正規化): { nodeId, position, connectable, element }
  * - reason 優先序: no-endpoint → unknown-handle(方位非四值) → self → not-connectable →
- *   圖層級(missing-node → duplicate → custom)。
+ *   圖層級(missing-node → different-level → duplicate → custom)。
+ * - different-level: 只在有子流程時(呼叫端給 levelOf)判定, 兩端之有效 parent 不同即拒絕(§14.5)。
  */
 import { isSide } from './anchorPolicy.mjs'
 
@@ -25,9 +26,10 @@ export function buildConnectionCandidate(originEp, targetEp) {
 
 /**
  * 圖層級判定: connection 對圖(nodes/conns)與 custom validator 是否合法。
- * 回傳 { valid, reason }; reason ∈ 'no-endpoint'|'self'|'missing-node'|'duplicate'|'custom'|null
+ * 回傳 { valid, reason }; reason ∈ 'no-endpoint'|'self'|'missing-node'|'different-level'|'duplicate'|'custom'|null
+ * @param {Function|null} [levelOf] (nodeId) => 有效之 parent(最上層 null); 有子流程時才給, 未給即不判定層級
  */
-export function assessGraphConnection(connection, nodes, conns, validator) {
+export function assessGraphConnection(connection, nodes, conns, validator, levelOf) {
     if (!connection || !connection.from || !connection.to) return { valid: false, reason: 'no-endpoint' }
     //自我連線不允許
     if (connection.from === connection.to) return { valid: false, reason: 'self' }
@@ -35,6 +37,8 @@ export function assessGraphConnection(connection, nodes, conns, validator) {
     const fromNode = (nodes || []).find(n => n.id === connection.from)
     const toNode = (nodes || []).find(n => n.id === connection.to)
     if (!fromNode || !toNode) return { valid: false, reason: 'missing-node' }
+    //子流程: 兩端須同層(validator 不會收到不同層之候選)
+    if (typeof levelOf === 'function' && levelOf(connection.from) !== levelOf(connection.to)) return { valid: false, reason: 'different-level' }
     //同向重複邊不允許(方向圖: A→B 已存在時 B→A 仍允許); 方位不參與判定——邊是節點對之關係, 方位是呈現屬性
     const duplicate = (conns || []).find(e => e.from === connection.from && e.to === connection.to)
     if (duplicate) return { valid: false, reason: 'duplicate' }
@@ -59,11 +63,11 @@ export function pairEndpoints(origin, target) {
  * 完整判定: 能力層 → 候選建構 → 圖層級判定。
  * 回傳 { valid, reason, connection }; connection 於能力層即拒絕時為 null。
  */
-export function assessConnection(origin, target, { nodes, conns, validator } = {}) {
+export function assessConnection(origin, target, { nodes, conns, validator, levelOf } = {}) {
     if (!origin || !target) return { valid: false, reason: 'no-endpoint', connection: null }
     const p = pairEndpoints(origin, target)
     if (p.reason) return { valid: false, reason: p.reason, connection: null }
     const connection = buildConnectionCandidate(origin, target)
-    const r = assessGraphConnection(connection, nodes, conns, validator)
+    const r = assessGraphConnection(connection, nodes, conns, validator, levelOf)
     return { valid: r.valid, reason: r.reason, connection }
 }

@@ -230,15 +230,16 @@ describe('WFlowVue', () => {
             wrapper.destroy()
         })
 
-        test('deleteSelectedElements respects deletable=false', async () => {
+        //spec §4.4(2026-12-09): deletable 已移除, 可否刪除只由確認閘門決定(原載「respects deletable=false」→ 不成立)
+        test('deleteSelectedElements ignores deletable=false (removed)', async () => {
             const nodes = [
                 ...sampleNodes,
                 { id: '4', name: 'Undeletable', position: { x: 0, y: 0 }, deletable: false },
             ]
             const wrapper = createWrapper({ nodes })
             wrapper.vm.setSelectedNodes(['4'])
-            await wrapper.vm.deleteSelectedElements()
-            expect(wrapper.vm.nodeById('4')).not.toBeNull()
+            expect(await wrapper.vm.deleteSelectedElements()).toBe(true)
+            expect(wrapper.vm.nodeById('4')).toBeNull()
             wrapper.destroy()
         })
 

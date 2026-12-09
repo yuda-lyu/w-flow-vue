@@ -29,6 +29,9 @@
       :settings-trigger="settingsTrigger"
       :settings-excludes="settingsExcludes"
       :form-texts="formTexts"
+      :subflow="subflowInfo ? (subflowInfo.get(node.id) || null) : null"
+      :corner-ui="cornerUi"
+      @subflow-toggle="$emit('subflow-toggle', $event)"
       @drag-prepare="$emit('drag-prepare', $event)"
       @drag-start="$emit('drag-start', $event)"
       @node-click="$emit('node-click', $event)"
@@ -89,6 +92,10 @@ export default {
         settingsExcludes: { type: Array, default: () => [] },
         //設定表單之顯示文字(內部傳遞, 見 NodeWrapper.formTexts)
         formTexts: { type: Object, default: () => ({}) },
+        //子流程(§14): 節點 id → { count, frame, host } 之 Map(以 id 嚴格相等為鍵; 無子流程時為 null, 各節點收 null)
+        subflowInfo: { type: Map, default: null },
+        //節點四角按鈕之設定與子流程之顯示文字(內部傳遞, 見 NodeWrapper.cornerUi), 原樣下傳
+        cornerUi: { type: Object, default: null },
     },
     computed: {
         visibleNodes() {

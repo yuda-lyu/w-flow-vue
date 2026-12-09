@@ -250,8 +250,43 @@ flow.fitView(40, {
 - If `opt.width` / `opt.height` changes while a `fitView` animation is running, the target is recomputed for the new size and the animation continues for the remaining time. The `resize` event emitted at that moment carries the current mid-animation `viewport`; the final value arrives with the following `viewport-change`. Any later gesture, `fitView` or `panToNode` takes over (`setViewport` does not stop an animation, as before). Without a running `fitView` animation, a resize keeps the old center as before.
 - The `resize` event is emitted before the canvas is re-rendered at the new size. If your handler calls `fitView` or `panToNode`, wrap it in `this.$nextTick(...)` so it measures the new size.
 
+## Subflows (nested nodes)
+
+Give a node `parent: '<id of another node>'` to put it inside that node's subflow. `opt.nodes` stays one flat array; a child's `position` is in its subflow's own coordinates. Without any `parent`, nothing changes (same DOM, events and rendering as before).
+
+```js
+nodes: [
+    { id: 'A', name: 'Stage A', position: { x: 80, y: 100 } },
+    { id: 'A1', name: 'Step 1', parent: 'A', position: { x: 0, y: 0 } },
+    { id: 'A2', name: 'Step 2', parent: 'A', position: { x: 200, y: 0 } },
+    { id: 'B', name: 'Stage B', position: { x: 600, y: 100 } },
+],
+```
+
+- **Expand / collapse**: a node with children shows a round `+` button on one corner. Clicking it expands the node in place into a frame whose top-left corner stays where the node was; other nodes and connections do not move. The frame header is the node itself (click, drag, settings); the empty frame body behaves like the canvas (click clears the selection, drag pans). Collapsing hides the children again; a hidden child that was selected is removed from the selection and `selection-change` is emitted once. Subflows start collapsed and the expanded state is not written to your data.
+- **Methods** (a required argument of the wrong type returns `false`, nothing is thrown): `expandSubflow(id, { fit })` (also expands its ancestors; `fit: true` fits the view to it), `collapseSubflow(id)`, `expandAllSubflows()`, `collapseAllSubflows()` (each returns whether anything changed) and `getExpandedSubflowIds()`.
+- **Event**: `subflow-expand-change` with `{ expandedIds, changed: [{ id, expanded }] }`, once per change.
+- **Connections**: both ends must be at the same level. A connection across levels is not drawn (one `console.warn` per flow); drawing one is refused with `reason: 'different-level'` in `connect-end`. A connection from outside to an expanded node attaches to the frame's outline.
+- **Deleting** a node also deletes all its descendants and their connections (see Breaking changes).
+- **Invalid `parent`**: pointing to itself or to a missing id, or forming a cycle, puts those nodes at the top level (the result does not depend on the order of `opt.nodes`) and is reported once per kind with `console.warn`.
+
+| Key | Default | Description |
+|---|---|---|
+| `opt.nodesExpandEnabled` | `true` | `false` hides the expand / collapse buttons (the methods still work). |
+| `opt.nodesExpandCorner` | `'top-left'` | Corner of the expand button: `'top-left'`, `'top-right'`, `'bottom-right'` or `'bottom-left'`. |
+| `opt.nodesSettingsCorner` | `'auto'` | Corner of the settings gear; `'auto'` follows the popup direction as before. When the gear and the expand button share a corner, the expand button moves inward next to the gear. |
+| `opt.funGetSubflowTitle` | not set | `(node) => string` for the frame header title; otherwise `node.name`. |
+| `opt.nodesExpandBtnTooltip` | `'Expand'` | Tooltip and `aria-label` of the expand button. |
+| `opt.nodesCollapseBtnTooltip` | `'Collapse'` | Tooltip and `aria-label` of the collapse button. |
+| `opt.nodesSubflowCountText` | `'{n} nodes'` | Count shown in the frame header; `{n}` is the number of descendants. |
+
+**Known limitations**: after dragging or resizing a child changes the frame size, the frame re-centers its content, so the dragged node and its siblings may shift on release; connections from outside do not route around an expanded frame, and the opaque frame body hides the part of a connection that passes under it.
+
 ## Breaking changes
 
+- **`deletable` is removed.** Nodes and connections can no longer be marked undeletable: the field is ignored, the settings form's delete button is never disabled, and the delete key and `deleteElements` / `deleteNodes` / `deleteConns` no longer report an `'excluded'` reason or an `excluded` list. Use `opt.funConfirmDeleting` to decide whether a deletion goes ahead.
+- **Deleting a node deletes its descendants** (nodes under it through `parent`) and their connections. The confirm payload's `nodes` lists the requested nodes (in request order) followed by their descendants, and `conns` lists the requested connections followed by every connection removed with them; `elements-deleted` adds `descendants: [{ nodeId, nodeIds }]`. Without any `parent`, `descendants` is an empty array and everything else is as before.
+- **New `connect-end` reason `'different-level'`** when the two ends of a new connection are at different subflow levels. It is checked before `'duplicate'`. It cannot occur without `parent`.
 - **Bezier connections with arrows now enter the arrow straight** (`conn.markerStraight` / `opt.defConnMarkerStraight`, default `true`). The curve ends at the arrow's base, so such connections look slightly different and their labels move by a few pixels. To keep the old geometry, set `opt.defConnMarkerStraight: false` (a connection that sets `markerStraight: true` still overrides it; see [Arrows on bezier connections](#arrows-on-bezier-connections)).
 - **Corner slots follow rounded corners** (`opt.defNodeOuterCornerAnchor`, default `'arc'`). On rectangle nodes with a radius from `node.borderRadius` / `opt.defNodeBorderRadius`, the contents of `node-top-left` … move inward onto the corner arc. To keep them on the square corner, set `opt.defNodeOuterCornerAnchor: 'box'` (a node that sets `outerCornerAnchor: 'arc'` still overrides it).
 - **Corner slots are measured from the middle of the border**, where the outline is drawn, instead of the node's outer edge, for both `'arc'` and `'box'`. On rectangle nodes with a border, each corner slot moves inward on each axis by `bw / 2` on square corners (`'box'`, or no radius given to the package) and by `bw / (2√2)` on rounded corners (`'arc'` with a radius `r` of at least `bw / 2`; with a smaller radius, by `bw / 2 − r × (1 − 1/√2)`), where `bw` is the border width: 0.5px / about 0.35px with the default 1px border, 1px / about 0.71px with 2px. Node size, connection endpoints, `fitView`, box selection, the four side slots and diamond, ellipse and triangle nodes are unchanged. There is no option for the old outer-edge position.

@@ -10,7 +10,7 @@
  *   method emitActivate(event): 發 *-activate(直接開設定時該元素成為唯一 active)
  */
 import { INFO_POPUP_DEFER_MS } from '../../js/defaults.mjs'
-import { gearVisible, canOpenPopup, canOpenSettings, infoOpenPlan, settingsPopupLayout } from '../../js/popupPolicy.mjs'
+import { gearVisible, canOpenPopup, canOpenSettings, infoOpenPlan, settingsPopupLayoutAt } from '../../js/popupPolicy.mjs'
 
 export default {
     inject: {
@@ -40,8 +40,9 @@ export default {
         //設定 popup 之開啟方向 → 錨點(齒輪)所在角 + WPopup placement(popupPolicy.settingsPopupLayout; 節點與連線同一規則)。
         //popup 開啟期間凍結於開啟當下之方向: WPopup 只在開啟時以 placement 建立定位, 期間在表單改方向若即時移動錨點,
         //後續之重新定位會以舊 placement 對新錨點, 彈窗即疊到元素上; 故新方向於下次開啟生效
+        //節點之 opt.nodesSettingsCorner 為四角之一時齒輪固定在該角(popupPolicy.settingsPopupLayoutAt); 連線無此 prop, 同原行為
         popupLayout() {
-            return settingsPopupLayout(this.settingsPopupOpenedDirection || this.settingsPopupDirection)
+            return settingsPopupLayoutAt(this.settingsPopupOpenedDirection || this.settingsPopupDirection, this.settingsCorner)
         },
     },
     watch: {

@@ -3,10 +3,11 @@
  *
  * 規格(WFlowVue.vue 檔頭「Deleting」節、graphMutation.mjs 檔頭):
  * G1 previewDelete 無副作用; 直接指定之節點/連線解析為圖內物件。
- * G2 刪節點時其相鄰邊(from 或 to 命中)一律連帶, 不論邊之 deletable(完整性優先); 依圖內順序, 去重。
+ * G2 刪節點時其相鄰邊(from 或 to 命中)一律連帶, 不看邊之任何欄位(完整性優先); 依圖內順序, 去重。
  * G3 直接指定且同時被連帶命中之邊只列一次(列於直接指定, 不重列於 cascades)。
  * G4 不存在之 id → notFound, 不中斷其餘。
- * G5 deletable:false 之直接指定 → excluded; 但若同時被連帶命中則仍刪且不列 excluded(excluded 只放最終未刪者)。
+ * G5 deletable 已移除(契約 §4.4, 2026-12-09 業主裁示): 資料仍帶 deletable:false 者照常被直接指定刪除與連帶; plan 不再有 excluded 欄位。
+ *    (原載「deletable:false 之直接指定 → excluded」→ 不成立)
  * G6 cascades 描述因果: 兩端皆被刪之邊單一歸屬於 from 端。
  * G7 requested 去重, 忽略 null/undefined; empty 於 requested 為空時為 true。
  * G8 applyDelete 以 id 重新解析並就地 splice(陣列 identity 不變), 回傳實際移除之物件, 不存在者略過。
@@ -48,10 +49,9 @@ describe('G2/G3/G6 連帶與去重', () => {
         expect(p.connIds).toEqual(['e1-2', 'e2-3'])
         expect(p.cascades).toEqual([{ nodeId: '2', connIds: ['e1-2', 'e2-3'] }])
     })
-    test('deletable:false 之相鄰邊仍被連帶(完整性優先), 不列 excluded', () => {
+    test('帶 deletable:false 之相鄰邊仍被連帶(§4.4: 連帶不看任何屬性)', () => {
         const p = previewDelete(mk(), { nodeIds: ['3'] })
         expect(p.connIds).toEqual(['e2-3', 'e3-4', 'e1-3'])
-        expect(p.excluded.connIds).toEqual([])
     })
     test('直接指定且被連帶命中之邊只列一次, 列於直接指定而不進 cascades', () => {
         const p = previewDelete(mk(), { nodeIds: ['2'], connIds: ['e2-3'] })
@@ -68,22 +68,24 @@ describe('G2/G3/G6 連帶與去重', () => {
     })
 })
 
-describe('G4/G5 對帳: notFound 與 excluded', () => {
+describe('G4/G5 對帳: notFound; deletable 不再有作用', () => {
     test('不存在之 id 歸 notFound, 其餘照常', () => {
         const p = previewDelete(mk(), { nodeIds: ['nope', '1'], connIds: ['zzz'] })
         expect(p.notFound).toEqual({ nodeIds: ['nope'], connIds: ['zzz'] })
         expect(p.nodeIds).toEqual(['1'])
     })
-    test('deletable:false 直接指定 → excluded, 不刪', () => {
+    test('帶 deletable:false 之節點與連線被直接指定 → 照刪(§4.4: deletable 已移除)', () => {
         const p = previewDelete(mk(), { nodeIds: ['4'], connIds: ['e3-4'] })
-        expect(p.nodeIds).toEqual([])
-        expect(p.connIds).toEqual([])
-        expect(p.excluded).toEqual({ nodeIds: ['4'], connIds: ['e3-4'] })
+        //§4.4: 可否刪除只由確認閘門決定; 資料仍帶 deletable 者一律不讀取
+        expect(p.nodeIds).toEqual(['4'])
+        expect(p.connIds).toEqual(['e3-4'])
+        expect(p.notFound).toEqual({ nodeIds: [], connIds: [] })
     })
-    test('直接指定被擋之邊若同時被連帶命中, 仍刪且不列 excluded', () => {
+    test('plan 不再有 excluded 欄位(§4.4: excluded 欄位已移除)', () => {
         const p = previewDelete(mk(), { nodeIds: ['3'], connIds: ['e3-4'] })
-        expect(p.connIds).toContain('e3-4')
-        expect(p.excluded.connIds).toEqual([])
+        expect(Object.prototype.hasOwnProperty.call(p, 'excluded')).toBe(false)
+        //直接指定且同時被連帶命中之邊只列一次(G3)
+        expect(p.connIds.filter(id => id === 'e3-4')).toEqual(['e3-4'])
     })
 })
 

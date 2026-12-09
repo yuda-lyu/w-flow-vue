@@ -107,7 +107,8 @@
 
 - **規則**:有效方向——節點 `node.popupDirection` → `defNode.popupDirection`(`opt.defNodePopupDirection`)→ `right`;連線 `conn.popupDirection` → `defConn.popupDirection`(`opt.defConnPopupDirection`)→ `right`;非四方位回退 `right`.方向 → 錨點角 + WPopup placement 只由 `popupPolicy.settingsPopupLayout` 決定(right / top → 右上角 + `right-start` / `top-end`;left → 左上角 + `left-start`;bottom → 右下角 + `bottom-end`);節點之角相對節點外框,連線之角相對 label.popup 開啟期間凍結於開啟當下之方向(mixin `elementPopups` 之 `settingsPopupOpenedDirection`),表單改方向於下次開啟生效.
 - **理由**:WPopup(buildPopper)以觸發元素為定位參考,並以**觸發元素之矩形**判定點擊在外(`domIsClientXYIn`),故不能把參考框放大成整個元素(點元素本體會不再關閉 popup);改移動錨點.popper 只在開啟時以 placement 建立,開啟中移動錨點會使後續重新定位以舊 placement 對新錨點而疊到元素上,故凍結.
-- **單一擁有者**:方向 → 版面:`src/js/popupPolicy.mjs` 之 `SETTINGS_POPUP_LAYOUTS` / `settingsPopupLayout`;套用與凍結:`src/components/mixins/elementPopups.mjs` 之 `popupLayout` computed 與 `settingsPopupShow` watcher(兩種 wrapper 共用一份,各自只提供 `settingsPopupDirection` computed).CSS 角位置在各 wrapper 之 `.vue-flow__{node|edge}-settings-anchor--{corner}`(兩份同值:wrapper 樣式為 `<style scoped>` 不跨元件共用,外凸 8px 於改版前即兩份;改值須兩處同改,盤點時兩檔各應有 top-right / top-left / bottom-right 三條).
+- **齒輪之角**(2026-12-09,Gitea #323,D5):`opt.nodesSettingsCorner` 為四角之一時改由 `popupPolicy.settingsPopupLayoutAt(方向, 角)` 決定錨點角與 placement('auto' 即 `settingsPopupLayout`);只作用於節點.子流程之展開鈕 / 收合鈕與「齒輪可能出現之角」同角時往內讓 26px(`subflowScene.expandButtonShift`,不看 `locked`).測試:`unit-popup-policy` Q7(4 方向 × 4 角逐格對照、非四角同 `settingsPopupLayout`、方向無效視為 right);錨點角之 class 見 `unit-subflow-component`.
+- **單一擁有者**:方向 → 版面:`src/js/popupPolicy.mjs` 之 `SETTINGS_POPUP_LAYOUTS` / `settingsPopupLayout` / `settingsPopupLayoutAt`;套用與凍結:`src/components/mixins/elementPopups.mjs` 之 `popupLayout` computed 與 `settingsPopupShow` watcher(兩種 wrapper 共用一份,各自只提供 `settingsPopupDirection` computed).CSS 角位置在各 wrapper 之 `.vue-flow__{node|edge}-settings-anchor--{corner}`(兩份同值:wrapper 樣式為 `<style scoped>` 不跨元件共用,外凸 8px 於改版前即兩份;改值須兩處同改,盤點時兩檔各應有 top-right / top-left / bottom-right 三條).
 - **盤點**:`git grep -nE "settingsPopupLayout|popupLayout|settingsPopupOpenedDirection|settingsPopupDirection|settings-anchor--(top|bottom)" -- src`;`git grep -n "placement=" -- src/components`(設定 popup 不得再寫死 placement;應只剩資訊 popup 之 `placement="bottom"` 與兩處 `:placement="popupLayout.placement"`)
 - **站點全集**:NodeWrapper 與 EdgeWrapper(`settingsPopupDirection` computed、錨點 class、WPopup `:placement`);mixin `elementPopups`(`popupLayout`、凍結 watcher);預設 `NODE_DEFAULTS` / `CONN_DEFAULTS.popupDirection`;`resolveDefNode` / `resolveDefConn`;設定更新白名單 `NODE_SETTING_KEYS` / `CONN_SETTING_KEYS`;表單 `Advanced` 群(兩表單之 `popupDirectionItems`).資訊 popup 恆 `bottom`(**刻意不套**:與 popupDirection 無關,popupDirection 只管設定 popup).
 - **已知限制**:該側空間不足時 popper 之 flip 翻到另一側,翻轉後可能與元素重疊(既有行為,right 亦然).
@@ -192,7 +193,7 @@
 ### R6.1 純量 opt 一律登記於 `OPT_SPEC`
 
 - **規則**:純量 opt 登記於 `src/js/resolveOpt.mjs` 之 `OPT_SPEC`(`kind`: `defined` / `truthy` / `enum` / `nonneg` / `padding` / `notFalse` / `nullable` / `fn` / `text`,依 kind 附 `def`),由 `optComputeds()` 各產一個同名 computed;群組型(defNode / defConn / menu)以具名解析函式提供.設定彈窗之 74 個文字鍵由 `settingsTexts.settingsTextOptSpec()` 展開進 OPT_SPEC(kind `text`,R4.4).元件內不逐鍵手寫 fallback.opt 之誤用(已移除鍵 `REMOVED_OPT_KEYS`、設定類鍵族之未知鍵、文字鍵非字串、群組值域鍵之值不在值域內 `GROUP_VALUE_CHECKS`)由 `collectOptIssues` 單一判定.值域鍵(群組型 defNode / defConn 之列舉或布林,給了而無效即告知):登記於 `GROUP_VALUE_CHECKS`(值域判定與預設取自 `defaults.mjs`),訊息格式只由 `invalidValueMsg` 產生(`invalid <名稱>: must be <種類>, using <預設>`,不含值);資料欄位之同類誤用(`node.outerCornerAnchor`、`conn.markerStraight`)由各 wrapper 之 `*Invalid` computed 經 `inject.reportOptIssue` 回報(`WFlowVue.warnOptIssues`,每實例每則一次).新增值域鍵時三處同步:`GROUP_VALUE_CHECKS`、`resolveDefNode`／`resolveDefConn`、(若有資料欄位)wrapper 之回報.
-- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
+- **盤點**:`node --input-type=module -e "const r=await import('./src/js/resolveOpt.mjs');console.log(Object.keys(r.OPT_SPEC).length)"`(2026-12-09 子流程後為 133 鍵 = 手寫 56 + 文字 77(子流程 7 鍵 = 手寫 4 + 文字 3,見 R11.8);2026-12-04 資訊 popup 開關後為 126 鍵 = 手寫 52 + 文字 74;原 2026-10-06 為 124;`defNodePopupDirection` / `defConnPopupDirection` / `defNodeBorderRadius` 屬群組型 defNode / defConn,不在 OPT_SPEC;OPT_SPEC 含展開項,故不再以 awk 數行)
 - **測試**:`unit-resolve-opt` O1 起.
 
 ---
@@ -202,7 +203,8 @@
 ### 7.1 單元測試(jest + jsdom)
 
 - 指令:`npm test`(= `jest`);單檔 `npx jest test/<檔名>`.
-- 基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
+- 基準(2026-12-09,Gitea #323 子流程 A 輪):64 suites / 3124 tests 全綠(新增 `unit-subflow-tree`、`unit-subflow-scene`、`unit-subflow-component`、`unit-subflow-delete`、`unit-subflow-default-path`;`deletable` 移除後改寫 `unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`、`unit-WFlowVue`、`unit-settings-texts` 之相關案;變異檢查之補案 29 案:`unit-popup-policy` Q7〈齒輪之指定角〉、`unit-subflow-component` C13〈四角鍵值域內不告知〉、`unit-subflow-scene`〈框色之預設〉〈框內 style 之 z〉).變異檢查(本輪改動之 10 個 `.mjs`,抽 120／1078):殺 97、存活 23;補案 13 項重跑全殺,其餘 10 項為等價(含 4 項不可達之預設),逐項推導見該輪之修正報告.
+- 前一基準(2026-12-04,Gitea #297):59 suites / 2894 tests 全綠(`unit-node-outer-corner` 增外框寬之各情形).
 - 前一基準(2026-12-04,Gitea #280／#281):59 suites / 2889 tests 全綠(新增 `unit-marker-straight`、`unit-node-outer-corner`).
 - 前一基準(2026-12-04,Gitea #278):57 suites / 2821 tests 全綠(新增 `unit-node-border-radius`、`unit-node-slots`、`unit-info-popup-enabled`、`unit-fitview-opt`).
 - 前一基準(2026-11-25,e2e 取得集中、測試不連 CDN 後,排程第 632 項):53 suites / 2675 tests 全綠(新增 `unit-e2eCdn`、`api-e2eCdn`;`unit-e2eLaunch` 增 EL-6 與路由斷言;發布包解開之目錄同為 53 / 2675).
@@ -222,9 +224,10 @@
 | 前端 | webpack dev server(`vue-cli-service serve --host 127.0.0.1 --port <實際埠>`),**由 e2e 自行起停**(2026-11-05 起,不再依賴手動 `npm run serve`);基準埠 `8650`,被占用時整組換埠(8750…),見 R-E2E-PORT-01(§7.4) |
 | 瀏覽器 | 無頭 Chromium(headless shell,版本隨 `w-playwright` 所釘之 `playwright-core`),**一律經自有套件 `w-playwright`**(devDependencies;唯一啟動點 `test/tools/e2eLaunch.mjs`),本套件不直接依賴 `playwright`／`playwright-core`;規則 R-WPW-LAUNCH-01(§7.5);受管瀏覽器由 `ensureE2eBrowser()` 於開跑最前集中取得、啟動不安裝(R-WPW-INSTALL-01,§7.6);頁面不連 CDN(R-CDN-01,§7.7) |
 | e2e 執行 | 全跑 `node test/e2e-flow.test.mjs`(單檔自帶 runner,非 mocha);單案 `--names E2E-NNN[,…]` |
-| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`) |
+| 標準圖 | `node test/e2e-flow.test.mjs --baseline --names E2E-NNN[,…]`(案例層閘門,截圖前即篩);`E2E_BASELINE_OUT_DIR=<目錄>` 導到隔離目錄(等價驗證用,不動 `test/pics`).**待審圖**(2026-12-09 起,E2E-060~067):檔名合 `test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 者,比對模式不比對(印 `~ 待審(未比對)`),產製模式只准寫入 `E2E_BASELINE_OUT_DIR`(未設或指向 `test/pics` 即拋錯);業主認可後才移入 `test/pics` 並自 `PENDING_REVIEW` 移除 |
 | 共用實作 | `test/e2e-setup.mjs`(`baseUrl`、`captureStable`、`assertBaselineMatch`、`startServers`、`cleanup`、`createE2eServices`、`devServerArgs`);基準埠與埠保留 `test/tools/e2ePorts.mjs` |
-| 基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
+| 基準(2026-12-09,含 E2E-060~067 之全跑) | 67 案例 / 458 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過、0 張改變;另 8 張待審圖(E2E-060~067,不比對、不在 `test/pics`)(Gitea #323 子流程 A 輪) |
+| 前一基準(2026-12-04,含 E2E-054~059 之全跑) | 59 案例 / 420 項斷言全過 / 77 張標準圖(`test/pics/`)全數比對通過(Gitea #297 之後,標準圖 0 改變;E2E-054~059 只做語意斷言;#281 時為 416,Gitea #280 預設取直之 54 張已重產,理由見 spec〈標準圖對照〉;#278 時為 57 / 397 / 77) |
 
 #### 契約映射
 
@@ -271,7 +274,7 @@
 ### 7.3 規格與測試之對應
 
 - `spec/流程_互動契約.md`:行為契約,各節之驗收欄指向單元測試代號.
-- `spec/流程_圖台互動.md`:E2E-001~059(054~059 只做語意斷言、無標準圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
+- `spec/流程_圖台互動.md`:E2E-001~067(054~059 只做語意斷言、無標準圖;060~067 為子流程,各一張待審圖;宿主掛載輔助 `test/tools/e2eHostFlow.mjs`,其 `events` 收任意事件名、`confirmDeleting` 掛記錄用之刪除閘門);〈標準圖對照〉與〈斷言〉兩表為 e2e 之真理源,新增案例四處同步(spec bullet、標準圖表與合計、斷言表、`CASES` 陣列).
 - 測試共用之 spec 抄本與配套工具放 `test/tools/`(不帶 `.test.`,jest `testMatch` 只收 `unit-*` / `api-*`):`settingsTextsSpec.mjs` 為互動契約 §12 之文字鍵與預設表;`pendingAudit.mjs` 為 `./testPending` 失敗證據之盤點(判斷哪些事件已處理完可清);`e2ePorts.mjs` 為 e2e 基準埠與埠保留(R-E2E-PORT-01);`e2eLaunch.mjs` 為 e2e 唯一啟動點(R-WPW-LAUNCH-01),`e2eLaunchChild.mjs` 為 `unit-e2eLaunch`／`api-e2eLaunch` 之子行程配套;`e2ePortsChild.mjs`、`e2eServicesChild.mjs`、`e2eFakeDevServer.mjs`、`e2ePortsOccupier.mjs` 為 `unit-e2ePorts` 之真實子行程／假服務／占用者配套;`e2eCdn.mjs` 為頁面不連 CDN 之橋接(R-CDN-01),`cdn.roots.json`／`cdn.manifest.json` 為其清單之根與產物,`e2eCdnChild.mjs` 為 `unit-e2eCdn`／`api-e2eCdn` 之子行程配套,`e2eEnsureChild.mjs` 為 `unit-e2eLaunch` EL-6 驗取得點之子行程配套(R-WPW-INSTALL-01).
 
 ### 7.4 R-E2E-PORT-01 e2e 埠、前端服務起停與下殺(排程第 309 項,2026-11-05 fv309)
@@ -396,6 +399,70 @@
 
 ---
 
+## 11. 子流程(`node.parent`)與連帶刪除(2026-12-09,Gitea #323 A 輪;契約 `spec/流程_互動契約.md` §14、§4.4)
+
+(節號接 §10,置於此處.)
+
+### R11.1 有效之樹只有一份,與輸入順序無關
+
+- **規則**:`node.parent` 之解讀(懸空、自身、成環 → 最上層;環上全部節點皆最上層,順序無關)只由 `src/js/subflowTree.mjs` 之 `buildSubflowTree` 決定;場景、建線之層、連帶刪除之子孫一律經它(或其產物),不得各自走 `node.parent` 鏈.告知種類(`issues`:`dangling` / `cycle`)由它回傳,`WFlowVue` 經 `reportOptIssue` 每實例每類一則.
+- **單一擁有者**:`subflowTree.mjs`(`buildSubflowTree` / `descendantIds` / `hasSubflow`).
+- **盤點**:`git grep -nE "\.parent\b" -- src`(讀 `node.parent` 者只應在 `subflowTree.mjs`;其他命中須為樹之產物 `parentOf` 或非節點之 parent);`git grep -nE "buildSubflowTree\(|descendantIds\(" -- src`
+- **測試**:`unit-subflow-tree`(含成環與懸空之輸入順序對調案).
+
+### R11.2 預設路徑不建場景、不逐節點查祖先
+
+- **規則**:未給任何有效之 `node.parent` 時,`buildSubflowScene` 回 `null`;`WFlowVue.viewNodes` / `viewConns` 即 `this.nodes` / `this.conns` 本身,`subflowScene` / `subflowInfo` 為 `null`(`NodeWrapper.subflow`、`EdgeWrapper.host` 皆 `null`),`viewInternals` 即 `nodeInternals`;子元件不得逐節點呼叫查找函式(場景以 Map 提供 `hostNode` / `hostConn`,O(1)).`EdgeRenderer` 第 0 層之根元素恆為 `<svg class="vue-flow__edges">`,第 k ≥ 1 層另以獨立之 `EdgeRenderer` 實例繪製(V4:根不換型,不使第 0 層之 EdgeWrapper 全數重建).
+- **每個 NodeWrapper 之 prop 數不因本功能而逐項增加**(2026-12-09):四角鈕之設定與子流程之顯示文字(展開鈕啟用與角、齒輪之角、兩鈕提示、節點數文字)於 `WFlowVue` 併為一個物件 computed `nodeCornerUi`,經 `NodeRenderer` 之 `cornerUi` 傳給每個 `NodeWrapper` 再於其內展開;子流程資訊以 `subflowInfo`(以 id 嚴格相等為鍵之 `Map`,無子流程時 `null`;2026-12-09 外審 F9 後由物件改為 `Map`,數字 id 與同字面之字串 id、`'__proto__'` 不混)一個 prop 傳入.逐項下傳實測使 1600 節點之 `NodeRenderer` 重繪多約 25%(每個子元件多 6 個 prop 之比對與檢核);opt 未變時 `nodeCornerUi` 參照不變.對外之 opt 鍵仍一句一鍵(專案 `CLAUDE.md`〈opt 設計規範〉之內部傳遞例外).
+- **單一擁有者**:`WFlowVue` computed `subflowScene`(唯一呼叫 `buildSubflowScene` 處);`WFlowVue` computed `nodeCornerUi`(四角與子流程文字之唯一組裝處).
+- **盤點**:`git grep -nE "buildSubflowScene\(|subflowInfo|connHosts|viewInternals" -- src`;`git grep -nE "<div class=\"vue-flow__edges|vue-flow__edges--layer" -- src/components/edges`;`git grep -nE "cornerUi|subflowInfo|nodeCornerUi" -- src`(NodeRenderer 之 props 不得出現 `expandEnabled`、`expandCorner`、`settingsCorner` 等逐項鍵)
+- **測試**:`unit-subflow-default-path`(結構守門:無子流程時 `subflowScene === null`、`subflowInfo === null`、`viewNodes === nodes`;**DOM 之守門** P7:節點根與連線 svg 去除註解與純空白文字節點後,與本功能前之傾印夾具 `test/jsons/subflow-default-path-dom.json` 逐字相同、每個節點根內之註解恰多 2 個(外審 C-F3;夾具由 HEAD 9ed35a4 之鏡像以同一 opt 掛載傾印,鑑別力以變異驗證);**效能之結構守門** P6:`NodeWrapper` / `NodeRenderer` 之 props 無逐項鍵、各 27 個(本功能前 25 + `cornerUi` + `subflow`/`subflowInfo`),與節點無關之重繪 `nodeCornerUi` 參照不變且 `NodeWrapper` 重渲染 0 次、選取一個節點只重渲染該節點;鑑別力以變異驗證:每次重繪給新之 `cornerUi` → 2 案紅,多下傳一個逐項 prop → 1 案紅).1600 節點之重繪耗時為一次性量測(量法同審計 §4.2:jsdom 掛載、`$forceUpdate` ×7 取中位數、`--maxWorkers=1`;jsdom 只看成長級數),不入測試(2026-12-09 外審 F7:原載「效能守門:比值上限」與實作不符,改為結構守門).
+
+### R11.3 框由 NodeWrapper 直接繪製;框頭 = 節點、框身 = 畫布
+
+- **規則**:展開之節點之畫面副本帶 `subflowFrame`(框之尺寸、框頭行、節點數、圖層),由同一個 `NodeWrapper` 繪出框頭(`.vue-flow__subflow-head`,即節點本體之事件)與框身(`.vue-flow__subflow-body`);`hitTest` 把 `.vue-flow__subflow-body` 歸為 `canvas`(先於 `node`),`NodeWrapper` 之 mousedown / mouseup / dblclick / contextmenu 對 canvas 命中不處理且不 `.stop`,使事件到達 `FlowCanvas`.框不回報實測尺寸(`reportDimensions` 略過),不顯示四角與連接點.展開鈕 / 收合鈕為 affordance(`hitTest` 之 `node-expand`),不代表宿主發 click 類事件.
+- **單一擁有者**:畫面副本 `subflowScene.buildSubflowScene`;繪製 `NodeWrapper`(`subflowFrame` 分支)+ `NodeBody`(`frame` prop);命中 `hitTest.ORDER`.
+- **盤點**:`git grep -nE "subflowFrame|subflow-body|subflow-head|node-expand" -- src`
+- **測試**:`unit-subflow-component`;E2E-060、061、064.
+
+### R11.4 交給宿主之物件為原物件;寫回以資料座標
+
+- **規則**:凡由畫面副本出發之事件、slot、設定表單與寫回,於 `NodeWrapper` / `EdgeWrapper` 以 `hostNode`(`subflow.host`,由 `NodeRenderer` 依 `subflowInfo` 下傳)/ `hostConn`(`host`,由 `EdgeRenderer` 依 `connHosts` 即場景之 `connHostById` 下傳)換回 `opt.nodes` / `opt.conns` 內之原物件(無子流程或最上層者即原物件,不查找);拖曳、縮放之寫回以 `WFlowVue.toDataPosition(id, p)` 扣除場景之 `offsets`(框之內容原點;最上層原樣),轉折點以 `toDataPoints` 扣除 `connOffsets`(2026-12-09 外審 C-F4 更正:原載經 `hostNodeOf` / `hostConnOf` 與 `viewOffsetOf`,前二者實無呼叫端、後者不存在,已移除前二者).
+- **盤點**:`git grep -nE "hostNode\b|hostConn\b|subflowInfo|connHosts|toDataPosition|toDataPoints|offsets\.get" -- src/components`
+- **測試**:`unit-subflow-component`(原物件、寫回座標);E2E-062.
+
+### R11.5 同層才連線;`different-level` 只在有子流程時判定
+
+- **規則**:`connectPolicy.assessGraphConnection` 收 `levelOf`(節點 id → 有效 parent;無子流程時不傳),兩端不同層即 `different-level`,位置在 `missing-node` 之後、`duplicate` 之前;場景不畫跨層連線並告知一次.
+- **盤點**:`git grep -nE "different-level|levelOf" -- src`
+- **測試**:`unit-subflow-component`(C14:優先序 `missing-node` > `different-level` > `duplicate`、未給 `levelOf` 不判定、元件之 `connect-end` reason);E2E-065(2026-12-09 外審 C-F5 更正:原載 `unit-connect-policy`,該檔未含此案;優先序以 C14 直接呼叫 `assessGraphConnection` 驗).
+
+### R11.6 連帶刪除:相鄰連線與子孫一律連帶;無 `deletable`
+
+- **規則**:`graphMutation.previewDelete` 於直接指定之節點之外,依有效之樹加入其子孫(`subflowTree.descendantIds`)與子孫之相鄰連線;不看任何屬性(業主裁示 D1);閘門 payload 之 `nodes` 含子孫(直接指定者在前),`elements-deleted` 增 `descendants`.`deletable`(節點與連線)、`excluded`、`'excluded'` 原因與表單刪除鈕之停用一律不存在(業主裁示 2026-12-09,破壞性變更).
+- **盤點**:`git grep -nE "deletable|excluded" -- src`(應為 0);`git grep -n "descendants" -- src/js/graphMutation.mjs src/components/WFlowVue.vue`
+- **測試**:`unit-subflow-delete`、`unit-graph-mutation`、`unit-delete-api`、`unit-delete-confirm`;E2E-066.
+
+### R11.7 場景改變:展開收合取消手勢並清理選取
+
+- **規則**:展開集合之唯一寫入點 `WFlowVue.setSubflowExpanded`(UI 鈕與公開方法共用):先 `cancelGesturesForSceneChange()`——WFlowVue 持有之手勢依上鎖同一政策取消,並對**全部** NodeWrapper 與 EdgeWrapper 呼叫 `cancelLocalGestures`(含尚未跨拖曳門檻之按住追蹤;上鎖時由 locked watcher 做同一件事,2026-12-09 外審 F12)——改狀態後剔除被隱藏之選取,發 `subflow-expand-change`,選取有變動即再發 `selection-change` 一次(V2).複選模式下展開/收合鈕隱藏(CSS)且 `onSubflowToggle` 不切換(外審 F11).縮放因場景改變而取消時,量測還原為縮放前之值(`_resizeInternals`,外審 F3).
+- **盤點**:`git grep -nE "setSubflowExpanded\(|cancelGesturesForSceneChange|subflow-expand-change|_resizeInternals" -- src`
+- **測試**:`unit-subflow-component`(V2;C15 之場景改變取消門檻前拖曳、複選不切換、縮放取消還原);E2E-067.
+
+### R11.9 框之尺寸、框頭與遮蔽(2026-12-09 外審 B 修正)
+
+- **規則**:①框之寬高:節點宣告之 `width` / `height` 優先於收合時之量測(`sizeOf(node, asFrame)` 之第二參數,外審 F13);②`node.dragHandle` 不套用於框,框頭整體可拖曳(外審 F2);③`covered`(被上層框蓋住而不收事件)比較 z:最上層節點之 `zIndex` 高於框者不算被蓋,同 z 依 DOM 順序(外審 F5);④子樹節點數 `counts` 為以 id 嚴格相等為鍵之 `Map`(外審 F1);⑤`getExpandedSubflowIds` 不列已無子節點者,`elements-deleted` 監聽器內呼叫亦然(外審 F8);⑥`upVisible`(`panToNode`、`fitView` 之 `nodeIds`)略過宿主隱藏(`node.hidden`)之祖先,祖先皆隱藏者取最近之隱藏祖先;目標自身所在層可見者為自身(外審 C-F2;spec §14.7).
+- **盤點**:`git grep -nE "asFrame|dragHandle|zOf|counts|upVisible" -- src/js/subflowScene.mjs src/js/subflowTree.mjs src/components/WFlowVue.vue src/components/nodes/NodeWrapper.vue`
+- **測試**:`unit-subflow-tree`(id 1 / '1' / '__proto__')、`unit-subflow-scene`(asFrame、covered 之 zIndex、upVisible 之宿主隱藏祖先)、`unit-subflow-component` C15;E2E-060 之 A 端為框之邊中點且與收合時同邊(外審 F10).
+
+### R11.8 子流程之 opt 鍵
+
+- **規則**:`nodesExpandEnabled`(`notFalse`)、`nodesExpandCorner`(`enum` 四角,預設 `'top-left'`)、`nodesSettingsCorner`(`enum` `'auto'` + 四角,預設 `'auto'`)、`funGetSubflowTitle`(`fn`)、文字 `nodesExpandBtnTooltip` / `nodesCollapseBtnTooltip` / `nodesSubflowCountText`(kind `text`;命名依 CLAUDE.md〈opt 設計規範〉:按鈕提示 `{對象}BtnTooltip`、文字 `{對象}Text`)皆登記於 `OPT_SPEC`;`CHECKED_PREFIXES` 加 `nodesExpand`、`nodesCollapse`、`nodesSubflow`;`enum` 值域外依 §12 第 7 項告知.四角值域只定義於 `defaults.NODE_CORNERS`.
+- **盤點**:`git grep -nE "nodesExpand|nodesCollapse|nodesSubflow|nodesSettingsCorner|NODE_CORNERS" -- src`
+- **測試**:`unit-resolve-opt`、`unit-settings-texts`(文字鍵集合含子流程 3 鍵)、`unit-subflow-component`.
+
+---
+
 ## 8. 已知限制(設計限制,刻意不做)
 
 | 項目 | 依據 |
@@ -408,6 +475,9 @@
 | `zoomOnScroll: false` 時滾輪仍被 `@wheel.prevent` 吃掉(既不縮放也不捲頁) | 既有行為,未經裁示前不改 |
 | 圖台根為固定 px(`opt.width` / `opt.height`,預設 800×600),無 ResizeObserver | 宿主負責給尺寸;窄螢幕宿主須自行餵寬高 |
 | 捏合只縮放、不同時平移 | 契約 §8 |
+| 子流程:拖曳框內子節點時框身與外部連線端點不即時重排(放開後更新) | 契約 §14.9 第 1 項;審計 §7(A 輪不修) |
+| 子流程:外部連線不繞開展開之框(曲線、直線、step 皆不避障),框身蓋住其下之連線段 | 契約 §14.9 第 2 項;避障繞線屬 C 輪 |
+| 群組外框包含同層之展開框 | 屬 B 輪(群組),本輪無群組 |
 
 ### 8.1 已知缺陷之處置紀錄
 
@@ -423,6 +493,7 @@
 
 | 首次進版之 commit(日期) | 變更 | 遷移 |
 |---|---|---|
+| 未提交(2026-12-09 實作,Gitea #323) | 移除節點與連線之 `deletable`(業主裁示):不再讀取;表單刪除鈕不再因它停用;`deleteElements` 等之 `'excluded'` 原因與結果、`elements-deleted` 之 `excluded` 欄位移除.刪除有子流程之節點連帶刪除子孫(閘門 payload 之 `nodes` 含子孫;`elements-deleted` 增 `descendants`).建線之 reason 增 `'different-level'` | 能否刪除改由 `opt.funConfirmDeleting` 決定(回非 `true` 即不刪);讀 `excluded` 者移除;README〈Breaking changes〉 |
 | `267426a`(2026-08-31) | `markerStart*` / `markerEnd*` → `markerFrom*` / `markerTo*`(含 `opt.defConnMarker*`) | 鍵名替換,無相容層 |
 | `267426a`(2026-08-31) | `markerStartColor` / `markerEndColor` → `markerFromFaceColor` / `markerToFaceColor`;另增 `markerFromEdgeColor` / `markerToEdgeColor` | 鍵名替換,無相容層 |
 | `267426a`(2026-08-31) | 形狀 `'triangle'` → `'triangle-up'` | 值替換,無相容層 |

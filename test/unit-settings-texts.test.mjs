@@ -1,6 +1,7 @@
 /**
  * 設定彈窗之顯示文字 —— opt 層與文字模組之契約(spec/流程_互動契約.md §12; 表單與傳遞鏈見 unit-settings-text):
- * X1 每句文字一個 opt 鍵: 鍵集與英文預設 = §12 表(節點 26、連線 48, 逐一列舉, 無多無少); 皆登記於 OPT_SPEC(kind text)
+ * X1 每句文字一個 opt 鍵: 鍵集與英文預設 = §12 表(節點 26、連線 48, 逐一列舉, 無多無少); 皆登記於 OPT_SPEC(kind text);
+ *    OPT_SPEC 之 text 鍵 = 兩表 + §12〈入口〉之子流程 3 句(2026-12-09)
  * X2 逐鍵回退: 非字串或空字串 → 該鍵預設; 純空白照收; 中文照收; 只影響該鍵
  * X3 命名規則: opt 鍵 = {nodes|conns}Settings + 表單 prop 名; 群標題 {群鍵}GroupTitle、欄位標籤 textLabel{欄位}、
  *    選項 {類別}TextFor{值}(類別 = 欄位共同字根, 值 kebab → PascalCase, 空字串為 None), 鍵集 = settingsGroups 與值域之笛卡兒
@@ -17,6 +18,13 @@ import { EDGE_TYPES } from '../src/js/edgePath.mjs'
 import { MARKER_TYPES } from '../src/js/edgeMarker.mjs'
 //§12 表之抄本(逐字抄自 spec, 不由被測模組推導)
 import { NODE_TEXT, CONN_TEXT, propOf } from './tools/settingsTextsSpec.mjs'
+
+//§12〈入口〉所列子流程之 3 句(逐字抄自 spec; 不屬設定彈窗, 故不在兩表內)
+const SUBFLOW_TEXT = {
+    nodesExpandBtnTooltip: 'Expand',
+    nodesCollapseBtnTooltip: 'Collapse',
+    nodesSubflowCountText: '{n} nodes',
+}
 
 const KINDS = [
     ['節點', 'node', NODE_TEXT, NODE_SETTINGS_TEXTS],
@@ -46,9 +54,20 @@ describe('X1 每句文字一個 opt 鍵, 鍵集與預設 = §12 表', () => {
         }
     })
 
-    test('OPT_SPEC 之 text 鍵恰為兩表之聯集(沒有多出未列入 spec 之文字鍵)', () => {
+    test('OPT_SPEC 之 text 鍵恰為兩表與子流程 3 句之聯集(沒有多出未列入 spec 之文字鍵)', () => {
         const textKeys = Object.keys(OPT_SPEC).filter(k => OPT_SPEC[k].kind === 'text').sort()
-        expect(textKeys).toEqual(Object.keys({ ...NODE_TEXT, ...CONN_TEXT }).sort())
+        expect(textKeys).toEqual(Object.keys({ ...NODE_TEXT, ...CONN_TEXT, ...SUBFLOW_TEXT }).sort())
+    })
+
+    //§12〈入口〉(2026-12-09 子流程): 3 句為 kind text, 預設逐字抄自 spec; 同第 2 項之逐鍵回退
+    test('子流程 3 句: OPT_SPEC kind text 與預設 = §12〈入口〉; 非字串或空字串回退、非空字串照收', () => {
+        for (const k of Object.keys(SUBFLOW_TEXT)) {
+            expect(OPT_SPEC[k]).toEqual({ kind: 'text', def: SUBFLOW_TEXT[k] })
+            expect(resolveOptValue({}, k)).toBe(SUBFLOW_TEXT[k])
+            for (const bad of [123, true, null, '', { a: 1 }]) expect(resolveOptValue({ [k]: bad }, k)).toBe(SUBFLOW_TEXT[k])
+            expect(resolveOptValue({ [k]: '展開' }, k)).toBe('展開')
+            expect(resolveOptValue({ [k]: ' ' }, k)).toBe(' ')
+        }
     })
 
     test('文字表凍結(預設不外洩可改)', () => {

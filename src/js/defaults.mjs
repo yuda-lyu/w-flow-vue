@@ -80,7 +80,7 @@ export const EDGE_WIDTH_MAX = 24
 /** 節點設定更新入口受理之欄位(schema allowlist): 已移除之 type / toPosition / fromPosition 不在其中 */
 export const NODE_SETTING_KEYS = [
     'name', 'description', 'shape', 'popupDirection', 'fontSize', 'fontColor', 'faceColor', 'edgeColor', 'edgeWidth',
-    'width', 'height', 'connectable', 'draggable', 'resizable', 'deletable', 'hidden', 'class', 'zIndex',
+    'width', 'height', 'connectable', 'draggable', 'resizable', 'hidden', 'class', 'zIndex',
 ]
 
 /** 連線設定更新入口受理之欄位(schema allowlist) */
@@ -90,5 +90,8 @@ export const CONN_SETTING_KEYS = [
     'markerFrom', 'markerFromSize', 'markerFromFaceColor', 'markerFromEdgeColor',
     'markerTo', 'markerToSize', 'markerToFaceColor', 'markerToEdgeColor',
     'popupDirection',
-    'deletable', 'hidden', 'class', 'style',
+    'hidden', 'class', 'style',
 ]
+
+/** 節點之四角(子流程展開鈕之位置 opt.nodesExpandCorner、齒輪之指定角 opt.nodesSettingsCorner) */
+export const NODE_CORNERS = Object.freeze(['top-left', 'top-right', 'bottom-right', 'bottom-left'])

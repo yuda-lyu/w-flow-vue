@@ -9,11 +9,14 @@
     @mouseup="onMouseUp"
     @mouseenter="onMouseEnter"
     @mouseleave="onMouseLeave"
-    @dblclick.stop="onDoubleClick"
-    @contextmenu.stop="onContextMenu"
+    @dblclick="onDoubleClick"
+    @contextmenu="onContextMenu"
     @dragstart="onNativeDragStart"
     @click="onRootClick"
   >
+    <!-- dblclick/contextmenu 於 handler 內 stopPropagation(同原 .stop): 唯子流程之框身空白屬畫布(§14.4), 讓其冒泡至 FlowCanvas -->
+    <!-- 子流程之框身(§14.3): 白底, 位於框頭之下; 其空白屬畫布(hitTest 歸為 canvas), 不在資訊 popup 之 trigger 內 -->
+    <div v-if="frame" class="vue-flow__subflow-body" :style="{ top: frame.headHeight + 'px' }"></div>
     <WPopup
       :value="infoPopupShow"
       @input="onInfoPopupInput"
@@ -29,7 +32,15 @@
       :paddingStyle="{v:8,h:12}"
     >
       <template v-slot:trigger>
+        <!-- 子流程之框頭(§14.3): 標題(照原文分行, 單行過長以 … 截斷, title 為全文)與子孫數; 點擊/拖曳/設定皆同該節點 -->
+        <div v-if="frame" class="vue-flow__subflow-head" :style="frameHeadStyle" :title="frame.title">
+          <div class="vue-flow__subflow-title">
+            <div v-for="(line, i) in frame.lines" :key="i" class="vue-flow__subflow-title-line">{{ line }}</div>
+          </div>
+          <div class="vue-flow__subflow-count">{{ countLabel }}</div>
+        </div>
         <NodeBody
+          v-else
           :node="node"
           :def-node="dn"
           :shape="shape"
@@ -49,8 +60,8 @@
       <template v-slot:content>
         <!-- 宿主自訂popup內容以「普通函式prop」傳入(SlotOutlet呼叫), 取代條件式slot轉發鏈
              why: v-if slot轉發使本元件$stable=false, 上游每次re-render都強制全部wrapper重渲染(實測10/10 vs 0/10) -->
-        <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ node: node }" />
-        <slot v-else name="node-popup" :node="node">
+        <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ node: hostNode }" />
+        <slot v-else name="node-popup" :node="hostNode">
           <div v-if="node.name || node.description" style="min-width:120px">
             <div v-if="node.name" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ node.name }}</div>
             <div v-if="node.description" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ node.description }}</div>
@@ -89,7 +100,7 @@
         :backgroundColor="settingsPopupBackgroundColor"
         :textColor="settingsPopupTextColor"
         :paddingStyle="{v:0,h:0}"
-        @show="$emit('node-settings-click', { node: node })"
+        @show="$emit('node-settings-click', { node: hostNode })"
       >
         <template v-slot:trigger>
           <div class="vue-flow__node-settings">
@@ -100,7 +111,7 @@
         </template>
         <template v-slot:content>
           <NodeSettingsForm
-            :node="node"
+            :node="hostNode"
             :def-node="dn"
             :text-font-size="settingsPopupTextFontSize"
             :max-height="settingsPopupMaxHeight"
@@ -114,6 +125,22 @@
       </WPopup>
     </div>
     </transition>
+    <!-- 子流程之展開鈕(有子節點者)/ 收合鈕(展開之框), §14.2: 與齒輪同款之圓鈕, 外凸於 opt.nodesExpandCorner;
+         齒輪占用同角時沿水平邊向內讓出 26px(§6); 不受 locked 影響(檢視操作); 點擊不選取、不開 popup、不武裝拖曳(hitTest node-expand) -->
+    <div
+      v-if="expandBtnVisible"
+      class="vue-flow__node-expand"
+      :class="'vue-flow__node-expand--' + expandCorner"
+      :style="expandBtnStyle"
+      role="button"
+      :title="expandBtnTooltip"
+      :aria-label="expandBtnTooltip"
+      @click="onExpandClick"
+    >
+      <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path :d="frame ? 'M4 10 H16' : 'M4 10 H16 M10 4 V16'"/>
+      </svg>
+    </div>
   </div>
 </template>
 
@@ -131,6 +158,8 @@ import pointerGesture from '../mixins/pointerGesture.mjs'
 import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius, isOuterCornerAnchor, outerCornerVars, boxSide } from '../../js/nodeStyle.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
+import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT } from '../../js/subflowScene.mjs'
+import { isNodeCorner } from '../../js/popupPolicy.mjs'
 
 export default {
     name: 'NodeWrapper',
@@ -183,8 +212,67 @@ export default {
         settingsExcludes: { type: Array, default: () => [] },
         //設定表單之顯示文字(內部傳遞: 表單文字 prop 名 → 文字, 由 WFlowVue 依 opt.nodesSettings* 文字鍵組成), 展開為表單之各文字 prop
         formTexts: { type: Object, default: () => ({}) },
+        //子流程(§14; 無子流程時為 null): { count(子孫數), frame(展開之框: { headHeight, lines, title } 或 null), host(場景副本之宿主原物件或 null) }
+        subflow: { type: Object, default: null },
+        //四角按鈕之設定與子流程之顯示文字(內部傳遞, 由 WFlowVue.nodeCornerUi 組成; 單獨掛載未給時用下列 computed 之預設):
+        //{ expandEnabled(opt.nodesExpandEnabled), expandCorner(opt.nodesExpandCorner), settingsCorner(opt.nodesSettingsCorner, 'auto' 依開啟方向),
+        //  expandBtnTooltipText / collapseBtnTooltipText / subflowCountText(opt.nodesExpandBtnTooltip / opt.nodesCollapseBtnTooltip / opt.nodesSubflowCountText) }
+        //why 併為一物件: 逐項下傳使預設路徑每個 wrapper 多 6 個 prop 之比對與檢核(見 WFlowVue.nodeCornerUi)
+        cornerUi: { type: Object, default: null },
     },
     computed: {
+        expandEnabled() {
+            return !this.cornerUi || this.cornerUi.expandEnabled !== false
+        },
+        expandCorner() {
+            return (this.cornerUi && this.cornerUi.expandCorner) || 'top-left'
+        },
+        settingsCorner() {
+            return (this.cornerUi && this.cornerUi.settingsCorner) || 'auto'
+        },
+        expandBtnTooltipText() {
+            return this.cornerUi && typeof this.cornerUi.expandBtnTooltipText === 'string' ? this.cornerUi.expandBtnTooltipText : 'Expand'
+        },
+        collapseBtnTooltipText() {
+            return this.cornerUi && typeof this.cornerUi.collapseBtnTooltipText === 'string' ? this.cornerUi.collapseBtnTooltipText : 'Collapse'
+        },
+        subflowCountText() {
+            return this.cornerUi && typeof this.cornerUi.subflowCountText === 'string' ? this.cornerUi.subflowCountText : '{n} nodes'
+        },
+        //交給宿主之節點物件(事件 payload、slot、設定表單): 場景副本(框、框內之節點)換回宿主原物件(§14.4)
+        hostNode() {
+            return (this.subflow && this.subflow.host) || this.node
+        },
+        //展開之框(無則 null)
+        frame() {
+            return (this.subflow && this.subflow.frame) || null
+        },
+        expandBtnVisible() {
+            return !!this.subflow && this.subflow.count > 0 && this.expandEnabled
+        },
+        expandBtnTooltip() {
+            return this.frame ? this.collapseBtnTooltipText : this.expandBtnTooltipText
+        },
+        //占用其角之齒輪所在角(不占用為 null): hover 模式、設定入口開啟、可編修(不含上鎖)
+        gearCorner() {
+            return gearTakesCorner(this.settingsTrigger, this.settingsEnabled, this.draggable) ? this.popupLayout.corner : null
+        },
+        expandBtnStyle() {
+            const shift = expandButtonShift(this.expandCorner, this.gearCorner)
+            const c = isNodeCorner(this.expandCorner) ? this.expandCorner : 'top-left'
+            const v = c.indexOf('top') === 0 ? 'top' : 'bottom'
+            const h = c.slice(-4) === 'left' ? 'left' : 'right'
+            return { [v]: '-8px', [h]: (shift - 8) + 'px' }
+        },
+        frameHeadStyle() {
+            const f = this.frame
+            const pal = subflowPalette(this.node, this.dn)
+            const ins = subflowHeadInsets(this.expandBtnVisible ? this.expandCorner : null, this.gearCorner)
+            return { height: f.headHeight + 'px', background: pal.head, color: pal.ink, borderBottomColor: pal.line, paddingLeft: ins.left + 'px', paddingRight: ins.right + 'px' }
+        },
+        countLabel() {
+            return this.subflowCountText.split('{n}').join(String(this.subflow ? this.subflow.count : 0))
+        },
         dn() {
             return this.defNode
         },
@@ -229,7 +317,7 @@ export default {
         },
         //宿主 slot 之 scope: 節點資料與本節點之選取/hover 態(供宿主依態變化呈現)
         slotScope() {
-            return { node: this.node, selected: this.selected, hovered: this.hovered }
+            return { node: this.hostNode, selected: this.selected, hovered: this.hovered }
         },
         classes() {
             const nodeClasses = this.node.class
@@ -245,6 +333,7 @@ export default {
                     'vue-flow__node--diamond': this.isDiamond,
                     'vue-flow__node--ellipse': this.isEllipse,
                     'vue-flow__node--triangle': this.isTriangle,
+                    'vue-flow__node--subflow-frame': !!this.frame,
                 },
             ]
         },
@@ -299,6 +388,15 @@ export default {
             if (fs) style.fontSize = fs + 'px'
             let fc = n.fontColor || d.fontColor
             if (fc) style.color = fc
+            //子流程之框(§14.3): 圓角框、框線取節點外框色(透明者灰)、框身白底; 選取環同框線色
+            if (this.frame) {
+                const pal = subflowPalette(n, d)
+                style.background = '#fff'
+                style.borderColor = pal.line
+                style.borderWidth = SUBFLOW_LAYOUT.frameBorder + 'px'
+                style.borderRadius = '10px'
+                style['--vf-node-edge'] = pal.line
+            }
             return style
         },
     },
@@ -343,6 +441,8 @@ export default {
         },
         reportDimensions() {
             if (!this.$el) return
+            //展開之框不回報(其尺寸由場景決定; 回報會使節點之收合尺寸被框之尺寸取代)
+            if (this.frame) return
             const w = this.$el.offsetWidth
             const h = this.$el.offsetHeight
             if (w === this.cachedW && h === this.cachedH) return
@@ -396,6 +496,12 @@ export default {
                 this._mouseDownPos = null
                 return
             }
+            //子流程之展開/收合鈕(affordance)與框身空白(屬畫布, 由 FlowCanvas 處理平移/框選/pane-click): 不武裝拖曳、不發 node-click(§14.4)
+            const kind = classifyHit(event.target, this.$el)
+            if (kind === 'node-expand' || kind === 'canvas') {
+                this._mouseDownPos = null
+                return
+            }
             //非主鍵(右鍵/中鍵)不啟動拖曳與點擊: 判準對齊畫布平移之onCanvasMouseDown(event.button === 0),
             //使同套件內「按下開始拖動」採同一套判準; contextmenu走@contextmenu.stop另一條路徑不受影響
             if (event.button !== 0) {
@@ -409,7 +515,8 @@ export default {
             }
             this._mouseDownPos = { x: event.clientX, y: event.clientY }
             if (!this.draggable) return
-            if (this.node.dragHandle) {
+            //展開之框: 框頭整體為拖曳區(node.dragHandle 所指之自訂內容於框中不渲染, 套用即無處可拖, §14.4)
+            if (this.node.dragHandle && !this.frame) {
                 const handle = event.target.closest(this.node.dragHandle)
                 if (!handle) return
             }
@@ -428,7 +535,7 @@ export default {
             this.infoPopupShow = false
             //選取仍於mousedown完成(與修正前一致): 拖曳延後但選取不可延後,
             //否則按住節點未移動時, 原本立即出現的選取回饋會拖到mouseup才出現
-            this.$emit('drag-prepare', { node: this.node, event })
+            this.$emit('drag-prepare', { node: this.hostNode, event })
             const startX = event.clientX
             const startY = event.clientY
             let crossed = false
@@ -445,7 +552,7 @@ export default {
                         //     宿主收到未變更之全量節點而誤判有未儲存變更
                         //event傳原始mousedown事件, 使WFlowVue之dragStartPos取按下當下座標(改傳本次mousemove會少算門檻位移);
                         //moveEvent供WFlowVue於啟動當下立即補跑一次doDrag, 否則跨門檻後立刻放開會完全沒有位移
-                        this.$emit('drag-start', { node: this.node, event, moveEvent: e })
+                        this.$emit('drag-start', { node: this.hostNode, event, moveEvent: e })
                     }
                 },
                 onEnd: () => this.endMouseGesture(),
@@ -464,7 +571,7 @@ export default {
                 //click 模式: 點擊節點本體直接開設定 popup——於 click 事件(document mouseup 之後)開啟,
                 //此刻 mousedown 武裝之拖曳手勢已收尾(popup 閘門於手勢中拒開; 節點 mouseup 先於 document mouseup 觸發)
                 if (this.settingsTrigger === 'click') this._settingsClickPending = true
-                this.$emit('node-click', { node: this.node, event })
+                this.$emit('node-click', { node: this.hostNode, event })
             }
         },
         onRootClick(event) {
@@ -478,18 +585,29 @@ export default {
         isAffordanceEvent(event) {
             return isAffordanceHit(classifyHit(event && event.target, this.$el))
         },
+        //雙擊/右鍵之冒泡: 一律止於節點(同原 .stop), 唯子流程之框身空白屬畫布而放行(FlowCanvas 發 canvas-dblclick / pane-context-menu, §14.4)
+        stopUnlessCanvas(event) {
+            if (classifyHit(event && event.target, this.$el) === 'canvas') return true
+            if (event && event.stopPropagation) event.stopPropagation()
+            return false
+        },
         onDoubleClick(event) {
+            if (this.stopUnlessCanvas(event)) return
             if (this.isAffordanceEvent(event)) return
             //dblclick 模式: 雙擊節點本體直接開設定 popup; 取消單擊排定之資訊 popup(不閃現)
             if (this.settingsTrigger === 'dblclick') {
                 this.cancelPendingInfo()
                 this.openSettingsPopup(event)
             }
-            this.$emit('node-double-click', { node: this.node, event })
+            this.$emit('node-double-click', { node: this.hostNode, event })
         },
         //直接開設定/點齒輪/縮放: 本節點成為唯一 active(elementPopups.openSettingsPopup 亦經此發出)
         emitActivate(event) {
-            this.$emit('node-activate', { node: this.node, event })
+            this.$emit('node-activate', { node: this.hostNode, event })
+        },
+        //展開/收合鈕: 由 WFlowVue 切換展開狀態(§14.2)
+        onExpandClick() {
+            this.$emit('subflow-toggle', { node: this.hostNode })
         },
         //手勢武裝中阻止原生HTML5 drag(拖曳選取文字/圖片/連結): 原生drag一旦接管, mousemove事件流被drag事件流取代;
         //未武裝時(齒輪/nodrag區/非主鍵/未按下)不干涉, 宿主自訂拖放不受影響
@@ -499,26 +617,27 @@ export default {
             }
         },
         onContextMenu(event) {
+            if (this.stopUnlessCanvas(event)) return
             if (this.isAffordanceEvent(event)) return
-            this.$emit('node-context-menu', { node: this.node, event })
+            this.$emit('node-context-menu', { node: this.hostNode, event })
         },
         onConnectStart(payload) {
             this.$emit('connect-start', { ...payload, nodeId: this.node.id })
         },
         onMouseEnter(event) {
             this.hovered = true
-            this.$emit('node-mouseenter', { node: this.node, event })
+            this.$emit('node-mouseenter', { node: this.hostNode, event })
         },
         onMouseLeave(event) {
             this.hovered = false
-            this.$emit('node-mouseleave', { node: this.node, event })
+            this.$emit('node-mouseleave', { node: this.hostNode, event })
         },
         onSettingsUpdate(key, value) {
-            this.$emit('node-settings-update', { node: this.node, key, value })
+            this.$emit('node-settings-update', { node: this.hostNode, key, value })
         },
         onSettingsDelete() {
             //刪除「請求」(內部通道, 由 WFlowVue.runDelete 裁決與提交; 對宿主之完成事件只有 elements-deleted)
-            this.$emit('node-delete-request', { node: this.node })
+            this.$emit('node-delete-request', { node: this.hostNode })
         },
         onResizeStart(event, edge) {
             //啟動守衛(domGesture.gestureBlockedReason): 複選模式 / 進行中手勢不啟動(主鍵判準在 NodeBody 之 DOM 入口); 守衛先於任何 emit/preventDefault/樣式建立
@@ -526,9 +645,9 @@ export default {
             //新手勢開始前先收掉上一次殘留者(視窗外放開未送達 mouseup 時), 避免監聽器與全域游標樣式疊加
             this.endResizeGesture(false)
             //縮放=元素專屬操作: 該節點成為唯一active(elementsSelectable守衛在WFlowVue.onNodeActivate)
-            this.$emit('node-activate', { node: this.node, event })
+            this.$emit('node-activate', { node: this.hostNode, event })
             //手勢生命週期上報(WFlowVue 據此設 activeGesture / 關閉全部 popup / 標記擁有者)
-            this.$emit('resize-start', { node: this.node, event, el: this.$el })
+            this.$emit('resize-start', { node: this.hostNode, event, el: this.$el })
             this.infoPopupShow = false
             this.$nextTick(() => {
                 this.infoPopupEditable = false
@@ -657,6 +776,82 @@ export default {
 .vue-flow__node-settings-anchor--bottom-right {
   bottom: -8px;
   right: -8px;
+}
+/* opt.nodesSettingsCorner 指定左下角時(popupPolicy.settingsPopupLayoutAt) */
+.vue-flow__node-settings-anchor--bottom-left {
+  bottom: -8px;
+  left: -8px;
+}
+
+/* ─── 子流程(spec §14) ─── */
+/* 展開/收合鈕: 與齒輪同款之白底灰框圓鈕(外徑 22 = 20 + 框線各 1); 位置由 expandBtnStyle 依角與讓位寫入 */
+.vue-flow__node-expand {
+  position: absolute;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #ccc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: all;
+  color: #888;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.vue-flow__node-expand:hover {
+  border-color: #666;
+  background: #f0f0f0;
+  color: #333;
+}
+/* 展開之框: 框頭(標題、子孫數)與框身(白底, 其空白屬畫布) */
+.vue-flow__node--subflow-frame {
+  white-space: nowrap;
+}
+.vue-flow__subflow-head {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1.5px solid;
+  border-radius: 8.5px 8.5px 0 0;
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+}
+.vue-flow__subflow-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  line-height: 17px;
+}
+.vue-flow__subflow-title-line {
+  min-height: 17px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vue-flow__subflow-count {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  opacity: 0.8;
+}
+.vue-flow__subflow-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #fff;
+  border-radius: 0 0 8.5px 8.5px;
+  cursor: default;
 }
 /* Settings icon (appearance only) */
 .vue-flow__node-settings {

@@ -97,7 +97,7 @@
          等待宿主確認期間按鈕 disabled(pending), 與節點設定表單同契約。
          刪除為破壞性操作, 不歸入任何屬性群組, 恆顯示於表單底部 -->
     <div class="vue-flow__delete-area">
-      <button class="vue-flow__delete-btn" :disabled="deleteConfirming || conn.deletable === false" @click="$emit('delete')">{{ txt.deleteText }}</button>
+      <button class="vue-flow__delete-btn" :disabled="deleteConfirming" @click="$emit('delete')">{{ txt.deleteText }}</button>
     </div>
   </div>
 </template>

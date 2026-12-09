@@ -17,16 +17,19 @@ const ORDER = [
     ['resize', '.vue-flow__resize'],
     ['handle', '.vue-flow__handle'],
     ['waypoint', '.vue-flow__edge-waypoint'],
+    //子流程之展開/收合鈕(affordance); 框身空白屬畫布(§14.4), 須先於 node(框身位於節點元素內)
+    ['node-expand', '.vue-flow__node-expand'],
+    ['canvas', '.vue-flow__subflow-body'],
     ['node', '.vue-flow__node'],
     ['edge', '.vue-flow__edge'],
 ]
 
-const AFFORDANCE = new Set(['panel', 'node-gear', 'edge-gear', 'resize', 'handle', 'waypoint'])
+const AFFORDANCE = new Set(['panel', 'node-gear', 'edge-gear', 'resize', 'handle', 'waypoint', 'node-expand'])
 
 /**
  * @param {EventTarget|null} target
  * @param {Element|null} [flowRoot] 本 flow 實例之根元素; 給定時, 命中元素須位於其內(巢狀/多實例時不撿到他 flow 之元素)
- * @returns {'panel'|'node-gear'|'edge-gear'|'resize'|'handle'|'waypoint'|'node'|'edge'|'canvas'}
+ * @returns {'panel'|'node-gear'|'edge-gear'|'resize'|'handle'|'waypoint'|'node-expand'|'node'|'edge'|'canvas'}
  */
 export function classifyHit(target, flowRoot) {
     if (!target || typeof target.closest !== 'function') return 'canvas'

@@ -49,7 +49,7 @@
          等待宿主確認期間按鈕 disabled(pending): 慢流程若毫無回饋會被當成沒反應而連點。
          刪除為破壞性操作, 不歸入任何屬性群組, 恆顯示於表單底部 -->
     <div class="vue-flow__delete-area">
-      <button class="vue-flow__delete-btn" :disabled="deleteConfirming || node.deletable === false" @click="$emit('delete')">{{ txt.deleteText }}</button>
+      <button class="vue-flow__delete-btn" :disabled="deleteConfirming" @click="$emit('delete')">{{ txt.deleteText }}</button>
     </div>
   </div>
 </template>

@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-EdgeMarkerDefs.html">EdgeMarkerDefs</a></li><li><a href="module-Handle.html">Handle</a></li><li><a href="module-NodeBody.html">NodeBody</a></li><li><a href="module-NodePorts.html">NodePorts</a></li><li><a href="module-NodeSettingsForm.html">NodeSettingsForm</a></li><li><a href="module-SettingsGroup.html">SettingsGroup</a></li><li><a href="module-SettingsSelect.html">SettingsSelect</a></li><li><a href="module-SettingsText.html">SettingsText</a></li></ul><h3>Events</h3><ul><li><a href="global.html#event:elements-deleted%25E6%2589%2580%25E6%259C%2589%25E5%2588%25AA%25E9%2599%25A4%25E8%25B7%25AF%25E5%25BE%2591%25E5%25AE%258C%25E6%2588%2590%25E5%25BE%258C%25E7%259A%2586%25E7%2599%25BC%25E5%2587%25BA(%25E6%2596%25BCupdate:*%25E4%25B9%258B%25E5%25BE%258C%25E3%2580%2581%25E6%259C%2580%25E5%25BE%258C%25E7%2599%25BC%25E5%2587%25BA),payload:%257Bfrom,requested:%257BnodeIds,connIds%257D,deleted:%257BnodeIds,connIds,nodes,conns%257D,cascades:%255B%257BnodeId,connIds%257D%255D,notFound:%257BnodeIds,connIds%257D,excluded:%257BnodeIds,connIds%257D%257D-deleted.nodes/conns%25E7%2582%25BA%25E8%25A2%25AB%25E5%2588%25AA%25E7%2595%25B6%25E4%25B8%258B%25E4%25B9%258B%25E6%25B7%25B1%25E8%25A4%2587%25E8%25A3%25BD%25E5%25BF%25AB%25E7%2585%25A7(JSON%25E5%25BE%2580%25E8%25BF%2594,%25E5%2590%258CgetFlowData);id%25E6%25B8%2585%25E5%2596%25AE%25E4%25BE%259B%25E8%25BC%2595%25E9%2587%258F%25E8%25A8%2598%25E5%25B8%25B3;-cascades%25E5%258F%25AA%25E6%258F%258F%25E8%25BF%25B0%25E5%259B%25A0%25E6%259E%259C(%25E5%2593%25AA%25E6%25A2%259D%25E9%2582%258A%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA),%25E8%25A8%2598%25E5%25B8%25B3%25E4%25BB%25A5deleted.*Ids%25E7%2582%25BA%25E6%25BA%2596(%25E5%25B7%25B2%25E5%258E%25BB%25E9%2587%258D);-%25E4%25B8%258D%25E5%2590%25AB%25E5%2588%25AA%25E5%25BE%258C%25E5%2585%25A8%25E9%2587%258F%25E5%25BF%25AB%25E7%2585%25A7(remain):%25E9%259C%2580%25E8%25A6%2581%25E8%2580%2585%25E5%2591%25BC%25E5%258F%25ABgetFlowData()%25E6%2588%2596%25E6%25B2%25BF%25E7%2594%25A8update:nodes/update:conns%25E3%2580%2582%25E5%2588%25AA%25E9%2599%25A4%25E5%258F%25AA%25E6%259C%2589%25E9%2580%2599%25E4%25B8%2580%25E5%2580%258B%25E5%25AE%258C%25E6%2588%2590%25E4%25BA%258B%25E4%25BB%25B6%25E3%2580%2582%25E6%2589%2580%25E6%259C%2589%25E5%2585%25A5%25E5%258F%25A3%25E5%2590%258C%25E4%25B8%2580%25E5%25BA%258F%25E5%2588%2597:(%25E5%2583%2585%25E5%25AF%25A6%25E9%259A%259B%25E8%25AE%258A%25E5%258B%2595%25E4%25B9%258B%25E9%259B%2586%25E5%2590%2588)update:nodes%25E2%2586%2592update:conns%25E2%2586%2592elements-deleted%25E3%2580%2582">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    notFound:{nodeIds,connIds}, excluded:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</a></li></ul><h3>Global</h3><ul><li><a href="global.html#CARET_PATH">CARET_PATH</a></li><li><a href="global.html#CONN_SETTINGS_TEXTS">CONN_SETTINGS_TEXTS</a></li><li><a href="global.html#CONN_SETTING_GROUPS">CONN_SETTING_GROUPS</a></li><li><a href="global.html#CONN_SETTING_KEYS">CONN_SETTING_KEYS</a></li><li><a href="global.html#DEFAULT_OPEN_GROUPS">DEFAULT_OPEN_GROUPS</a></li><li><a href="global.html#DRAG_THRESHOLD_PX">DRAG_THRESHOLD_PX</a></li><li><a href="global.html#EDGE_TYPES">EDGE_TYPES</a></li><li><a href="global.html#EDGE_WIDTH_MAX">EDGE_WIDTH_MAX</a></li><li><a href="global.html#FIELD_ISSUES">FIELD_ISSUES</a></li><li><a href="global.html#FIELD_POLICY">FIELD_POLICY</a></li><li><a href="global.html#GEAR_PATH">GEAR_PATH</a></li><li><a href="global.html#INFO_POPUP_DEFER_MS">INFO_POPUP_DEFER_MS</a></li><li><a href="global.html#MARKER_TYPES">MARKER_TYPES</a></li><li><a href="global.html#MENU_OPT_KEYS">MENU_OPT_KEYS</a></li><li><a href="global.html#NODE_DEFAULTS">NODE_DEFAULTS</a></li><li><a href="global.html#NODE_OUTER_CORNER_ANCHORS">NODE_OUTER_CORNER_ANCHORS</a></li><li><a href="global.html#NODE_OUTER_REGIONS">NODE_OUTER_REGIONS</a></li><li><a href="global.html#NODE_SETTINGS_TEXTS">NODE_SETTINGS_TEXTS</a></li><li><a href="global.html#NODE_SETTING_GROUPS">NODE_SETTING_GROUPS</a></li><li><a href="global.html#NODE_SETTING_KEYS">NODE_SETTING_KEYS</a></li><li><a href="global.html#RECT_FRACTION">RECT_FRACTION</a></li><li><a href="global.html#REMOVED_OPT_KEYS">REMOVED_OPT_KEYS</a></li><li><a href="global.html#SETTINGS_POPUP_LAYOUTS">SETTINGS_POPUP_LAYOUTS</a></li><li><a href="global.html#SETTINGS_TRIGGERS">SETTINGS_TRIGGERS</a></li><li><a href="global.html#SIDES">SIDES</a></li><li><a href="global.html#applyDelete">applyDelete</a></li><li><a href="global.html#armPointerGesture">armPointerGesture</a></li><li><a href="global.html#assessConnection">assessConnection</a></li><li><a href="global.html#assessGraphConnection">assessGraphConnection</a></li><li><a href="global.html#boxSide">boxSide</a></li><li><a href="global.html#buildConnectionCandidate">buildConnectionCandidate</a></li><li><a href="global.html#buildRoundedPath">buildRoundedPath</a></li><li><a href="global.html#canOpenPopup">canOpenPopup</a></li><li><a href="global.html#canOpenSettings">canOpenSettings</a></li><li><a href="global.html#clampInsets">clampInsets</a></li><li><a href="global.html#clampPosition">clampPosition</a></li><li><a href="global.html#clampZoom">clampZoom</a></li><li><a href="global.html#classifyHit">classifyHit</a></li><li><a href="global.html#clientToLocal">clientToLocal</a></li><li><a href="global.html#collectOptIssues">collectOptIssues</a></li><li><a href="global.html#computeCenterView">computeCenterView</a></li><li><a href="global.html#computeConnStyle">computeConnStyle</a></li><li><a href="global.html#computeEdgeClasses">computeEdgeClasses</a></li><li><a href="global.html#computeFitView">computeFitView</a></li><li><a href="global.html#computeLabelStyle">computeLabelStyle</a></li><li><a href="global.html#computeResize">computeResize</a></li><li><a href="global.html#connSourceSide">connSourceSide</a></li><li><a href="global.html#connTargetSide">connTargetSide</a></li><li><a href="global.html#crossedThreshold">crossedThreshold</a></li><li><a href="global.html#darkenColor">darkenColor</a></li><li><a href="global.html#defaultOptionText">defaultOptionText</a></li><li><a href="global.html#describeHandleEndpoint">describeHandleEndpoint</a></li><li><a href="global.html#easeInOutCubic">easeInOutCubic</a></li><li><a href="global.html#effectiveAnimated">effectiveAnimated</a></li><li><a href="global.html#effectiveBorderRadii">effectiveBorderRadii</a></li><li><a href="global.html#effectiveEdgeType">effectiveEdgeType</a></li><li><a href="global.html#effectiveMarkerStraight">effectiveMarkerStraight</a></li><li><a href="global.html#fieldLabelProp">fieldLabelProp</a></li><li><a href="global.html#findDuplicateIds">findDuplicateIds</a></li><li><a href="global.html#findHandleElAt">findHandleElAt</a></li><li><a href="global.html#fixSvgNs">fixSvgNs</a></li><li><a href="global.html#flowToScreen">flowToScreen</a></li><li><a href="global.html#gearVisible">gearVisible</a></li><li><a href="global.html#generateId">generateId</a></li><li><a href="global.html#gestureBlockedReason">gestureBlockedReason</a></li><li><a href="global.html#getBezierPath">getBezierPath</a></li><li><a href="global.html#getControlOffset">getControlOffset</a></li><li><a href="global.html#getHandlePosition">getHandlePosition</a></li><li><a href="global.html#getOverlappingNodes">getOverlappingNodes</a></li><li><a href="global.html#getPathFunction">getPathFunction</a></li><li><a href="global.html#getSmoothStepPath">getSmoothStepPath</a></li><li><a href="global.html#getStepPath">getStepPath</a></li><li><a href="global.html#getStraightPath">getStraightPath</a></li><li><a href="global.html#groupTitleProp">groupTitleProp</a></li><li><a href="global.html#handlePlacementStyle">handlePlacementStyle</a></li><li><a href="global.html#handleStyleVars">handleStyleVars</a></li><li><a href="global.html#hasStyleRadius">hasStyleRadius</a></li><li><a href="global.html#infoOpenPlan">infoOpenPlan</a></li><li><a href="global.html#installGlobalCursor">installGlobalCursor</a></li><li><a href="global.html#invalidValueMsg">invalidValueMsg</a></li><li><a href="global.html#isAffordanceHit">isAffordanceHit</a></li><li><a href="global.html#isCanvasBlank">isCanvasBlank</a></li><li><a href="global.html#isDarkColor">isDarkColor</a></li><li><a href="global.html#isFromMouse">isFromMouse</a></li><li><a href="global.html#isOuterCornerAnchor">isOuterCornerAnchor</a></li><li><a href="global.html#isSide">isSide</a></li><li><a href="global.html#labelAtHalfLength">labelAtHalfLength</a></li><li><a href="global.html#labelOffsetStyle">labelOffsetStyle</a></li><li><a href="global.html#lookupRoute">lookupRoute</a></li><li><a href="global.html#markerDef">markerDef</a></li><li><a href="global.html#markerId">markerId</a></li><li><a href="global.html#markerLength">markerLength</a></li><li><a href="global.html#markerUrl">markerUrl</a></li><li><a href="global.html#nodeBorderRadii">nodeBorderRadii</a></li><li><a href="global.html#nodeBorderRadius">nodeBorderRadius</a></li><li><a href="global.html#nodeBorderWidth">nodeBorderWidth</a></li><li><a href="global.html#nodeOuterCornerAnchor">nodeOuterCornerAnchor</a></li><li><a href="global.html#nodeShape">nodeShape</a></li><li><a href="global.html#nodesBounds">nodesBounds</a></li><li><a href="global.html#omitEmptyRadius">omitEmptyRadius</a></li><li><a href="global.html#oppositeSide">oppositeSide</a></li><li><a href="global.html#optComputeds">optComputeds</a></li><li><a href="global.html#optionTextProp">optionTextProp</a></li><li><a href="global.html#orthogonalizeThroughPoints">orthogonalizeThroughPoints</a></li><li><a href="global.html#outerCornerInsets">outerCornerInsets</a></li><li><a href="global.html#outerCornerVars">outerCornerVars</a></li><li><a href="global.html#pairEndpoints">pairEndpoints</a></li><li><a href="global.html#parseBorderRadius">parseBorderRadius</a></li><li><a href="global.html#parseWaypoints">parseWaypoints</a></li><li><a href="global.html#pickMenuValue">pickMenuValue</a></li><li><a href="global.html#pickSettingsTexts">pickSettingsTexts</a></li><li><a href="global.html#preventNativeDefault">preventNativeDefault</a></li><li><a href="global.html#previewDelete">previewDelete</a></li><li><a href="global.html#recenterForResize">recenterForResize</a></li><li><a href="global.html#rectsOverlap">rectsOverlap</a></li><li><a href="global.html#resolveContainerSize">resolveContainerSize</a></li><li><a href="global.html#resolveDefConn">resolveDefConn</a></li><li><a href="global.html#resolveDefNode">resolveDefNode</a></li><li><a href="global.html#resolveLineStyle">resolveLineStyle</a></li><li><a href="global.html#resolveMarker">resolveMarker</a></li><li><a href="global.html#resolveNodeSize">resolveNodeSize</a></li><li><a href="global.html#resolveOpt">resolveOpt</a></li><li><a href="global.html#resolveOptValue">resolveOptValue</a></li><li><a href="global.html#resolvePadding">resolvePadding</a></li><li><a href="global.html#resolveSettingsTexts">resolveSettingsTexts</a></li><li><a href="global.html#screenToFlow">screenToFlow</a></li><li><a href="global.html#segmentFallback">segmentFallback</a></li><li><a href="global.html#setDomFlag">setDomFlag</a></li><li><a href="global.html#setHandleConnectRole">setHandleConnectRole</a></li><li><a href="global.html#setHandleConnectStatus">setHandleConnectStatus</a></li><li><a href="global.html#settingsOpensOn">settingsOpensOn</a></li><li><a href="global.html#settingsTextOptKey">settingsTextOptKey</a></li><li><a href="global.html#settingsTextOptSpec">settingsTextOptSpec</a></li><li><a href="global.html#settingsTextProps">settingsTextProps</a></li><li><a href="global.html#sideAnchorFraction">sideAnchorFraction</a></li><li><a href="global.html#sideNormal">sideNormal</a></li><li><a href="global.html#sizePx">sizePx</a></li><li><a href="global.html#snapPosition">snapPosition</a></li><li><a href="global.html#snapshotDeep">snapshotDeep</a></li><li><a href="global.html#startDocumentGesture">startDocumentGesture</a></li><li><a href="global.html#straightOffset">straightOffset</a></li><li><a href="global.html#stubFallback">stubFallback</a></li><li><a href="global.html#titleCase">titleCase</a></li><li><a href="global.html#uniq">uniq</a></li><li><a href="global.html#visibleGroups">visibleGroups</a></li><li><a href="global.html#zoomAroundPoint">zoomAroundPoint</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-EdgeMarkerDefs.html">EdgeMarkerDefs</a></li><li><a href="module-Handle.html">Handle</a></li><li><a href="module-NodeBody.html">NodeBody</a></li><li><a href="module-NodePorts.html">NodePorts</a></li><li><a href="module-NodeSettingsForm.html">NodeSettingsForm</a></li><li><a href="module-SettingsGroup.html">SettingsGroup</a></li><li><a href="module-SettingsSelect.html">SettingsSelect</a></li><li><a href="module-SettingsText.html">SettingsText</a></li></ul><h3>Events</h3><ul><li><a href="global.html#event:elements-deleted%25E6%2589%2580%25E6%259C%2589%25E5%2588%25AA%25E9%2599%25A4%25E8%25B7%25AF%25E5%25BE%2591%25E5%25AE%258C%25E6%2588%2590%25E5%25BE%258C%25E7%259A%2586%25E7%2599%25BC%25E5%2587%25BA(%25E6%2596%25BCupdate:*%25E4%25B9%258B%25E5%25BE%258C%25E3%2580%2581%25E6%259C%2580%25E5%25BE%258C%25E7%2599%25BC%25E5%2587%25BA),payload:%257Bfrom,requested:%257BnodeIds,connIds%257D,deleted:%257BnodeIds,connIds,nodes,conns%257D,cascades:%255B%257BnodeId,connIds%257D%255D,descendants:%255B%257BnodeId,nodeIds%257D%255D,notFound:%257BnodeIds,connIds%257D%257D-deleted.nodes/conns%25E7%2582%25BA%25E8%25A2%25AB%25E5%2588%25AA%25E7%2595%25B6%25E4%25B8%258B%25E4%25B9%258B%25E6%25B7%25B1%25E8%25A4%2587%25E8%25A3%25BD%25E5%25BF%25AB%25E7%2585%25A7(JSON%25E5%25BE%2580%25E8%25BF%2594,%25E5%2590%258CgetFlowData);id%25E6%25B8%2585%25E5%2596%25AE%25E4%25BE%259B%25E8%25BC%2595%25E9%2587%258F%25E8%25A8%2598%25E5%25B8%25B3;deleted%25E5%2590%25AB%25E9%2580%25A3%25E5%25B8%25B6%25E4%25B9%258B%25E5%25AD%2590%25E5%25AD%25AB;-cascades%25E5%258F%25AA%25E6%258F%258F%25E8%25BF%25B0%25E5%259B%25A0%25E6%259E%259C(%25E5%2593%25AA%25E6%25A2%259D%25E9%2582%258A%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA),%25E8%25A8%2598%25E5%25B8%25B3%25E4%25BB%25A5deleted.*Ids%25E7%2582%25BA%25E6%25BA%2596(%25E5%25B7%25B2%25E5%258E%25BB%25E9%2587%258D);-descendants%25E6%258F%258F%25E8%25BF%25B0%25E5%2593%25AA%25E4%25BA%259B%25E5%25AD%2590%25E5%25AD%25AB%25E5%259B%25A0%25E5%2593%25AA%25E5%2580%258B%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E4%25B9%258B%25E7%25AF%2580%25E9%25BB%259E%25E8%2580%258C%25E5%2588%25AA(%25E5%25AD%2590%25E5%25AD%25AB%25E5%2590%258C%25E6%2599%2582%25E8%25A2%25AB%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A%25E8%2580%2585%25E6%25AD%25B8%25E7%259B%25B4%25E6%258E%25A5%25E6%258C%2587%25E5%25AE%259A);%25E7%2584%25A1%25E5%25AD%2590%25E6%25B5%2581%25E7%25A8%258B%25E6%2599%2582%25E7%2582%25BA%25E7%25A9%25BA%25E9%2599%25A3%25E5%2588%2597;-%25E4%25B8%258D%25E5%2590%25AB%25E5%2588%25AA%25E5%25BE%258C%25E5%2585%25A8%25E9%2587%258F%25E5%25BF%25AB%25E7%2585%25A7(remain):%25E9%259C%2580%25E8%25A6%2581%25E8%2580%2585%25E5%2591%25BC%25E5%258F%25ABgetFlowData()%25E6%2588%2596%25E6%25B2%25BF%25E7%2594%25A8update:nodes/update:conns%25E3%2580%2582%25E5%2588%25AA%25E9%2599%25A4%25E5%258F%25AA%25E6%259C%2589%25E9%2580%2599%25E4%25B8%2580%25E5%2580%258B%25E5%25AE%258C%25E6%2588%2590%25E4%25BA%258B%25E4%25BB%25B6%25E3%2580%2582%25E6%2589%2580%25E6%259C%2589%25E5%2585%25A5%25E5%258F%25A3%25E5%2590%258C%25E4%25B8%2580%25E5%25BA%258F%25E5%2588%2597:(%25E5%2583%2585%25E5%25AF%25A6%25E9%259A%259B%25E8%25AE%258A%25E5%258B%2595%25E4%25B9%258B%25E9%259B%2586%25E5%2590%2588)update:nodes%25E2%2586%2592update:conns%25E2%2586%2592elements-deleted%25E3%2580%2582">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    descendants:[{nodeId,nodeIds}], notFound:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;deleted 含連帶之子孫;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - descendants 描述哪些子孫因哪個直接指定之節點而刪(子孫同時被直接指定者歸直接指定); 無子流程時為空陣列;  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</a></li></ul><h3>Global</h3><ul><li><a href="global.html#CARET_PATH">CARET_PATH</a></li><li><a href="global.html#CONN_SETTINGS_TEXTS">CONN_SETTINGS_TEXTS</a></li><li><a href="global.html#CONN_SETTING_GROUPS">CONN_SETTING_GROUPS</a></li><li><a href="global.html#CONN_SETTING_KEYS">CONN_SETTING_KEYS</a></li><li><a href="global.html#CORNER_BUTTON">CORNER_BUTTON</a></li><li><a href="global.html#DEFAULT_OPEN_GROUPS">DEFAULT_OPEN_GROUPS</a></li><li><a href="global.html#DRAG_THRESHOLD_PX">DRAG_THRESHOLD_PX</a></li><li><a href="global.html#EDGE_TYPES">EDGE_TYPES</a></li><li><a href="global.html#EDGE_WIDTH_MAX">EDGE_WIDTH_MAX</a></li><li><a href="global.html#FIELD_ISSUES">FIELD_ISSUES</a></li><li><a href="global.html#FIELD_POLICY">FIELD_POLICY</a></li><li><a href="global.html#GEAR_PATH">GEAR_PATH</a></li><li><a href="global.html#INFO_POPUP_DEFER_MS">INFO_POPUP_DEFER_MS</a></li><li><a href="global.html#MARKER_TYPES">MARKER_TYPES</a></li><li><a href="global.html#MENU_OPT_KEYS">MENU_OPT_KEYS</a></li><li><a href="global.html#NODE_CORNERS">NODE_CORNERS</a></li><li><a href="global.html#NODE_DEFAULTS">NODE_DEFAULTS</a></li><li><a href="global.html#NODE_OUTER_CORNER_ANCHORS">NODE_OUTER_CORNER_ANCHORS</a></li><li><a href="global.html#NODE_OUTER_REGIONS">NODE_OUTER_REGIONS</a></li><li><a href="global.html#NODE_SETTINGS_TEXTS">NODE_SETTINGS_TEXTS</a></li><li><a href="global.html#NODE_SETTING_GROUPS">NODE_SETTING_GROUPS</a></li><li><a href="global.html#NODE_SETTING_KEYS">NODE_SETTING_KEYS</a></li><li><a href="global.html#RECT_FRACTION">RECT_FRACTION</a></li><li><a href="global.html#REMOVED_OPT_KEYS">REMOVED_OPT_KEYS</a></li><li><a href="global.html#SETTINGS_POPUP_LAYOUTS">SETTINGS_POPUP_LAYOUTS</a></li><li><a href="global.html#SETTINGS_TRIGGERS">SETTINGS_TRIGGERS</a></li><li><a href="global.html#SIDES">SIDES</a></li><li><a href="global.html#SUBFLOW_LAYER_Z">SUBFLOW_LAYER_Z</a></li><li><a href="global.html#SUBFLOW_LAYOUT">SUBFLOW_LAYOUT</a></li><li><a href="global.html#ancestorIds">ancestorIds</a></li><li><a href="global.html#applyDelete">applyDelete</a></li><li><a href="global.html#armPointerGesture">armPointerGesture</a></li><li><a href="global.html#assessConnection">assessConnection</a></li><li><a href="global.html#assessGraphConnection">assessGraphConnection</a></li><li><a href="global.html#bboxOf">bboxOf</a></li><li><a href="global.html#boxSide">boxSide</a></li><li><a href="global.html#buildConnectionCandidate">buildConnectionCandidate</a></li><li><a href="global.html#buildRoundedPath">buildRoundedPath</a></li><li><a href="global.html#buildSubflowScene">buildSubflowScene</a></li><li><a href="global.html#buildSubflowTree">buildSubflowTree</a></li><li><a href="global.html#canOpenPopup">canOpenPopup</a></li><li><a href="global.html#canOpenSettings">canOpenSettings</a></li><li><a href="global.html#clampInsets">clampInsets</a></li><li><a href="global.html#clampPosition">clampPosition</a></li><li><a href="global.html#clampZoom">clampZoom</a></li><li><a href="global.html#classifyHit">classifyHit</a></li><li><a href="global.html#clientToLocal">clientToLocal</a></li><li><a href="global.html#collectOptIssues">collectOptIssues</a></li><li><a href="global.html#computeCenterView">computeCenterView</a></li><li><a href="global.html#computeConnStyle">computeConnStyle</a></li><li><a href="global.html#computeEdgeClasses">computeEdgeClasses</a></li><li><a href="global.html#computeFitView">computeFitView</a></li><li><a href="global.html#computeLabelStyle">computeLabelStyle</a></li><li><a href="global.html#computeResize">computeResize</a></li><li><a href="global.html#connSourceSide">connSourceSide</a></li><li><a href="global.html#connTargetSide">connTargetSide</a></li><li><a href="global.html#crossedThreshold">crossedThreshold</a></li><li><a href="global.html#darkenColor">darkenColor</a></li><li><a href="global.html#defaultOptionText">defaultOptionText</a></li><li><a href="global.html#descendantIds">descendantIds</a></li><li><a href="global.html#describeHandleEndpoint">describeHandleEndpoint</a></li><li><a href="global.html#easeInOutCubic">easeInOutCubic</a></li><li><a href="global.html#effectiveAnimated">effectiveAnimated</a></li><li><a href="global.html#effectiveBorderRadii">effectiveBorderRadii</a></li><li><a href="global.html#effectiveEdgeType">effectiveEdgeType</a></li><li><a href="global.html#effectiveMarkerStraight">effectiveMarkerStraight</a></li><li><a href="global.html#expandButtonShift">expandButtonShift</a></li><li><a href="global.html#fieldLabelProp">fieldLabelProp</a></li><li><a href="global.html#findDuplicateIds">findDuplicateIds</a></li><li><a href="global.html#findHandleElAt">findHandleElAt</a></li><li><a href="global.html#fixSvgNs">fixSvgNs</a></li><li><a href="global.html#flowToScreen">flowToScreen</a></li><li><a href="global.html#gearTakesCorner">gearTakesCorner</a></li><li><a href="global.html#gearVisible">gearVisible</a></li><li><a href="global.html#generateId">generateId</a></li><li><a href="global.html#gestureBlockedReason">gestureBlockedReason</a></li><li><a href="global.html#getBezierPath">getBezierPath</a></li><li><a href="global.html#getControlOffset">getControlOffset</a></li><li><a href="global.html#getHandlePosition">getHandlePosition</a></li><li><a href="global.html#getOverlappingNodes">getOverlappingNodes</a></li><li><a href="global.html#getPathFunction">getPathFunction</a></li><li><a href="global.html#getSmoothStepPath">getSmoothStepPath</a></li><li><a href="global.html#getStepPath">getStepPath</a></li><li><a href="global.html#getStraightPath">getStraightPath</a></li><li><a href="global.html#groupTitleProp">groupTitleProp</a></li><li><a href="global.html#handlePlacementStyle">handlePlacementStyle</a></li><li><a href="global.html#handleStyleVars">handleStyleVars</a></li><li><a href="global.html#hasStyleRadius">hasStyleRadius</a></li><li><a href="global.html#hasSubflow">hasSubflow</a></li><li><a href="global.html#infoOpenPlan">infoOpenPlan</a></li><li><a href="global.html#installGlobalCursor">installGlobalCursor</a></li><li><a href="global.html#invalidValueMsg">invalidValueMsg</a></li><li><a href="global.html#isAffordanceHit">isAffordanceHit</a></li><li><a href="global.html#isCanvasBlank">isCanvasBlank</a></li><li><a href="global.html#isDarkColor">isDarkColor</a></li><li><a href="global.html#isFromMouse">isFromMouse</a></li><li><a href="global.html#isId">isId</a></li><li><a href="global.html#isNodeCorner">isNodeCorner</a></li><li><a href="global.html#isOuterCornerAnchor">isOuterCornerAnchor</a></li><li><a href="global.html#isSide">isSide</a></li><li><a href="global.html#labelAtHalfLength">labelAtHalfLength</a></li><li><a href="global.html#labelOffsetStyle">labelOffsetStyle</a></li><li><a href="global.html#lookupRoute">lookupRoute</a></li><li><a href="global.html#markerDef">markerDef</a></li><li><a href="global.html#markerId">markerId</a></li><li><a href="global.html#markerLength">markerLength</a></li><li><a href="global.html#markerUrl">markerUrl</a></li><li><a href="global.html#nodeBorderRadii">nodeBorderRadii</a></li><li><a href="global.html#nodeBorderRadius">nodeBorderRadius</a></li><li><a href="global.html#nodeBorderWidth">nodeBorderWidth</a></li><li><a href="global.html#nodeOuterCornerAnchor">nodeOuterCornerAnchor</a></li><li><a href="global.html#nodeShape">nodeShape</a></li><li><a href="global.html#nodesBounds">nodesBounds</a></li><li><a href="global.html#omitEmptyRadius">omitEmptyRadius</a></li><li><a href="global.html#oppositeSide">oppositeSide</a></li><li><a href="global.html#optComputeds">optComputeds</a></li><li><a href="global.html#optionTextProp">optionTextProp</a></li><li><a href="global.html#orthogonalizeThroughPoints">orthogonalizeThroughPoints</a></li><li><a href="global.html#outerCornerInsets">outerCornerInsets</a></li><li><a href="global.html#outerCornerVars">outerCornerVars</a></li><li><a href="global.html#pairEndpoints">pairEndpoints</a></li><li><a href="global.html#parseBorderRadius">parseBorderRadius</a></li><li><a href="global.html#parseWaypoints">parseWaypoints</a></li><li><a href="global.html#pickMenuValue">pickMenuValue</a></li><li><a href="global.html#pickSettingsTexts">pickSettingsTexts</a></li><li><a href="global.html#preventNativeDefault">preventNativeDefault</a></li><li><a href="global.html#previewDelete">previewDelete</a></li><li><a href="global.html#recenterForResize">recenterForResize</a></li><li><a href="global.html#rectContains">rectContains</a></li><li><a href="global.html#rectsOverlap">rectsOverlap</a></li><li><a href="global.html#resolveContainerSize">resolveContainerSize</a></li><li><a href="global.html#resolveDefConn">resolveDefConn</a></li><li><a href="global.html#resolveDefNode">resolveDefNode</a></li><li><a href="global.html#resolveLineStyle">resolveLineStyle</a></li><li><a href="global.html#resolveMarker">resolveMarker</a></li><li><a href="global.html#resolveNodeSize">resolveNodeSize</a></li><li><a href="global.html#resolveOpt">resolveOpt</a></li><li><a href="global.html#resolveOptValue">resolveOptValue</a></li><li><a href="global.html#resolvePadding">resolvePadding</a></li><li><a href="global.html#resolveSettingsTexts">resolveSettingsTexts</a></li><li><a href="global.html#screenToFlow">screenToFlow</a></li><li><a href="global.html#segmentFallback">segmentFallback</a></li><li><a href="global.html#setDomFlag">setDomFlag</a></li><li><a href="global.html#setHandleConnectRole">setHandleConnectRole</a></li><li><a href="global.html#setHandleConnectStatus">setHandleConnectStatus</a></li><li><a href="global.html#settingsOpensOn">settingsOpensOn</a></li><li><a href="global.html#settingsPopupLayoutAt">settingsPopupLayoutAt</a></li><li><a href="global.html#settingsTextOptKey">settingsTextOptKey</a></li><li><a href="global.html#settingsTextOptSpec">settingsTextOptSpec</a></li><li><a href="global.html#settingsTextProps">settingsTextProps</a></li><li><a href="global.html#sideAnchorFraction">sideAnchorFraction</a></li><li><a href="global.html#sideNormal">sideNormal</a></li><li><a href="global.html#sizePx">sizePx</a></li><li><a href="global.html#snapPosition">snapPosition</a></li><li><a href="global.html#snapshotDeep">snapshotDeep</a></li><li><a href="global.html#startDocumentGesture">startDocumentGesture</a></li><li><a href="global.html#straightOffset">straightOffset</a></li><li><a href="global.html#stubFallback">stubFallback</a></li><li><a href="global.html#subflowHeadHeight">subflowHeadHeight</a></li><li><a href="global.html#subflowHeadInsets">subflowHeadInsets</a></li><li><a href="global.html#subflowLayerZ">subflowLayerZ</a></li><li><a href="global.html#subflowNodeZ">subflowNodeZ</a></li><li><a href="global.html#subflowPalette">subflowPalette</a></li><li><a href="global.html#titleCase">titleCase</a></li><li><a href="global.html#titleLines">titleLines</a></li><li><a href="global.html#toDataPoints">toDataPoints</a></li><li><a href="global.html#visibleGroups">visibleGroups</a></li><li><a href="global.html#zoomAroundPoint">zoomAroundPoint</a></li></ul>
     
 </nav>
 
@@ -397,6 +397,75 @@ appearance / text / advanced 之群鍵/標題與節點一致(成員依元素型�
 
         
             
+<h4 class="name" id="CORNER_BUTTON"><span class="type-signature type-signature-constant">(constant) </span>CORNER_BUTTON<span class="type-signature"></span></h4>
+
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>節點角上之圓鈕(齒輪、展開鈕、收合鈕)之幾何: 外徑 size(20 + 框線各 1), 自節點外緣向外凸出 outset;
+齒輪與展開/收合鈕同角時, 齒輪留在角上, 展開/收合鈕沿水平邊向內讓出 size + gap(26px)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line22">line 22</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+<div class="description usertext">
+    <p>節點角上之圓鈕(齒輪、展開鈕、收合鈕)之幾何: 外徑 size(20 + 框線各 1), 自節點外緣向外凸出 outset;
+齒輪與展開/收合鈕同角時, 齒輪留在角上, 展開/收合鈕沿水平邊向內讓出 size + gap(26px)</p>
+</div>
+
+
+
+
+
+
+
+
+        
+            
 <h4 class="name" id="DEFAULT_OPEN_GROUPS"><span class="type-signature type-signature-constant">(constant) </span>DEFAULT_OPEN_GROUPS<span class="type-signature"></span></h4>
 
 
@@ -682,7 +751,7 @@ appearance / text / advanced 之群鍵/標題與節點一致(成員依元素型�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line134">line 134</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line145">line 145</a>
     </li></ul></dd>
     
 
@@ -1046,7 +1115,7 @@ type ∈ '' | 'arrow'(線式, 無填充) | 'arrowclosed'(實心)</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line257">line 257</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line268">line 268</a>
     </li></ul></dd>
     
 
@@ -1088,6 +1157,73 @@ type ∈ '' | 'arrow'(線式, 無填充) | 'arrowclosed'(實心)</p>
 <div class="description usertext">
     <p>垂直選單設定: 自 opt 原樣透傳(不套預設)——各項未給或型別不符由 Controls.vue 之 menuDef 回退,
 預設值單一來源在 Controls(icon 預設需 @mdi/js 常數), 本模組刻意不複製一份。</p>
+</div>
+
+
+
+
+
+
+
+
+        
+            
+<h4 class="name" id="NODE_CORNERS"><span class="type-signature type-signature-constant">(constant) </span>NODE_CORNERS<span class="type-signature"></span></h4>
+
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>節點之四角(子流程展開鈕之位置 opt.nodesExpandCorner、齒輪之指定角 opt.nodesSettingsCorner)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_defaults.mjs.html">js/defaults.mjs</a>, <a href="js_defaults.mjs.html#line97">line 97</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+<div class="description usertext">
+    <p>節點之四角(子流程展開鈕之位置 opt.nodesExpandCorner、齒輪之指定角 opt.nodesSettingsCorner)</p>
 </div>
 
 
@@ -1593,7 +1729,7 @@ shape 與填色/框線同屬「長什麼樣」故併於 appearance —— 單獨
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line111">line 111</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line119">line 119</a>
     </li></ul></dd>
     
 
@@ -1668,7 +1804,7 @@ bottom → 右下角 + bottom-end(彈窗右緣對齊齒輪右緣, 往下開)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line52">line 52</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line53">line 53</a>
     </li></ul></dd>
     
 
@@ -1876,6 +2012,142 @@ to 端:   conn.toPosition   → defConn.toPosition   → 'top'</p>
 
         
             
+<h4 class="name" id="SUBFLOW_LAYER_Z"><span class="type-signature type-signature-constant">(constant) </span>SUBFLOW_LAYER_Z<span class="type-signature"></span></h4>
+
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>圖層之 z-index: 第 k 層之框 k×step + body, 框內連線 + edge, 框內節點 + node(再加節點之 zIndex, 見 subflowNodeZ)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line25">line 25</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+<div class="description usertext">
+    <p>圖層之 z-index: 第 k 層之框 k×step + body, 框內連線 + edge, 框內節點 + node(再加節點之 zIndex, 見 subflowNodeZ)</p>
+</div>
+
+
+
+
+
+
+
+
+        
+            
+<h4 class="name" id="SUBFLOW_LAYOUT"><span class="type-signature type-signature-constant">(constant) </span>SUBFLOW_LAYOUT<span class="type-signature"></span></h4>
+
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
+框頭左右之基本內距(headPadX)與框線寬(frameBorder; NodeWrapper 之框 CSS 同此數)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line16">line 16</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+<div class="description usertext">
+    <p>框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
+框頭左右之基本內距(headPadX)與框線寬(frameBorder; NodeWrapper 之框 CSS 同此數)</p>
+</div>
+
+
+
+
+
+
+
+
+        
+            
 <h4 class="name" id="fixSvgNs"><span class="type-signature type-signature-constant">(constant) </span>fixSvgNs<span class="type-signature"></span></h4>
 
 
@@ -1966,6 +2238,184 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 
     
 
+    <h4 class="name" id="ancestorIds"><span class="type-signature"></span>ancestorIds<span class="signature">(tree, id)</span><span class="type-signature"> &rarr; {Array}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>祖先(由最上層至父), 不含自身; id 不在樹中回空陣列</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowTree.mjs.html">js/subflowTree.mjs</a>, <a href="js_subflowTree.mjs.html#line114">line 114</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tree</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>buildSubflowTree 之結果</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>id</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Array</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="applyDelete"><span class="type-signature"></span>applyDelete<span class="signature">(graph, plan)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -1982,7 +2432,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line132">line 132</a>
+        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line141">line 141</a>
     </li></ul></dd>
     
 
@@ -2467,7 +2917,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line62">line 62</a>
+        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line66">line 66</a>
     </li></ul></dd>
     
 
@@ -2536,7 +2986,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 
     
 
-    <h4 class="name" id="assessGraphConnection"><span class="type-signature"></span>assessGraphConnection<span class="signature">()</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="assessGraphConnection"><span class="type-signature"></span>assessGraphConnection<span class="signature">(levelOf<span class="signature-attributes">opt</span>)</span><span class="type-signature"></span></h4>
 
     
 
@@ -2547,13 +2997,13 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>圖層級判定: connection 對圖(nodes/conns)與 custom validator 是否合法。
-回傳 { valid, reason }; reason ∈ 'no-endpoint'|'self'|'missing-node'|'duplicate'|'custom'|null</p></li></ul></dd>
+回傳 { valid, reason }; reason ∈ 'no-endpoint'|'self'|'missing-node'|'different-level'|'duplicate'|'custom'|null</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line30">line 30</a>
+        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line32">line 32</a>
     </li></ul></dd>
     
 
@@ -2598,6 +3048,206 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 
 
 
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>levelOf</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>(nodeId) =&gt; 有效之 parent(最上層 null); 有子流程時才給, 未給即不判定層級</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="bboxOf"><span class="type-signature"></span>bboxOf<span class="signature">(list)</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>包絡: 各矩形之最小外接矩形; 空陣列回 null.</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_rect.mjs.html">js/rect.mjs</a>, <a href="js_rect.mjs.html#line10">line 10</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>list</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array.&lt;{x:number, y:number, w:number, h:number}></span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
 
 
 
@@ -2725,7 +3375,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line17">line 17</a>
+        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line18">line 18</a>
     </li></ul></dd>
     
 
@@ -2898,6 +3548,562 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 
     
 
+    <h4 class="name" id="buildSubflowScene"><span class="type-signature"></span>buildSubflowScene<span class="signature">(tree, conns, expandedIds, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line188">line 188</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tree</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>subflowTree.buildSubflowTree 之結果(hasHierarchy 為 true)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>conns</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>opt.conns</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>expandedIds</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>已展開之節點 id(無子節點或不存在者略過)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>opt</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last">
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>sizeOf</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>(node, asFrame) =&gt; { width, height }(佈局尺寸; asFrame 為 true 表該節點畫成框——框不量測 DOM, 呼叫端宜以宣告尺寸優先)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>frameTitle</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>(node) =&gt; 框頭標題(字串)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>viewPosOf</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>(id) =&gt; { x, y } | null: 框之畫面位置之暫時覆寫(拖曳中之 ghost; 其子孫隨之)</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>場景
+nodes: 畫面上之節點(依層之走訪順序); viewById: id → 畫面節點; hostById: id → 宿主原物件(只列場景副本)
+offsets: id → 其所在層之內容原點(只列框內者); frames: id → { layer, x, y, width, height, headHeight, lines, title, count }
+layerOf: id → 圖層; layerCount: 展開之框數; visible: 畫面上之節點 id 集合; rects: id → { x, y, w, h }
+covered: 整個落在較高圖層之框內且疊序低於該框者(最上層節點之 zIndex 高於框者不算); connsByLayer: [第 0 層之連線, 第 1 層, …]; connHostById: 連線 id → 宿主原物件(只列副本)
+connOffsets: 連線 id → 其層之內容原點(只列框內者); crossLevel: 有跨層之連線(不畫); counts: 子孫數; expanded: 實際展開者
+upVisible(id): 最近之可見者(自身或祖先), 無則 null</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="buildSubflowTree"><span class="type-signature"></span>buildSubflowTree<span class="signature">(nodes)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowTree.mjs.html">js/subflowTree.mjs</a>, <a href="js_subflowTree.mjs.html#line32">line 32</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>nodes</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>opt.nodes</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>parentOf: id → 有效之父節點 id(最上層為 null); children: id → 子節點陣列(依輸入順序, 只列有子節點者);
+counts: id → 子孫總數(只列有子節點者; Map 以 id 嚴格相等為鍵, 1 與 '1'、'<strong>proto</strong>' 等不互相干擾); depth: id → 深度(最上層為 0);
+hasHierarchy: 至少一個節點之有效 parent 非 null</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="canOpenPopup"><span class="type-signature"></span>canOpenPopup<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -2914,7 +4120,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line12">line 12</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line13">line 13</a>
     </li></ul></dd>
     
 
@@ -2999,7 +4205,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line17">line 17</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line18">line 18</a>
     </li></ul></dd>
     
 
@@ -3324,7 +4530,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 
     
 
-    <h4 class="name" id="classifyHit"><span class="type-signature"></span>classifyHit<span class="signature">(target, flowRoot<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {'panel'|'node-gear'|'edge-gear'|'resize'|'handle'|'waypoint'|'node'|'edge'|'canvas'}</span></h4>
+    <h4 class="name" id="classifyHit"><span class="type-signature"></span>classifyHit<span class="signature">(target, flowRoot<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {'panel'|'node-gear'|'edge-gear'|'resize'|'handle'|'waypoint'|'node-expand'|'node'|'edge'|'canvas'}</span></h4>
 
     
 
@@ -3337,7 +4543,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line31">line 31</a>
+        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line34">line 34</a>
     </li></ul></dd>
     
 
@@ -3527,6 +4733,9 @@ HTML元素因而無排版盒(0x0不可見)。</p>
 <span class="param-type">'waypoint'</span>
 |
 
+<span class="param-type">'node-expand'</span>
+|
+
 <span class="param-type">'node'</span>
 |
 
@@ -3651,7 +4860,7 @@ HTML元素因而無排版盒(0x0不可見)。</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line143">line 143</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line154">line 154</a>
     </li></ul></dd>
     
 
@@ -5188,6 +6397,188 @@ zoom 上限 maxZoom(不設下限: 大圖可低於 zoomMin, 滾輪縮放再以當
 
     
 
+    <h4 class="name" id="descendantIds"><span class="type-signature"></span>descendantIds<span class="signature">(tree, ids)</span><span class="type-signature"> &rarr; {Array}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>各節點之子孫(不含 ids 本身; 依輸入順序; 已在 ids 內者不重列)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowTree.mjs.html">js/subflowTree.mjs</a>, <a href="js_subflowTree.mjs.html#line131">line 131</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tree</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>buildSubflowTree 之結果</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>ids</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>子孫之 id</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Array</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="describeHandleEndpoint"><span class="type-signature"></span>describeHandleEndpoint<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -5704,6 +7095,187 @@ undefined / null / 其他型別視為未給(回退下一層; 誤用之告知由 
 
     
 
+    <h4 class="name" id="expandButtonShift"><span class="type-signature"></span>expandButtonShift<span class="signature">(expandCorner, gearCorner)</span><span class="type-signature"> &rarr; {number}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>展開/收合鈕沿水平邊向內之讓位(px): 齒輪占用同一角時為 size + gap, 否則 0</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line44">line 44</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>expandCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>gearCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>占用其角之齒輪所在角(不占用為 null)</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">number</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="fieldLabelProp"><span class="type-signature"></span>fieldLabelProp<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -5805,7 +7377,7 @@ undefined / null / 其他型別視為未給(回退下一層; 誤用之告知由 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line158">line 158</a>
+        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line167">line 167</a>
     </li></ul></dd>
     
 
@@ -6117,6 +7689,208 @@ undefined / null / 其他型別視為未給(回退下一層; 誤用之告知由 
 
     
 
+    <h4 class="name" id="gearTakesCorner"><span class="type-signature"></span>gearTakesCorner<span class="signature">(settingsTrigger, settingsEnabled, draggable)</span><span class="type-signature"> &rarr; {boolean}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>齒輪是否占用其角: hover 模式、設定入口開啟、該節點可編修(能力旗標, 不含上鎖——上鎖與解鎖間展開鈕不跳動)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line34">line 34</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>settingsTrigger</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>settingsEnabled</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">boolean</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>draggable</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">boolean</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">boolean</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="gearVisible"><span class="type-signature"></span>gearVisible<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -6133,7 +7907,7 @@ undefined / null / 其他型別視為未給(回退下一層; 誤用之告知由 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line7">line 7</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line8">line 8</a>
     </li></ul></dd>
     
 
@@ -7661,6 +9435,160 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
 
     
 
+    <h4 class="name" id="hasSubflow"><span class="type-signature"></span>hasSubflow<span class="signature">(nodes)</span><span class="type-signature"> &rarr; {boolean}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>是否有任一節點給了 parent(只讀 node.parent, O(N)); 為 false 時即預設路徑, 不建樹</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowTree.mjs.html">js/subflowTree.mjs</a>, <a href="js_subflowTree.mjs.html#line17">line 17</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>nodes</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">boolean</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="infoOpenPlan"><span class="type-signature"></span>infoOpenPlan<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -7681,7 +9609,7 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line28">line 28</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line29">line 29</a>
     </li></ul></dd>
     
 
@@ -7851,7 +9779,7 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line120">line 120</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line128">line 128</a>
     </li></ul></dd>
     
 
@@ -7936,7 +9864,7 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line41">line 41</a>
+        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line44">line 44</a>
     </li></ul></dd>
     
 
@@ -8021,7 +9949,7 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line46">line 46</a>
+        <a href="js_hitTest.mjs.html">js/hitTest.mjs</a>, <a href="js_hitTest.mjs.html#line49">line 49</a>
     </li></ul></dd>
     
 
@@ -8198,6 +10126,182 @@ translate(-50%,-50%) 置中, 故 hover 放大時圓心不動。</p></li></ul></d
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
         <a href="js_domGesture.mjs.html">js/domGesture.mjs</a>, <a href="js_domGesture.mjs.html#line38">line 38</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="isId"><span class="type-signature"></span>isId<span class="signature">()</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>子流程之有效樹(單一來源; spec/流程_互動契約.md §14.1)—— 純函式, 不依賴 Vue。</p>
+<ul>
+<li>opt.nodes 為扁平陣列, 子節點以 node.parent(所屬節點之 id, 嚴格相等)標示。</li>
+<li>parent 為 undefined / null / '' → 最上層; 指向自身或不存在之 id(懸空)→ 最上層(issues.dangling)。</li>
+<li>成環 → 環上全部節點皆為最上層(issues.cycle); 結果與節點之輸入順序無關。通往環之鏈上(非環上)之節點保留其 parent。</li>
+<li>同一 id 重複者以先列者為準(重複 id 另由 WFlowVue.warnDuplicateIds 告知)。</li>
+</ul></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowTree.mjs.html">js/subflowTree.mjs</a>, <a href="js_subflowTree.mjs.html#line10">line 10</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="isNodeCorner"><span class="type-signature"></span>isNodeCorner<span class="signature">()</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>是否為節點之四角之一(defaults.NODE_CORNERS)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line65">line 65</a>
     </li></ul></dd>
     
 
@@ -9767,7 +11871,7 @@ Returns waypoint array or null (fallback needed).</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line184">line 184</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line195">line 195</a>
     </li></ul></dd>
     
 
@@ -10205,7 +12309,7 @@ bw 未給、非數值或非有限正數時以 0 計(即外緣之圓弧; NodeWrap
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line49">line 49</a>
+        <a href="js_connectPolicy.mjs.html">js/connectPolicy.mjs</a>, <a href="js_connectPolicy.mjs.html#line53">line 53</a>
     </li></ul></dd>
     
 
@@ -10792,7 +12896,7 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
 
     
 
-    <h4 class="name" id="previewDelete"><span class="type-signature"></span>previewDelete<span class="signature">(graph, target)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+    <h4 class="name" id="previewDelete"><span class="type-signature"></span>previewDelete<span class="signature">(graph, target, opt<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
 
@@ -10802,13 +12906,13 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>預覽刪除(無副作用): 解析目標、套用 deletable 政策、計算連帶邊, 產出可供確認閘門與提交共用之 plan</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>預覽刪除(無副作用): 解析目標、計算連帶之子孫節點與邊, 產出可供確認閘門與提交共用之 plan</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line42">line 42</a>
+        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line46">line 46</a>
     </li></ul></dd>
     
 
@@ -10868,6 +12972,8 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
         <th>Type</th>
 
         
+        <th>Attributes</th>
+        
 
         
 
@@ -10894,6 +13000,14 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
@@ -10918,10 +13032,114 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
             </td>
 
             
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
 
             
 
             <td class="description last"><p>{ nodeIds=[], connIds=[] }</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>opt</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last">
+                <h6>Properties</h6>
+                
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>tree</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"><p>子流程之有效樹(subflowTree.buildSubflowTree; 有子流程時才給): 給定時直接指定之節點之子孫一併連帶</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+            </td>
         </tr>
 
     
@@ -10949,11 +13167,11 @@ why: 觸控之 down 事件一旦 preventDefault, 瀏覽器即不再補送該次�
 <div class="param-desc">
     <p>plan
 requested: { nodeIds, connIds }        去重後之直接要求
-nodeIds / connIds                       將被刪除之 id(connIds 含連帶, 已去重, 依圖內順序)
-nodes / conns                           對應之圖內物件(同上順序; conns = 直接指定者在前、連帶者在後)
-cascades: [{ nodeId, connIds }]         各節點連帶刪除之邊(僅列「非直接指定」者)
+nodeIds / connIds                       將被刪除之 id(nodeIds 含連帶之子孫, connIds 含連帶之邊; 已去重)
+nodes / conns                           對應之圖內物件(nodes = 直接指定者(依請求之順序)在前、連帶之子孫(依圖內順序)在後; conns = 直接指定者(依請求之順序)在前、連帶者(依圖內順序)在後)
+cascades: [{ nodeId, connIds }]         各節點(含子孫)連帶刪除之邊(僅列「非直接指定」者)
+descendants: [{ nodeId, nodeIds }]      各直接指定之節點連帶刪除之子孫(僅列「非直接指定」者; 無子流程時為空陣列)
 notFound: { nodeIds, connIds }          直接要求但圖上不存在者
-excluded: { nodeIds, connIds }          直接要求但 deletable:false 而最終未刪者
 empty: Boolean                          requested 為空</p>
 </div>
 
@@ -11043,6 +13261,165 @@ empty: Boolean                          requested 為空</p>
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="rectContains"><span class="type-signature"></span>rectContains<span class="signature">(outer, inner)</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>outer 是否完全包含 inner(邊界相等算包含).</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_rect.mjs.html">js/rect.mjs</a>, <a href="js_rect.mjs.html#line30">line 30</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>outer</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>inner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
 
 
 
@@ -11253,7 +13630,7 @@ empty: Boolean                          requested 為空</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line223">line 223</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line234">line 234</a>
     </li></ul></dd>
     
 
@@ -11338,7 +13715,7 @@ empty: Boolean                          requested 為空</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line195">line 195</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line206">line 206</a>
     </li></ul></dd>
     
 
@@ -11953,7 +14330,7 @@ empty: Boolean                          requested 為空</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line177">line 177</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line188">line 188</a>
     </li></ul></dd>
     
 
@@ -12038,7 +14415,7 @@ empty: Boolean                          requested 為空</p>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line92">line 92</a>
+        <a href="js_resolveOpt.mjs.html">js/resolveOpt.mjs</a>, <a href="js_resolveOpt.mjs.html#line100">line 100</a>
     </li></ul></dd>
     
 
@@ -12834,7 +15211,7 @@ value 為空即移除。</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line36">line 36</a>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line37">line 37</a>
     </li></ul></dd>
     
 
@@ -12895,6 +15272,187 @@ value 為空即移除。</p></li></ul></dd>
 
 
 
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="settingsPopupLayoutAt"><span class="type-signature"></span>settingsPopupLayoutAt<span class="signature">(direction, corner)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>齒輪之指定角(opt.nodesSettingsCorner)下之錨點與 placement: corner 非四角(含 'auto')即同 settingsPopupLayout(direction)。
+指定角時錨點在該角; popup 仍開在 direction 之一側, 對齊依角而定:
+水平方向(left/right): 側 = 角之左右, 上角 start、下角 end;
+垂直方向(top/bottom): 側 = 角之上下, 左角 start、右角 end。</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_popupPolicy.mjs.html">js/popupPolicy.mjs</a>, <a href="js_popupPolicy.mjs.html#line78">line 78</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>direction</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>設定 popup 之開啟方向(非四方位回退 right)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>corner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>opt.nodesSettingsCorner</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -13593,7 +16151,7 @@ value 為空即移除。</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line174">line 174</a>
+        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line183">line 183</a>
     </li></ul></dd>
     
 
@@ -14175,6 +16733,842 @@ value 為空即移除。</p></li></ul></dd>
 
     
 
+    <h4 class="name" id="subflowHeadHeight"><span class="type-signature"></span>subflowHeadHeight<span class="signature">()</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>框頭之高: 單行為 headHeight, 每多一行加 headLineHeight</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line120">line 120</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="subflowHeadInsets"><span class="type-signature"></span>subflowHeadInsets<span class="signature">(expandCorner, gearCorner)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>框頭左右之內距: 框之上緣兩角有圓鈕之側讓出圓鈕伸入框內之寬 + 間隙(標題不被蓋住), 無圓鈕之側為 headPadX</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line54">line 54</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>expandCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>gearCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>框線內緣起算之 px</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="subflowLayerZ"><span class="type-signature"></span>subflowLayerZ<span class="signature">(layer, part)</span><span class="type-signature"> &rarr; {number|null}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>圖層之 z-index; 第 0 層回 null(不設, 與無子流程時同一疊序); part 為 'top' 時回全部圖層之上</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line71">line 71</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>layer</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">number</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>part</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">'body'</span>
+|
+
+<span class="param-type">'edge'</span>
+|
+
+<span class="param-type">'node'</span>
+|
+
+<span class="param-type">'top'</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">number</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="subflowNodeZ"><span class="type-signature"></span>subflowNodeZ<span class="signature">(base, zIndex)</span><span class="type-signature"> &rarr; {number}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>圖層中之節點之 z-index: 基準 + 節點自己之 zIndex(夾在 −node ～ step − node − 1, 不低於框身、不越入上一層)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line85">line 85</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>base</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">number</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>該層節點之基準(subflowLayerZ(k, 'node'))</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>zIndex</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">*</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>節點自己之 zIndex(非數值當 0)</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">number</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="subflowPalette"><span class="type-signature"></span>subflowPalette<span class="signature">(node, defNode<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>框之色: 框線取外框色(透明者 #9e9e9e)、框頭底取底色(白或透明者 #ececec)、字色取字色(未給 #333333)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line102">line 102</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+        <th>Attributes</th>
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>node</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>defNode</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="titleCase"><span class="type-signature"></span>titleCase<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
@@ -14260,7 +17654,7 @@ value 為空即移除。</p></li></ul></dd>
 
     
 
-    <h4 class="name" id="uniq"><span class="type-signature"></span>uniq<span class="signature">()</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="titleLines"><span class="type-signature"></span>titleLines<span class="signature">()</span><span class="type-signature"></span></h4>
 
     
 
@@ -14270,26 +17664,13 @@ value 為空即移除。</p></li></ul></dd>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>graphMutation — 圖資料之變更核心(無框架、無狀態純函式)</p>
-<p>邊界(三層架構之最底層):</p>
-<ul>
-<li>只處理 id 解析/去重、連帶(cascade)計算、deletable 政策、就地套用與 change record 產出;</li>
-<li>不碰 Vue instance、$emit、選取、拖曳 ghost、路由 cache——那些屬 WFlowVue 內之 transaction coordinator。</li>
-<li>graph = { nodes, conns } 為宿主陣列本身(1.x 維持「宿主陣列就地 mutate」模型), 每次呼叫皆重新解析,
-不快取任何狀態; preview 無副作用, apply 才 splice。</li>
-</ul>
-<p>政策(1.x 定案):</p>
-<ul>
-<li>id 為 opaque identity(嚴格相等比對), 不強制轉字串; 只要求各集合內唯一。</li>
-<li>deletable:false 只阻止「被直接指定刪除」; 刪除節點時參照完整性優先, 其相鄰邊不論 deletable 一律連帶移除
-(否則留下端點已消失之孤兒邊)。被連帶刪除者列入 deleted 而非 excluded。</li>
-</ul></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>標題之各行: 依原文之換行(\r\n、\r、\n)分行, 文字不改寫</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="js_graphMutation.mjs.html">js/graphMutation.mjs</a>, <a href="js_graphMutation.mjs.html#line16">line 16</a>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line114">line 114</a>
     </li></ul></dd>
     
 
@@ -14334,6 +17715,168 @@ value 為空即移除。</p></li></ul></dd>
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="toDataPoints"><span class="type-signature"></span>toDataPoints<span class="signature">(points, offset)</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>轉折點由畫面座標換回資料座標(框內連線之編修寫回): 減去其層之內容原點; 無法解析者回原值</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="js_subflowScene.mjs.html">js/subflowScene.mjs</a>, <a href="js_subflowScene.mjs.html#line166">line 166</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>points</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Array</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>offset</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+|
+
+<span class="param-type">null</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"></td>
+        </tr>
+
+    
+    </tbody>
+</table>
 
 
 
@@ -14536,7 +18079,7 @@ value 為空即移除。</p></li></ul></dd>
 
     
 
-    <h4 class="name" id="event:elements-deleted%E6%89%80%E6%9C%89%E5%88%AA%E9%99%A4%E8%B7%AF%E5%BE%91%E5%AE%8C%E6%88%90%E5%BE%8C%E7%9A%86%E7%99%BC%E5%87%BA(%E6%96%BCupdate:*%E4%B9%8B%E5%BE%8C%E3%80%81%E6%9C%80%E5%BE%8C%E7%99%BC%E5%87%BA),payload:%7Bfrom,requested:%7BnodeIds,connIds%7D,deleted:%7BnodeIds,connIds,nodes,conns%7D,cascades:%5B%7BnodeId,connIds%7D%5D,notFound:%7BnodeIds,connIds%7D,excluded:%7BnodeIds,connIds%7D%7D-deleted.nodes/conns%E7%82%BA%E8%A2%AB%E5%88%AA%E7%95%B6%E4%B8%8B%E4%B9%8B%E6%B7%B1%E8%A4%87%E8%A3%BD%E5%BF%AB%E7%85%A7(JSON%E5%BE%80%E8%BF%94,%E5%90%8CgetFlowData);id%E6%B8%85%E5%96%AE%E4%BE%9B%E8%BC%95%E9%87%8F%E8%A8%98%E5%B8%B3;-cascades%E5%8F%AA%E6%8F%8F%E8%BF%B0%E5%9B%A0%E6%9E%9C(%E5%93%AA%E6%A2%9D%E9%82%8A%E5%9B%A0%E5%93%AA%E5%80%8B%E7%AF%80%E9%BB%9E%E8%80%8C%E5%88%AA),%E8%A8%98%E5%B8%B3%E4%BB%A5deleted.*Ids%E7%82%BA%E6%BA%96(%E5%B7%B2%E5%8E%BB%E9%87%8D);-%E4%B8%8D%E5%90%AB%E5%88%AA%E5%BE%8C%E5%85%A8%E9%87%8F%E5%BF%AB%E7%85%A7(remain):%E9%9C%80%E8%A6%81%E8%80%85%E5%91%BC%E5%8F%ABgetFlowData()%E6%88%96%E6%B2%BF%E7%94%A8update:nodes/update:conns%E3%80%82%E5%88%AA%E9%99%A4%E5%8F%AA%E6%9C%89%E9%80%99%E4%B8%80%E5%80%8B%E5%AE%8C%E6%88%90%E4%BA%8B%E4%BB%B6%E3%80%82%E6%89%80%E6%9C%89%E5%85%A5%E5%8F%A3%E5%90%8C%E4%B8%80%E5%BA%8F%E5%88%97:(%E5%83%85%E5%AF%A6%E9%9A%9B%E8%AE%8A%E5%8B%95%E4%B9%8B%E9%9B%86%E5%90%88)update:nodes%E2%86%92update:conns%E2%86%92elements-deleted%E3%80%82">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    notFound:{nodeIds,connIds}, excluded:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</h4>
+    <h4 class="name" id="event:elements-deleted%E6%89%80%E6%9C%89%E5%88%AA%E9%99%A4%E8%B7%AF%E5%BE%91%E5%AE%8C%E6%88%90%E5%BE%8C%E7%9A%86%E7%99%BC%E5%87%BA(%E6%96%BCupdate:*%E4%B9%8B%E5%BE%8C%E3%80%81%E6%9C%80%E5%BE%8C%E7%99%BC%E5%87%BA),payload:%7Bfrom,requested:%7BnodeIds,connIds%7D,deleted:%7BnodeIds,connIds,nodes,conns%7D,cascades:%5B%7BnodeId,connIds%7D%5D,descendants:%5B%7BnodeId,nodeIds%7D%5D,notFound:%7BnodeIds,connIds%7D%7D-deleted.nodes/conns%E7%82%BA%E8%A2%AB%E5%88%AA%E7%95%B6%E4%B8%8B%E4%B9%8B%E6%B7%B1%E8%A4%87%E8%A3%BD%E5%BF%AB%E7%85%A7(JSON%E5%BE%80%E8%BF%94,%E5%90%8CgetFlowData);id%E6%B8%85%E5%96%AE%E4%BE%9B%E8%BC%95%E9%87%8F%E8%A8%98%E5%B8%B3;deleted%E5%90%AB%E9%80%A3%E5%B8%B6%E4%B9%8B%E5%AD%90%E5%AD%AB;-cascades%E5%8F%AA%E6%8F%8F%E8%BF%B0%E5%9B%A0%E6%9E%9C(%E5%93%AA%E6%A2%9D%E9%82%8A%E5%9B%A0%E5%93%AA%E5%80%8B%E7%AF%80%E9%BB%9E%E8%80%8C%E5%88%AA),%E8%A8%98%E5%B8%B3%E4%BB%A5deleted.*Ids%E7%82%BA%E6%BA%96(%E5%B7%B2%E5%8E%BB%E9%87%8D);-descendants%E6%8F%8F%E8%BF%B0%E5%93%AA%E4%BA%9B%E5%AD%90%E5%AD%AB%E5%9B%A0%E5%93%AA%E5%80%8B%E7%9B%B4%E6%8E%A5%E6%8C%87%E5%AE%9A%E4%B9%8B%E7%AF%80%E9%BB%9E%E8%80%8C%E5%88%AA(%E5%AD%90%E5%AD%AB%E5%90%8C%E6%99%82%E8%A2%AB%E7%9B%B4%E6%8E%A5%E6%8C%87%E5%AE%9A%E8%80%85%E6%AD%B8%E7%9B%B4%E6%8E%A5%E6%8C%87%E5%AE%9A);%E7%84%A1%E5%AD%90%E6%B5%81%E7%A8%8B%E6%99%82%E7%82%BA%E7%A9%BA%E9%99%A3%E5%88%97;-%E4%B8%8D%E5%90%AB%E5%88%AA%E5%BE%8C%E5%85%A8%E9%87%8F%E5%BF%AB%E7%85%A7(remain):%E9%9C%80%E8%A6%81%E8%80%85%E5%91%BC%E5%8F%ABgetFlowData()%E6%88%96%E6%B2%BF%E7%94%A8update:nodes/update:conns%E3%80%82%E5%88%AA%E9%99%A4%E5%8F%AA%E6%9C%89%E9%80%99%E4%B8%80%E5%80%8B%E5%AE%8C%E6%88%90%E4%BA%8B%E4%BB%B6%E3%80%82%E6%89%80%E6%9C%89%E5%85%A5%E5%8F%A3%E5%90%8C%E4%B8%80%E5%BA%8F%E5%88%97:(%E5%83%85%E5%AF%A6%E9%9A%9B%E8%AE%8A%E5%8B%95%E4%B9%8B%E9%9B%86%E5%90%88)update:nodes%E2%86%92update:conns%E2%86%92elements-deleted%E3%80%82">elements-deleted 所有刪除路徑完成後皆發出(於 update:* 之後、最後發出),payload:  { from, requested:{nodeIds,connIds}, deleted:{nodeIds,connIds,nodes,conns}, cascades:[{nodeId,connIds}],    descendants:[{nodeId,nodeIds}], notFound:{nodeIds,connIds} }  - deleted.nodes/conns 為被刪當下之深複製快照(JSON 往返,同 getFlowData);id 清單供輕量記帳;deleted 含連帶之子孫;  - cascades 只描述因果(哪條邊因哪個節點而刪),記帳以 deleted.*Ids 為準(已去重);  - descendants 描述哪些子孫因哪個直接指定之節點而刪(子孫同時被直接指定者歸直接指定); 無子流程時為空陣列;  - 不含刪後全量快照(remain):需要者呼叫 getFlowData() 或沿用 update:nodes / update:conns。  刪除只有這一個完成事件。所有入口同一序列:(僅實際變動之集合)update:nodes → update:conns → elements-deleted。</h4>
 
     
 
@@ -14553,7 +18096,7 @@ value 為空即移除。</p></li></ul></dd>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="components_WFlowVue.vue.html">components/WFlowVue.vue</a>, <a href="components_WFlowVue.vue.html#line25">line 25</a>
+        <a href="components_WFlowVue.vue.html">components/WFlowVue.vue</a>, <a href="components_WFlowVue.vue.html#line28">line 28</a>
     </li></ul></dd>
     
 
@@ -15472,7 +19015,7 @@ in 'click' mode the info popup yields to the settings popup).</p></td>
 <li>上鎖切換時: 進行中之 connect/boxselect 取消, drag/resize/waypoint 取消提交(ghost 復原不寫回)。
 事件形狀: connect-start { nodeId, handlePosition }; connect { from, to, fromPosition, toPosition };
 connect-end(event, { valid, reason, connection }), reason ∈ no-endpoint | unknown-handle | self |
-not-connectable | missing-node | duplicate | custom | cancelled。
+not-connectable | missing-node | different-level | duplicate | custom | cancelled。
 節點齒輪/把手/四角上之雙擊與右鍵不發 node-double-click / node-context-menu; 縮放四角與轉折點只認主鍵;
 按住連線本體拖曳不平移畫布; 工具列上之雙擊/右鍵不發 canvas-dblclick / pane-context-menu。</li>
 </ul>
@@ -20630,6 +24173,274 @@ openConnInfoPopup() returns false).</p>
 
         <tr>
             
+                <td class="name"><code>nodesExpandEnabled</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">boolean</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>true</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Show the expand / collapse buttons (only false hides them; the methods below still work)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>nodesExpandCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'top-left'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Corner of the expand / collapse button: 'top-left' | 'top-right' | 'bottom-right' | 'bottom-left'
+(other values: 'top-left', reported once with console.warn). When the hover-mode gear takes the same corner, the button moves 26px inward.</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>nodesSettingsCorner</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'auto'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Corner of the node settings gear: 'auto' (decided by the popup direction, as before) or one of the
+four corners; the popup still opens outside the node on the side of that corner. Other values: 'auto', reported once with console.warn.</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>funGetSubflowTitle</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">function</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>null</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>fn(node) → string: title of an expanded frame (non-string results fall back to node.name)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>nodesExpandBtnTooltip</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'Expand'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Expand button title / aria-label</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>nodesCollapseBtnTooltip</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'Collapse'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Collapse button title / aria-label</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>nodesSubflowCountText</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'{n} nodes'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>Count text in the frame head ({n} = number of descendant nodes)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
                 <td class="name"><code>defNodeShape</code></td>
             
 
@@ -21488,22 +25299,22 @@ popup is open applies the next time it opens. If there is no room on that side, 
 提供時,全部刪除入口(節點設定表單、連線設定表單、刪除鍵)一律先 await 此 callback,
 <strong>嚴格回傳 true 才真的刪除</strong>——回傳 false / undefined / 其他值 / 拋錯一律不刪。
 payload = { nodes, conns, from }:
-- nodes:即將刪除之節點(已排除 deletable:false 者)
-- conns:即將刪除之連線,含「因節點被刪而連帶刪除」者(供宿主組出確認訊息)
+- nodes:即將刪除之節點:直接指定者(依請求之順序)後接其連帶之子孫(依圖內順序; 子流程, 見 Subflow 節)
+- conns:即將刪除之連線,含「因節點(含子孫)被刪而連帶刪除」者(供宿主組出確認訊息)
 - from:'node-settings' | 'conn-settings' | 'delete-key'
 確認進行中(await 尚未回覆)不再受理新的刪除請求,避免重複刪除與多重確認視窗;
 await 期間圖若已變動(宿主抽換資料、他途已刪),僅刪除仍存在之目標,<code>elements-deleted</code> 之
-payload 亦只含實際被刪者;若 await 期間出現「確認 payload 未涵蓋」之新連帶邊(如期間新增了
-相鄰連線),整筆刪除以 stale 放棄,不默默擴大刪除範圍。
+payload 亦只含實際被刪者;若 await 期間出現「確認 payload 未涵蓋」之新連帶邊或新子孫(如期間新增了
+相鄰連線或子節點),整筆刪除以 stale 放棄,不默默擴大刪除範圍。
 from 亦可能為 'api'(公開刪除方法)或宿主自訂字串。</p>
 <p>─── Deleting(刪除機制契約:核心 / coordinator / 入口三層)───
-圖之刪除一律經 src/js/graphMutation.mjs(純函式:解析/去重/連帶/deletable 政策/就地套用)+
+圖之刪除一律經 src/js/graphMutation.mjs(純函式:解析/去重/連帶/就地套用)+
 本元件之 runDelete(coordinator:確認單飛、await 後重 preview、提交、選取與輔助狀態回收、事件排序)。
 四個會移除元素之入口——節點設定表單、連線設定表單、刪除鍵、公開方法——共用同一核心與政策:</p>
 <ul>
-<li>刪節點時其相鄰連線不論 deletable 一律連帶移除(參照完整性優先,不留孤兒邊);</li>
-<li>deletable:false 之元素不可被「直接指定」刪除:刪除鍵與公開方法將其歸入 excluded,
-設定表單之刪除鈕 disabled(1.0.36 起,舊版設定表單可刪 deletable:false 元素屬 bug);</li>
+<li>刪節點時其相鄰連線一律連帶移除(參照完整性優先,不留孤兒邊);其子孫節點(node.parent, 見 Subflow 節)與子孫之相鄰連線亦一律連帶;</li>
+<li>連帶不看任何節點或連線之欄位, 不使整次刪除失敗; 可否刪除只由 opt.funConfirmDeleting 決定。
+(破壞性變更: node.deletable / conn.deletable 已移除, 不再讀取; reason 'excluded' 與 excluded 欄位已移除)</li>
 <li>id 為 opaque identity(嚴格相等),不強制字串,只要求各集合內唯一(重複時 console.warn)。</li>
 </ul></td>
         </tr>
@@ -21547,7 +25358,8 @@ from 亦可能為 'api'(公開刪除方法)或宿主自訂字串。</p>
 須為同步純函式(無副作用): 除放開(commit)外, 拖線中游標移入把手(hover 目標變更)時亦會被呼叫一次,
 以即時標示落點可否連線(valid/invalid); 兩處收到之 connection 形狀完全相同({ from, to, fromPosition, toPosition })。
 connect-end 事件之第二參數為判定結果 { valid, reason, connection }(第一參數仍為原生 event),
-reason ∈ 'no-endpoint'|'unknown-handle'|'self'|'not-connectable'|'missing-node'|'duplicate'|'custom'|'cancelled'|null</p>
+reason ∈ 'no-endpoint'|'unknown-handle'|'self'|'not-connectable'|'missing-node'|'different-level'|'duplicate'|'custom'|'cancelled'|null
+('different-level': 兩端不同層, 只在有子流程時判定; validator 不會收到不同層之候選, 見 Subflow 節)</p>
 <p>─── Default Connection ────────────────────────────────────</p></td>
         </tr>
 
@@ -22453,7 +26265,7 @@ it opens, and the popup flips to the opposite side when there is no room.</p></t
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 09 2026 16:47:11 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 09 2026 20:08:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-053。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-067(E2E-060~067 之圖為待審圖, 見 PENDING_REVIEW)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -64,10 +64,26 @@ function expectOk(name, ok, msg) {
     record(!!ok, name, msg)
 }
 
+/**
+ * 待審圖(spec/流程_圖台互動.md〈標準圖對照〉E2E-060~067): 業主審圖認可前不入 test/pics、不比對。
+ * --baseline 時只准寫入 E2E_BASELINE_OUT_DIR(未設即拋錯, 免誤寫標準圖目錄); 比對模式照常截圖(同一管線)但不比對, 只印待審。
+ * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。
+ */
+const PENDING_REVIEW = /^flow-E2E-06[0-7]-subflow-/
+
 /** pixel baseline(補強層): --baseline 寫檔, 否則比對 */
 async function shot(page, name, opts = {}) {
     const buf = await captureStable(page, opts)
     const bp = path.join(baselineDir, name + '.png')
+    if (PENDING_REVIEW.test(name)) {
+        if (!isBaseline) {
+            console.log(`    ~ 待審(未比對) ${name}`)
+            return
+        }
+        if (!process.env.E2E_BASELINE_OUT_DIR || path.resolve(baselineWriteDir) === path.resolve(baselineDir)) {
+            throw new Error(`待審圖 ${name} 只能寫入 E2E_BASELINE_OUT_DIR(業主認可前不入 test/pics)`)
+        }
+    }
     if (isBaseline) {
         fs.writeFileSync(path.join(baselineWriteDir, name + '.png'), buf)
         console.log(`    + ${name}`)
@@ -610,6 +626,102 @@ const setConnField = (page, connId, key, value) => evalVm(page, `
     vm.$set(c, arg.key, arg.value)
     return true
 `, { id: connId, key, value })
+
+// ─────────────────────────── 子流程(E2E-060~067) ───────────────────────────
+
+/**
+ * 子流程之宿主資料(setup, 非 act): 最上層 A(子節點 A1、A2 與 A1→A2)、B、C 與 A→B、B→C; 尺寸皆明給, 使框之版面可預期(契約 §14.3):
+ * A 展開之框 = 左上 (80,100)、寬 max(120, 300 + 2×28, 300) = 356、高 max(50, 62 + 40 + 26) = 128。
+ * extra.cPos: 把 C(改為 70×30)放到指定座標(E2E-064 置於框身之空白處); 其餘鍵併入 opt。
+ */
+function subflowOpt(extra = {}) {
+    const { cPos, ...rest } = extra
+    return {
+        width: 900,
+        height: 560,
+        fitViewOnInit: false,
+        nodes: [
+            { id: 'A', name: 'A', position: { x: 80, y: 100 }, width: 120, height: 50 },
+            { id: 'A1', name: 'A1', parent: 'A', position: { x: 0, y: 0 }, width: 100, height: 40 },
+            { id: 'A2', name: 'A2', parent: 'A', position: { x: 200, y: 0 }, width: 100, height: 40 },
+            { id: 'B', name: 'B', position: { x: 600, y: 100 }, width: 120, height: 50 },
+            { id: 'C', name: 'C', position: cPos || { x: 600, y: 360 }, width: cPos ? 70 : 120, height: cPos ? 30 : 50 },
+        ],
+        conns: [
+            { id: 'cAB', from: 'A', to: 'B' },
+            { id: 'cBC', from: 'B', to: 'C' },
+            { id: 'c12', from: 'A1', to: 'A2' },
+        ],
+        ...rest,
+    }
+}
+const SUBFLOW_EVENTS = ['subflow-expand-change', 'node-drag-stop', 'connect-end', 'pane-click', 'selection-change']
+const mountSubflowHost = (page, extra = {}, cfg = {}) => mountHostFlow(page, { opt: subflowOpt(extra), events: SUBFLOW_EVENTS, ...cfg })
+const hostEventsOf = async (page, name) => (await hostEvents(page)).filter(e => e[0] === name)
+/** A 之展開鈕(收合時)/ 收合鈕(展開時, 框頭之同角): 同一元素 */
+const expandBtnRect = (page) => hostRect(page, `${nodeSel('A')} .vue-flow__node-expand`)
+/** 等展開狀態到位(展開: A 之框頭出現; 收合: 框頭消失) */
+const waitSubflow = (page, expanded) => page.waitForFunction((on) => !!document.querySelector('#host-box .vue-flow__node[data-id="A"] .vue-flow__subflow-head') === on, expanded, { timeout: 5000 })
+/** act: 真實點擊 A 之展開鈕並等框出現 */
+async function clickExpandA(page) {
+    const ex = await expandBtnRect(page)
+    if (!ex) throw new Error('找不到 A 之展開鈕')
+    await page.mouse.click(ex.cx, ex.cy)
+    await waitSubflow(page, true)
+    await page.waitForTimeout(300)
+}
+/** 宿主 flow 之畫布範圍(截圖之 clip) */
+async function hostClip(page) {
+    const r = await hostRect(page, '.vue-flow')
+    return { x: Math.floor(r.left), y: Math.floor(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }
+}
+/** 連線之 d 與路徑起點(from 端)之 client 座標 */
+const hostConnPath = (page, id) => page.evaluate((id) => {
+    const p = document.querySelector(`#host-box .vue-flow__edge[data-id="${id}"] path`)
+    if (!p) return null
+    const pt = p.getPointAtLength(0)
+    const m = p.getScreenCTM()
+    return { d: p.getAttribute('d'), start: { x: m.a * pt.x + m.c * pt.y + m.e, y: m.b * pt.x + m.d * pt.y + m.f } }
+}, id)
+/** 某 client 點之命中: 所在節點 id、是否為框身 */
+const hitAt = (page, pt) => page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y)
+    const n = el && el.closest('.vue-flow__node')
+    return { nodeId: n ? n.getAttribute('data-id') : null, isBody: !!(el && el.closest('.vue-flow__subflow-body')) }
+}, pt)
+/** 節點於畫面上可見(存在且有面積) */
+const visibleNodeIds = (page, ids) => page.evaluate((ids) => ids.filter((id) => {
+    const el = document.querySelector(`#host-box .vue-flow__node[data-id="${id}"]`)
+    if (!el) return false
+    const r = el.getBoundingClientRect()
+    return r.width > 0 && r.height > 0
+}), ids)
+const sameRect = (a, b, tol = 0.5) => !!a && !!b && ['left', 'top', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) <= tol)
+const rectInside = (a, b) => !!a && !!b && a.left >= b.left - 0.5 && a.top >= b.top - 0.5 && a.right <= b.right + 0.5 && a.bottom <= b.bottom + 0.5
+/** 點在矩形之邊上(距最近之邊 ≤ tol 且不在矩形外 tol 以上) */
+const onRectEdge = (p, r, tol) => !!p && !!r &&
+    p.x >= r.left - tol && p.x <= r.right + tol && p.y >= r.top - tol && p.y <= r.bottom + tol &&
+    Math.min(Math.abs(p.x - r.left), Math.abs(p.x - r.right), Math.abs(p.y - r.top), Math.abs(p.y - r.bottom)) <= tol
+/** 點落在矩形哪一邊之中點(§4.1 矩形之連接點為四邊中點; 各軸距 ≤ tol), 回 'top'|'right'|'bottom'|'left', 皆非則 null */
+const edgeMidSide = (p, r, tol) => {
+    if (!p || !r) return null
+    const cx = (r.left + r.right) / 2
+    const cy = (r.top + r.bottom) / 2
+    const mids = { top: [cx, r.top], right: [r.right, cy], bottom: [cx, r.bottom], left: [r.left, cy] }
+    for (const [side, [x, y]] of Object.entries(mids)) {
+        if (Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol) return side
+    }
+    return null
+}
+/** act: 真實滑鼠自 a 拖到 b */
+async function mouseDrag(page, a, b, steps = 10) {
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move(b.x, b.y, { steps })
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+}
+const hostNodePos = (page, ids) => evalHost(page, 'return arg.map(id => ({ ...host.opt.nodes.find(n => n.id === id).position }))', ids)
 
 // ─────────────────────────── cases ───────────────────────────
 
@@ -3122,6 +3234,213 @@ const CASES = [
         await page.waitForTimeout(150)
         const back = await measure()
         expectOk(`E2E-059 改回取直: 量測值與預設相同且底邊點在中軸上`, JSON.stringify(back) === JSON.stringify(on) && back.every(x => x.offAxis <= 0.5 && x.ang <= 2), `${fmt(on)} → ${fmt(back)}`)
+    }),
+
+    // ─── E2E-060~067 子流程(契約 §14): 宿主掛載與資料為 setup(非 act), 其後一律真實滑鼠; 截圖為待審圖(PENDING_REVIEW) ───
+
+    mkCase('E2E-060', 'subflow-expand-in-place', async (page) => {
+        //①起點: 宿主頁(A 收合)→ ②點 A 左上角之展開鈕(NodeWrapper .vue-flow__node-expand @click)→ ③框就地出現, A1、A2 在框內 → ⑥元件內展開狀態(不寫回宿主)
+        await mountSubflowHost(page)
+        const A0 = await hostRect(page, nodeSel('A'))
+        const B0 = await hostRect(page, nodeSel('B'))
+        const C0 = await hostRect(page, nodeSel('C'))
+        const pAB0 = await hostConnPath(page, 'cAB')
+        const pBC0 = await hostConnPath(page, 'cBC')
+        const vp0 = await evalHost(page, 'return { ...flow.viewport }')
+        const kids0 = await visibleNodeIds(page, ['A1', 'A2'])
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const B1 = await hostRect(page, nodeSel('B'))
+        const C1 = await hostRect(page, nodeSel('C'))
+        const pAB1 = await hostConnPath(page, 'cAB')
+        const pBC1 = await hostConnPath(page, 'cBC')
+        const vp1 = await evalHost(page, 'return { ...flow.viewport }')
+        const title = await page.evaluate(() => (document.querySelector('#host-box .vue-flow__node[data-id="A"] .vue-flow__subflow-title') || {}).textContent)
+        const K1 = await hostRect(page, nodeSel('A1'))
+        const K2 = await hostRect(page, nodeSel('A2'))
+        const evs = await hostEventsOf(page, 'subflow-expand-change')
+        expectOk('E2E-060 前置: 收合時 A1、A2 不在畫面上', kids0.length === 0, JSON.stringify(kids0))
+        expectOk('E2E-060 框之左上角 = A 原左上角(≤ 0.5px)', Math.abs(F.left - A0.left) <= 0.5 && Math.abs(F.top - A0.top) <= 0.5, JSON.stringify({ A0, F }))
+        expectOk('E2E-060 框之尺寸依 §14.3(356×128)', Math.abs(F.width - 356) <= 0.5 && Math.abs(F.height - 128) <= 0.5, JSON.stringify(F))
+        expectOk('E2E-060 B、C 不移動(不推擠)', sameRect(B0, B1) && sameRect(C0, C1), JSON.stringify({ B0, B1, C0, C1 }))
+        expectOk('E2E-060 B→C 之 d 不變', !!pBC0 && pBC1.d === pBC0.d, `${pBC0 && pBC0.d} → ${pBC1 && pBC1.d}`)
+        expectOk('E2E-060 A→B 之 A 端改接框之外框(起點在框之矩形邊上 ≤ 1px)', onRectEdge(pAB1.start, F, 1) && pAB1.d !== pAB0.d, JSON.stringify({ start: pAB1.start, F }))
+        //§4.1 連接點為邊之中點 + §14.3 展開後依框之矩形: 起點為框某邊之中點, 且與收合時 A 之起點同一邊(本夾具 B 全在 A 與框之右方, 邊之選擇不因展開而變)
+        const side0 = edgeMidSide(pAB0.start, A0, 1)
+        const side1 = edgeMidSide(pAB1.start, F, 1)
+        expectOk('E2E-060 A→B 之 A 端為框之邊中點且與收合時同邊(≤ 1px)', !!side0 && side1 === side0, JSON.stringify({ side0, side1, s0: pAB0.start, s1: pAB1.start, A0, F }))
+        expectOk('E2E-060 視口不變', JSON.stringify(vp1) === JSON.stringify(vp0), `${JSON.stringify(vp0)} → ${JSON.stringify(vp1)}`)
+        expectOk('E2E-060 框頭標題為 A 之名稱', String(title).trim() === 'A', String(title))
+        expectOk('E2E-060 A1、A2 出現在框內', rectInside(K1, F) && rectInside(K2, F), JSON.stringify({ K1, K2, F }))
+        expectOk('E2E-060 發 subflow-expand-change 一次(expandedIds = [A])', evs.length === 1 && JSON.stringify(evs[0][1].expandedIds) === '["A"]', JSON.stringify(evs))
+        await shot(page, 'flow-E2E-060-subflow-expanded', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-061', 'subflow-head-drag', async (page) => {
+        //①宿主頁 → ②點 A 之展開鈕 → ③框出現 → ④按住框頭拖曳 (+60,+40) → ⑤框與 A1、A2 一起移動 → ⑥A.position 寫回(update:nodes), A1/A2 之資料座標不變
+        await mountSubflowHost(page)
+        await clickExpandA(page)
+        const H = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const K0 = await hostRect(page, nodeSel('A1'))
+        await mouseDrag(page, { x: H.cx, y: H.cy }, { x: H.cx + 60, y: H.cy + 40 })
+        const pos = await hostNodePos(page, ['A', 'A1', 'A2'])
+        const K1 = await hostRect(page, nodeSel('A1'))
+        const stop = await hostEventsOf(page, 'node-drag-stop')
+        expectOk('E2E-061 A.position 增 (60,40)', Math.abs(pos[0].x - 140) < 0.5 && Math.abs(pos[0].y - 140) < 0.5, JSON.stringify(pos[0]))
+        expectOk('E2E-061 A1/A2 之資料座標不變', pos[1].x === 0 && pos[1].y === 0 && pos[2].x === 200 && pos[2].y === 0, JSON.stringify(pos.slice(1)))
+        expectOk('E2E-061 A1 之畫面隨框移動同量', Math.abs(K1.left - K0.left - 60) <= 0.5 && Math.abs(K1.top - K0.top - 40) <= 0.5, JSON.stringify({ K0, K1 }))
+        expectOk('E2E-061 node-drag-stop 之節點為 A 之原物件', stop.length === 1 && stop[0][1].node === 'A' && stop[0][1].nodeIsOrig === true, JSON.stringify(stop))
+        expectOk('E2E-061 已發 update:nodes', (await hostEvents(page)).some(e => e[0] === 'update:nodes'), 'no update:nodes')
+        await shot(page, 'flow-E2E-061-subflow-head-dragged', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-062', 'subflow-child-drag', async (page) => {
+        //①宿主頁 → ②點 A 之展開鈕 → ③框出現 → ④按住框內 A1 拖曳 (+30,+20) → ⑤A1 移動 → ⑥A1.position 寫回資料座標(扣除框之內容原點)
+        await mountSubflowHost(page)
+        await clickExpandA(page)
+        const K = await hostRect(page, nodeSel('A1'))
+        await mouseDrag(page, { x: K.cx, y: K.cy }, { x: K.cx + 30, y: K.cy + 20 })
+        const pos = await hostNodePos(page, ['A', 'A1', 'A2'])
+        const stop = await hostEventsOf(page, 'node-drag-stop')
+        expectOk('E2E-062 A1.position = 原資料座標 + (30,20)(不含框之原點)', Math.abs(pos[1].x - 30) < 0.5 && Math.abs(pos[1].y - 20) < 0.5, JSON.stringify(pos[1]))
+        expectOk('E2E-062 A 與 A2 之座標不變', pos[0].x === 80 && pos[0].y === 100 && pos[2].x === 200 && pos[2].y === 0, JSON.stringify(pos))
+        expectOk('E2E-062 node-drag-stop 之節點為 A1 之原物件(=== opt.nodes 內之物件)', stop.length === 1 && stop[0][1].node === 'A1' && stop[0][1].nodeIsOrig === true, JSON.stringify(stop))
+        await shot(page, 'flow-E2E-062-subflow-child-dragged', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-063', 'subflow-expand-yield', async (page) => {
+        //①宿主頁(hover 設定入口、展開鈕與齒輪皆指定右上角)→ ②滑鼠移入 A → ③齒輪出現於右上角, 展開鈕往左讓位 → ④點選單之鎖頭鈕 → ⑤展開鈕位置不變
+        await mountSubflowHost(page, { nodesSettingsTrigger: 'hover', nodesExpandCorner: 'top-right', nodesSettingsCorner: 'top-right' })
+        const A = await hostRect(page, nodeSel('A'))
+        await page.mouse.move(A.cx, A.cy)
+        await page.waitForTimeout(500)
+        const g = await hostRect(page, `${nodeSel('A')} .vue-flow__node-settings`)
+        const e1 = await expandBtnRect(page)
+        expectOk('E2E-063 hover 時齒輪在右上角', !!g && Math.abs(g.cx - A.right) <= 16 && Math.abs(g.cy - A.top) <= 16, JSON.stringify({ g, A }))
+        expectOk('E2E-063 展開鈕中心較齒輪往左 26px(同高)', !!g && !!e1 && Math.abs(e1.cx - (g.cx - 26)) <= 0.5 && Math.abs(e1.cy - g.cy) <= 0.5, JSON.stringify({ g, e1 }))
+        await shot(page, 'flow-E2E-063-subflow-expand-yield', { clip: clipAround({ x: A.left, y: A.top, width: A.width, height: A.height }, 50), parkMouse: false })
+        //act: 真實點擊宿主 flow 選單之鎖頭鈕(移到鈕上再點, 同 clickMenu 之理由)
+        const btns = await page.$$('#host-box .vue-flow__panel [role="button"]')
+        if (btns.length <= MENU.interactive) throw new Error(`宿主選單按鈕不足: ${btns.length}`)
+        const bb = await btns[MENU.interactive].boundingBox()
+        await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2, { steps: 5 })
+        await page.waitForTimeout(150)
+        await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2)
+        await page.waitForTimeout(500)
+        const locked = await evalHost(page, 'return flow.locked')
+        const e2 = await expandBtnRect(page)
+        expectOk('E2E-063 上鎖後展開鈕位置不變', locked === true && !!e2 && Math.abs(e2.cx - e1.cx) <= 0.5 && Math.abs(e2.cy - e1.cy) <= 0.5, JSON.stringify({ locked, e1, e2 }))
+    }),
+
+    mkCase('E2E-064', 'subflow-body-canvas', async (page) => {
+        //①宿主頁(C 置於 A 展開後之框身空白處)→ ②點 A 之展開鈕 → ③框身蓋住 C → ④點 B 選取後點框身空白處 → ⑤選取清空、發 pane-click → ④'自框身空白拖曳 → ⑤'視口平移
+        await mountSubflowHost(page, { cPos: { x: 225, y: 136 } })
+        const C0 = await hostRect(page, nodeSel('C'))
+        const P = { x: C0.cx, y: C0.cy }
+        const hit0 = await hitAt(page, P)
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const hit1 = await hitAt(page, P)
+        expectOk('E2E-064 前置: 展開前該點為 C, 且落在 A 展開後之框內', hit0.nodeId === 'C' && P.x > F.left && P.x < F.right && P.y > F.top && P.y < F.bottom, JSON.stringify({ hit0, P, F }))
+        expectOk('E2E-064 被框蓋住之 C 點不到(elementFromPoint 為框身)', hit1.nodeId !== 'C' && hit1.isBody, JSON.stringify(hit1))
+        const B = await hostRect(page, nodeSel('B'))
+        await page.mouse.click(B.cx, B.cy)
+        await page.waitForTimeout(400)
+        const sel0 = await evalHost(page, 'return flow.selectedNodes.slice()')
+        const pane0 = (await hostEventsOf(page, 'pane-click')).length
+        await page.mouse.click(P.x, P.y)
+        await page.waitForTimeout(400)
+        const sel1 = await evalHost(page, 'return flow.selectedNodes.slice()')
+        const pane1 = (await hostEventsOf(page, 'pane-click')).length
+        expectOk('E2E-064 前置: 點 B 後選取為 [B]', JSON.stringify(sel0) === '["B"]', JSON.stringify(sel0))
+        expectOk('E2E-064 點框身空白: 選取清空並發 pane-click 一次', sel1.length === 0 && pane1 === pane0 + 1, JSON.stringify({ sel1, pane0, pane1 }))
+        await shot(page, 'flow-E2E-064-subflow-body-canvas', { clip: await hostClip(page) })
+        const vp0 = await evalHost(page, 'return { ...flow.viewport }')
+        await mouseDrag(page, P, { x: P.x + 50, y: P.y + 30 })
+        const vp1 = await evalHost(page, 'return { ...flow.viewport }')
+        expectOk('E2E-064 自框身空白拖曳: 視口平移 (50,30)', Math.abs(vp1.x - vp0.x - 50) < 0.5 && Math.abs(vp1.y - vp0.y - 30) < 0.5 && vp1.zoom === vp0.zoom, JSON.stringify({ vp0, vp1 }))
+    }),
+
+    mkCase('E2E-065', 'subflow-different-level', async (page) => {
+        //①宿主頁 → ②點 A 之展開鈕 → ③框出現 → ④自 A1 右側把手拖線至 B 上側把手 → ⑤滑過時該把手標 invalid, 放開不建線(different-level)
+        //→ ④'自 A1 右側把手拖至 A2 左側把手 → ⑤'同層但已有 A1→A2: 不建線(duplicate)
+        await mountSubflowHost(page)
+        await clickExpandA(page)
+        const n0 = await evalHost(page, 'return host.opt.conns.length')
+        const K1 = await hostRect(page, nodeSel('A1'))
+        await page.mouse.move(K1.cx, K1.cy)
+        await page.waitForTimeout(300)
+        const h1 = await hostRect(page, `${nodeSel('A1')} .vue-flow__handle--right`)
+        const hb = await hostRect(page, `${nodeSel('B')} .vue-flow__handle--top`)
+        await page.mouse.move(h1.cx, h1.cy)
+        await page.mouse.down()
+        await page.mouse.move(hb.cx, hb.cy, { steps: 14 })
+        await page.waitForTimeout(300)
+        const status = await page.evaluate(() => {
+            const h = document.querySelector('#host-box .vue-flow__node[data-id="B"] .vue-flow__handle--top')
+            return h ? h.getAttribute('data-connect-status') : null
+        })
+        await shot(page, 'flow-E2E-065-subflow-different-level', { clip: await hostClip(page), parkMouse: false })
+        await page.mouse.up()
+        await page.waitForTimeout(300)
+        const ends1 = await hostEventsOf(page, 'connect-end')
+        const last1 = ends1.length ? ends1[ends1.length - 1][2] : null
+        expectOk('E2E-065 拖線滑過不同層之把手即標 invalid', status === 'invalid', String(status))
+        expectOk('E2E-065 A1 → B: 不建線, connect-end 之 reason 為 different-level', (await evalHost(page, 'return host.opt.conns.length')) === n0 && !!last1 && last1.valid === false && last1.reason === 'different-level', JSON.stringify(ends1))
+        await page.mouse.move(K1.cx, K1.cy)
+        await page.waitForTimeout(300)
+        const h1b = await hostRect(page, `${nodeSel('A1')} .vue-flow__handle--right`)
+        const h2 = await hostRect(page, `${nodeSel('A2')} .vue-flow__handle--left`)
+        await mouseDrag(page, { x: h1b.cx, y: h1b.cy }, { x: h2.cx, y: h2.cy }, 14)
+        const ends2 = await hostEventsOf(page, 'connect-end')
+        const last2 = ends2.length ? ends2[ends2.length - 1][2] : null
+        expectOk('E2E-065 A1 → A2 之他邊把手: 同層而已有 A1→A2, 不建線(duplicate)', (await evalHost(page, 'return host.opt.conns.length')) === n0 && ends2.length === ends1.length + 1 && !!last2 && last2.reason === 'duplicate', JSON.stringify(ends2))
+    }),
+
+    mkCase('E2E-066', 'subflow-delete-confirm', async (page) => {
+        //①宿主頁(宿主提供 funConfirmDeleting: 記錄 payload 後回 true)→ ②雙擊 A 開設定 → ③設定表單 → ④點 Delete → ⑤A 與其子孫、連帶之連線消失 → ⑥opt.nodes / opt.conns 就地移除
+        await mountSubflowHost(page, {}, { confirmDeleting: true })
+        const A = await hostRect(page, nodeSel('A'))
+        await page.mouse.move(A.cx, A.cy)
+        await page.waitForTimeout(300)
+        await page.mouse.dblclick(A.cx, A.cy)
+        const del = page.locator('.vue-flow__delete-btn:visible').first()
+        await del.waitFor({ state: 'visible', timeout: 5000 })
+        await del.click()
+        await page.waitForFunction(() => window.__host.opt.nodes.length === 2, null, { timeout: 5000 })
+        await page.waitForTimeout(300)
+        const conf = await hostEventsOf(page, 'confirm-deleting')
+        const p = conf.length ? conf[0][1] : {}
+        const left = await evalHost(page, 'return { nodes: host.opt.nodes.map(n => n.id), conns: host.opt.conns.map(c => c.id) }')
+        expectOk('E2E-066 確認閘門恰被呼叫一次(from = node-settings)', conf.length === 1 && p.from === 'node-settings', JSON.stringify(conf))
+        expectOk('E2E-066 payload.nodes 之 id 為 A, A1, A2', JSON.stringify(p.nodes) === '["A","A1","A2"]', JSON.stringify(p.nodes))
+        expectOk('E2E-066 payload.conns 含 A1→A2 與 A→B(不含 B→C)', Array.isArray(p.conns) && p.conns.includes('c12') && p.conns.includes('cAB') && !p.conns.includes('cBC'), JSON.stringify(p.conns))
+        expectOk('E2E-066 刪後 opt.nodes 只剩 B、C, opt.conns 只剩 B→C', JSON.stringify(left) === '{"nodes":["B","C"],"conns":["cBC"]}', JSON.stringify(left))
+        await shot(page, 'flow-E2E-066-subflow-deleted', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-067', 'subflow-collapse-selection', async (page) => {
+        //①宿主頁 → ②點 A 之展開鈕 → ③框出現 → ④點選框內 A1 → ⑤A1 被選取 → ④'點框頭之收合鈕 → ⑤'框收回, A1 自選取移除並發 selection-change
+        await mountSubflowHost(page)
+        await clickExpandA(page)
+        const K = await hostRect(page, nodeSel('A1'))
+        await page.mouse.click(K.cx, K.cy)
+        await page.waitForTimeout(500)
+        const sel1 = await evalHost(page, 'return flow.selectedNodes.slice()')
+        const sc0 = (await hostEventsOf(page, 'selection-change')).length
+        const cb = await expandBtnRect(page)
+        await page.mouse.click(cb.cx, cb.cy)
+        await waitSubflow(page, false)
+        await page.waitForTimeout(300)
+        const sel2 = await evalHost(page, 'return flow.selectedNodes.slice()')
+        const scs = await hostEventsOf(page, 'selection-change')
+        const lastNodes = scs.length ? (scs[scs.length - 1][1] || {}).nodes : null
+        const expanded = await evalHost(page, 'return flow.getExpandedSubflowIds()')
+        expectOk('E2E-067 前置: 點 A1 後選取為 [A1]', JSON.stringify(sel1) === '["A1"]', JSON.stringify(sel1))
+        expectOk('E2E-067 收合後 A 已無展開', Array.isArray(expanded) && expanded.length === 0, JSON.stringify(expanded))
+        expectOk('E2E-067 收合後 A1 不在選取中', !sel2.includes('A1'), JSON.stringify(sel2))
+        expectOk('E2E-067 收合後發 selection-change 一次, 其最後一次不含 A1', scs.length === sc0 + 1 && Array.isArray(lastNodes) && !lastNodes.includes('A1'), JSON.stringify(scs))
+        await shot(page, 'flow-E2E-067-subflow-collapsed-selection', { clip: await hostClip(page) })
     }),
 
 ]

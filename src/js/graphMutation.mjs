@@ -2,16 +2,18 @@
  * graphMutation — 圖資料之變更核心(無框架、無狀態純函式)
  *
  * 邊界(三層架構之最底層):
- * - 只處理 id 解析/去重、連帶(cascade)計算、deletable 政策、就地套用與 change record 產出;
+ * - 只處理 id 解析/去重、連帶(cascade)計算、就地套用與 change record 產出;
  * - 不碰 Vue instance、$emit、選取、拖曳 ghost、路由 cache——那些屬 WFlowVue 內之 transaction coordinator。
  * - graph = { nodes, conns } 為宿主陣列本身(1.x 維持「宿主陣列就地 mutate」模型), 每次呼叫皆重新解析,
  *   不快取任何狀態; preview 無副作用, apply 才 splice。
  *
- * 政策(1.x 定案):
+ * 政策:
  * - id 為 opaque identity(嚴格相等比對), 不強制轉字串; 只要求各集合內唯一。
- * - deletable:false 只阻止「被直接指定刪除」; 刪除節點時參照完整性優先, 其相鄰邊不論 deletable 一律連帶移除
- *   (否則留下端點已消失之孤兒邊)。被連帶刪除者列入 deleted 而非 excluded。
+ * - 刪除節點時參照完整性優先: 其相鄰邊一律連帶移除; 有子流程者(node.parent, 見 subflowTree)其全部子孫節點與子孫之相鄰邊一併連帶移除
+ *   (不因任何欄位而排除, 亦不使整次刪除失敗; 可否刪除只由確認閘門決定)。
+ * - 2026-12-09 移除 deletable(節點與連線之欄位不再有作用)與 excluded(契約 §4.4)。
  */
+import { descendantIds } from './subflowTree.mjs'
 
 const uniq = (arr) => {
     const out = []
@@ -26,27 +28,29 @@ const uniq = (arr) => {
 }
 
 /**
- * 預覽刪除(無副作用): 解析目標、套用 deletable 政策、計算連帶邊, 產出可供確認閘門與提交共用之 plan
+ * 預覽刪除(無副作用): 解析目標、計算連帶之子孫節點與邊, 產出可供確認閘門與提交共用之 plan
  *
  * @param {Object} graph { nodes, conns }
  * @param {Object} target { nodeIds=[], connIds=[] }
+ * @param {Object} [opt]
+ * @param {Object} [opt.tree] 子流程之有效樹(subflowTree.buildSubflowTree; 有子流程時才給): 給定時直接指定之節點之子孫一併連帶
  * @returns {Object} plan
  *   requested: { nodeIds, connIds }        去重後之直接要求
- *   nodeIds / connIds                       將被刪除之 id(connIds 含連帶, 已去重, 依圖內順序)
- *   nodes / conns                           對應之圖內物件(同上順序; conns = 直接指定者在前、連帶者在後)
- *   cascades: [{ nodeId, connIds }]         各節點連帶刪除之邊(僅列「非直接指定」者)
+ *   nodeIds / connIds                       將被刪除之 id(nodeIds 含連帶之子孫, connIds 含連帶之邊; 已去重)
+ *   nodes / conns                           對應之圖內物件(nodes = 直接指定者(依請求之順序)在前、連帶之子孫(依圖內順序)在後; conns = 直接指定者(依請求之順序)在前、連帶者(依圖內順序)在後)
+ *   cascades: [{ nodeId, connIds }]         各節點(含子孫)連帶刪除之邊(僅列「非直接指定」者)
+ *   descendants: [{ nodeId, nodeIds }]      各直接指定之節點連帶刪除之子孫(僅列「非直接指定」者; 無子流程時為空陣列)
  *   notFound: { nodeIds, connIds }          直接要求但圖上不存在者
- *   excluded: { nodeIds, connIds }          直接要求但 deletable:false 而最終未刪者
  *   empty: Boolean                          requested 為空
  */
-export function previewDelete(graph, target) {
+export function previewDelete(graph, target, opt) {
     const nodes = (graph && graph.nodes) || []
     const conns = (graph && graph.conns) || []
+    const tree = (opt && opt.tree) || null
     const reqNodeIds = uniq(target && target.nodeIds)
     const reqConnIds = uniq(target && target.connIds)
 
     const notFound = { nodeIds: [], connIds: [] }
-    const excluded = { nodeIds: [], connIds: [] }
 
     //nodes: 直接指定者
     const delNodes = []
@@ -57,33 +61,43 @@ export function previewDelete(graph, target) {
             notFound.nodeIds.push(id)
             continue
         }
-        if (n.deletable === false) {
-            excluded.nodeIds.push(id)
-            continue
-        }
         delNodes.push(n)
         delNodeIdSet.add(id)
+    }
+
+    //子孫: 各直接指定之節點之子孫(依直接指定之順序歸屬, 先者為準; 直接指定者不重列), 物件依圖內順序接於直接指定者之後
+    const descendants = []
+    if (tree && delNodeIdSet.size > 0) {
+        const claimed = new Set()
+        for (const id of [...delNodeIdSet]) {
+            const own = descendantIds(tree, [id]).filter(d => !delNodeIdSet.has(d) && !claimed.has(d))
+            for (const d of own) claimed.add(d)
+            if (own.length > 0) descendants.push({ nodeId: id, nodeIds: own })
+        }
+        if (claimed.size > 0) {
+            for (const n of nodes) {
+                if (n && claimed.has(n.id) && !delNodeIdSet.has(n.id)) {
+                    delNodes.push(n)
+                    delNodeIdSet.add(n.id)
+                }
+            }
+        }
     }
 
     //conns: 直接指定者
     const delConns = []
     const delConnIdSet = new Set()
-    const excludedConnIds = []
     for (const id of reqConnIds) {
         const c = conns.find(x => x.id === id)
         if (!c) {
             notFound.connIds.push(id)
             continue
         }
-        if (c.deletable === false) {
-            excludedConnIds.push(id)
-            continue
-        }
         delConns.push(c)
         delConnIdSet.add(id)
     }
 
-    //cascade: 被刪節點之相鄰邊(完整性優先, 不看邊之 deletable); 依圖內順序, 去重
+    //cascade: 被刪節點(含子孫)之相鄰邊(完整性優先); 依圖內順序, 去重
     const cascades = []
     if (delNodeIdSet.size > 0) {
         const perNode = new Map()
@@ -104,11 +118,6 @@ export function previewDelete(graph, target) {
         }
     }
 
-    //excluded 只放「最終確實未刪」者: 直接指定被擋之邊若同時被連帶命中, 仍會被刪 → 不列 excluded
-    for (const id of excludedConnIds) {
-        if (!delConnIdSet.has(id)) excluded.connIds.push(id)
-    }
-
     return {
         requested: { nodeIds: reqNodeIds, connIds: reqConnIds },
         nodeIds: delNodes.map(n => n.id),
@@ -116,8 +125,8 @@ export function previewDelete(graph, target) {
         nodes: delNodes,
         conns: delConns,
         cascades,
+        descendants,
         notFound,
-        excluded,
         empty: reqNodeIds.length === 0 && reqConnIds.length === 0,
     }
 }

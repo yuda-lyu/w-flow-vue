@@ -2,6 +2,7 @@
  * 元素(節點/連線)popup 之開啟政策 —— 純函式(spec/流程_互動契約.md §6 overlay 規則、§3 設定入口方式)。
  * NodeWrapper 與 EdgeWrapper 經 mixins/elementPopups 共用同一份判準, 兩者不再各自手寫。
  */
+import { NODE_CORNERS } from './defaults.mjs'
 
 /** 齒輪 icon 是否顯示: 只有 hover 模式於移入時顯示(click/dblclick 模式不顯示齒輪, 直接開設定 popup) */
 export function gearVisible(settingsTrigger, hovered) {
@@ -58,4 +59,29 @@ export const SETTINGS_POPUP_LAYOUTS = Object.freeze({
 
 export function settingsPopupLayout(direction) {
     return Object.prototype.hasOwnProperty.call(SETTINGS_POPUP_LAYOUTS, direction) ? SETTINGS_POPUP_LAYOUTS[direction] : SETTINGS_POPUP_LAYOUTS.right
+}
+
+/** 是否為節點之四角之一(defaults.NODE_CORNERS) */
+export function isNodeCorner(v) {
+    return NODE_CORNERS.indexOf(v) >= 0
+}
+
+/**
+ * 齒輪之指定角(opt.nodesSettingsCorner)下之錨點與 placement: corner 非四角(含 'auto')即同 settingsPopupLayout(direction)。
+ * 指定角時錨點在該角; popup 仍開在 direction 之一側, 對齊依角而定:
+ *   水平方向(left/right): 側 = 角之左右, 上角 start、下角 end;
+ *   垂直方向(top/bottom): 側 = 角之上下, 左角 start、右角 end。
+ * @param {string} direction 設定 popup 之開啟方向(非四方位回退 right)
+ * @param {string} corner opt.nodesSettingsCorner
+ * @returns {{ corner: string, placement: string }}
+ */
+export function settingsPopupLayoutAt(direction, corner) {
+    if (!isNodeCorner(corner)) return settingsPopupLayout(direction)
+    const dir = Object.prototype.hasOwnProperty.call(SETTINGS_POPUP_LAYOUTS, direction) ? direction : 'right'
+    const top = corner.indexOf('top') === 0
+    const left = corner.slice(-4) === 'left'
+    const horizontal = dir === 'left' || dir === 'right'
+    const side = horizontal ? (left ? 'left' : 'right') : (top ? 'top' : 'bottom')
+    const align = horizontal ? (top ? 'start' : 'end') : (left ? 'start' : 'end')
+    return { corner, placement: `${side}-${align}` }
 }

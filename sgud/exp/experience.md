@@ -82,3 +82,16 @@
 - **瀏覽器把非整數外框寬取整**(headless shell 實測:`border-width` 0.5px → used 1px、1.5px → 1px,與 `deviceScaleFactor` 無關):以宣告值定位者偏差 < 0.65px;整數寬 ≤ 0.011px.探測以 `setContent` + `addScriptTag(content)` 掛 UMD、`--host-resolver-rules=MAP * ~NOTFOUND`,不連網.
 - **demo 沒有的用法,e2e 可在 demo 頁內另掛一個以 render 函式給 slot 之實例**(2026-12-04,`test/tools/e2eHostFlow.mjs`):元件建構子取自 demo 之 WFlowVue 實例(`vm.constructor`),Vue 取自根實例,樣式沿用 dev server 之同一份編譯產物;不必新增示範分頁(新增分頁會改動全頁標準圖).
 - **並行首次安裝**:兩個入口(jest 之兩個 api 檔各一子行程)同時於空夾首次啟動時,Playwright 之安裝鎖使只有一個行程真下載(3 項:headless shell、FFmpeg、Winldd),另一個等候後 0 項;模擬時以 `PLAYWRIGHT_BROWSERS_PATH` 指空夾,不動使用者層之 `%LOCALAPPDATA%/ms-playwright`.
+
+## 5. 子流程 A 輪(2026-12-09,Gitea #323)
+
+- **每個子元件多幾個 prop,大量節點之重繪即按比例變慢**:四角鈕設定與子流程文字逐項以 6 個 prop 下傳至每個 `NodeWrapper`,1600 節點之 `NodeRenderer` 重繪由約 80ms 升至約 100ms(+25%,預設路徑亦然);Vue 2 父層重繪時每個子元件逐 prop 比對與檢核.改為 WFlowVue 組一個參照穩定之物件(`nodeCornerUi`)經一個 prop 下傳、於 Wrapper 內以 computed 展開,即回到雜訊範圍內(R11.2).「場景只在有子流程時建立」不足以保證預設路徑不退化,子元件之 prop 數也是成本.
+- **效能比對要交錯量**:jsdom 之重繪中位數單次雜訊約 ±5%;HEAD 鏡像(`tmp` 下複製 `src`、`babel.config.js`,另寫只收探針之 `jest.config.js`)與現行交錯各跑多次再比,不以一次之差判定.jest 之測試名樣式須寫在 `--roots` 之前(`npx jest <樣式> --roots <絕對路徑> --maxWorkers=1`),否則樣式被當成 roots 之值.
+- **寫「其他元素不動」之斷言前,先列出哪些連線掛在被改變之節點上**:E2E-060 初稿寫「A→B 之 `d` 不變」,與 §14.3「外部連線接在框之外框」矛盾(A 展開後 A→B 之端點必改);改以不相干之 B→C 驗不改道,A→B 改驗端點落在框之邊上.
+- **新案例之圖未經業主認可前,以待審閘門隔開**:`test/e2e-flow.test.mjs` 之 `PENDING_REVIEW` 使比對模式略過、產製模式只准寫入 `E2E_BASELINE_OUT_DIR`;語意斷言照跑.既有 77 張不受影響.
+- **mutcheck 對 jest 專案**:其 `--test-files` 只改寫 mocha 之 test script;本套件 test script 為 `jest && node test/e2e-flow.test.mjs`,改用 `--test-cmd "jest <樣式…> --silent"`(以離開碼判殺;`.vue` 不在變異範圍).
+- **jest 對 Vue 響應式物件之 `toEqual` 失敗訊息可能崩潰而遮掉真正之差異**:斷言 `opt.nodes[i].position` 等響應式物件不符時,jest 之 pretty-format 格式化差異中途拋 `TypeError: Cannot read properties of null (reading 'headHeight')`,先紅階段看起來像程式崩潰而非斷言失敗.改比對純物件副本(`expect({ ...pos }).toEqual(...)`)即得正常之差異訊息;先紅報告須確認每一紅皆為斷言失敗.
+- **場景改變之手勢取消須與上鎖對齊到子元件層**:上鎖時 locked watcher 對全部 Wrapper 呼叫 `cancelLocalGestures`(含尚未跨拖曳門檻、`activeGesture` 仍為 `null` 之按住追蹤);展開／收合只呼叫 `endActiveGesture` 時,按住後未過門檻即被場景改變者,放開前之移動仍會啟動拖曳(外審 F12).凡「同上鎖之政策」之句,實作須逐層比對上鎖做了哪些事,不只比對 WFlowVue 一層.
+- **以 id 為鍵之彙總一律用 `Map`**:`counts`／`subflowInfo` 原以一般物件為鍵,數字 id `1` 與字串 `'1'` 撞鍵、`'__proto__'` 被吞(外審 F1、F9).套件內既有之 `nodeInternals` 亦為一般物件(既有,未改).
+- **先紅快照晚於某項改動時,該改動之守門改以變異證鑑別力**:P6 效能結構守門所守之 `cornerUi` 早於修前快照引入,修前碼本身即綠;於鏡像植入「每次重繪給新物件」「多一個逐項 prop」兩變異,各使對應之案轉紅,記為先紅之替代證據.
+- **jsdom 下比對 Vue 2 元件之 DOM,先去註解與純空白文字節點**:`@vue/vue2-jest` 以 whitespace `preserve` 編模板,vue-cli 建置則用 `condense`(`node_modules/@vue/cli-service/lib/config/base.js` 之 vue-loader 設定),jsdom 之 DOM 因此比瀏覽器多出純空白文字節點;`wrapper.html()` 之排版輸出又會掩蓋這類差異.本輪一度據 `html()` 寫「DOM 逐字相同」,外審 C-F3 指出後改以 P7 守門:正規化(去註解、去純空白文字節點)後逐字比對 HEAD 傾印之夾具,註解數另行計數.建置產物之 DOM 未於瀏覽器傾印,spec 只寫為推論.

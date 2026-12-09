@@ -85,8 +85,8 @@
             </template>
             <template v-slot:content>
               <!-- 宿主自訂popup內容以「普通函式prop」傳入(SlotOutlet), 取代條件式slot轉發鏈(見SlotOutlet之why) -->
-              <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ conn: conn }" />
-              <slot v-else name="conn-popup" :conn="conn">
+              <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ conn: hostConn }" />
+              <slot v-else name="conn-popup" :conn="hostConn">
                 <div v-if="conn.name || conn.description" style="min-width:120px">
                   <div v-if="conn.name" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ conn.name }}</div>
                   <div v-if="conn.description" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ conn.description }}</div>
@@ -114,7 +114,7 @@
                 :backgroundColor="settingsPopupBackgroundColor"
                 :textColor="settingsPopupTextColor"
                 :paddingStyle="{v:0,h:0}"
-                @show="$emit('conn-settings-click', { conn: conn })"
+                @show="$emit('conn-settings-click', { conn: hostConn })"
               >
                 <template v-slot:trigger>
                   <!-- 不用@mousedown.stop: stopPropagation會連window層popup互斥協調一併擋掉(致其他popup無法關閉); 防canvas startPan改由onCanvasMouseDown排除.vue-flow__edge-settings處理
@@ -217,6 +217,8 @@ export default {
         settingsExcludes: { type: Array, default: () => [] },
         //設定表單之顯示文字(內部傳遞: 表單文字 prop 名 → 文字, 由 WFlowVue 依 opt.connsSettings* 文字鍵組成), 展開為表單之各文字 prop
         formTexts: { type: Object, default: () => ({}) },
+        //子流程內之連線(場景副本)之宿主原物件(§14.4; 最上層之連線即原物件, 為 null)
+        host: { type: Object, default: null },
     },
     data() {
         return {
@@ -241,6 +243,10 @@ export default {
         this.cancelLocalGestures()
     },
     computed: {
+        //交給宿主之連線物件(事件 payload、popup slot): 場景副本換回宿主原物件
+        hostConn() {
+            return this.host || this.conn
+        },
         //設定 popup 之可互動旗標(elementPopups.canOpenSettings): 連線以 interactive 為準
         settingsInteractive() {
             return this.interactive
@@ -400,12 +406,12 @@ export default {
         },
         onGroupMouseEnter(event) {
             this.hovered = true
-            this.$emit('conn-mouseenter', { conn: this.conn, event })
+            this.$emit('conn-mouseenter', { conn: this.hostConn, event })
         },
         onGroupMouseLeave(event) {
             this.hovered = false
             this.gearHovered = false
-            this.$emit('conn-mouseleave', { conn: this.conn, event })
+            this.$emit('conn-mouseleave', { conn: this.hostConn, event })
         },
         //<g> 層之點擊類事件分流: 齒輪錨區(開設定 popup/activate 由其自身 handler 處理)與轉折點(拖曳手勢, 放開後之 click
         //不得視為點線)一律略過; 其餘(線本體/label 區/hover rect)走原 onClick 語義。
@@ -432,7 +438,7 @@ export default {
         },
         //直接開設定/點齒輪/轉折點: 本連線成為唯一 active(elementPopups.openSettingsPopup 亦經此發出)
         emitActivate(event) {
-            this.$emit('conn-activate', { conn: this.conn, event })
+            this.$emit('conn-activate', { conn: this.hostConn, event })
         },
         onClick(event) {
             if (this.settingsTrigger === 'click' && this.canOpenSettings()) {
@@ -443,17 +449,17 @@ export default {
                 //連線之popup另有本地直接開啟路徑(非僅WPopup trigger): 同走 elementPopups 之開啟政策(閘門/讓位/延後)
                 this.requestInfoPopup()
             }
-            this.$emit('conn-click', { conn: this.conn, event })
+            this.$emit('conn-click', { conn: this.hostConn, event })
         },
         onDoubleClick(event) {
             if (this.settingsTrigger === 'dblclick') {
                 this.cancelPendingInfo()
                 this.openSettingsPopup(event)
             }
-            this.$emit('conn-double-click', { conn: this.conn, event })
+            this.$emit('conn-double-click', { conn: this.hostConn, event })
         },
         onContextMenu(event) {
-            this.$emit('conn-context-menu', { conn: this.conn, event })
+            this.$emit('conn-context-menu', { conn: this.hostConn, event })
         },
         //pointer 通道(觸控/觸控筆): 跨門檻才視為 label 位移追蹤(見 mixins/pointerGesture)
         onLabelPointerDown(event) {
@@ -491,11 +497,11 @@ export default {
             return g.dispose()
         },
         onSettingsUpdate(key, value) {
-            this.$emit('conn-settings-update', { conn: this.conn, key, value })
+            this.$emit('conn-settings-update', { conn: this.hostConn, key, value })
         },
         //點連線齒輪=元素專屬操作: 該連線成為唯一active(掛@click之時序理由見模板註解; click僅主鍵觸發, 不需判button)
         onSettingsAnchorClick(event) {
-            this.$emit('conn-activate', { conn: this.conn, event })
+            this.$emit('conn-activate', { conn: this.hostConn, event })
         },
         //收掉轉折點拖曳手勢之監聽與全域游標樣式(正常放開/視窗失焦/銷毀共用); 回傳是否確實收到進行中之手勢
         //why: 原版只掛 document mouseup, 視窗失焦或元件銷毀時監聽器與 `* { cursor: move }` 全域樣式殘留整頁
@@ -506,7 +512,7 @@ export default {
             this.endLabelGesture()
             if (this.endWaypointGesture()) {
                 this.dragPts = null
-                this.$emit('conn-waypoint-end', { conn: this.conn, cancelled: true })
+                this.$emit('conn-waypoint-end', { conn: this.hostConn, cancelled: true })
             }
         },
         endWaypointGesture() {
@@ -527,7 +533,7 @@ export default {
             this.endWaypointGesture()
             preventNativeDefault(event)
             //手勢生命週期上報(WFlowVue 據此設 activeGesture / 關閉全部 popup / 標記擁有者)
-            this.$emit('conn-waypoint-start', { conn: this.conn, event, el: this.$el })
+            this.$emit('conn-waypoint-start', { conn: this.hostConn, event, el: this.$el })
 
             const startX = event.clientX
             const startY = event.clientY
@@ -549,21 +555,21 @@ export default {
                     if (reason === 'cancel') {
                         if (!this.endWaypointGesture()) return
                         this.dragPts = null
-                        this.$emit('conn-waypoint-end', { conn: this.conn, cancelled: true })
+                        this.$emit('conn-waypoint-end', { conn: this.hostConn, cancelled: true })
                         return
                     }
                     if (!this.endWaypointGesture()) return
                     //放開才發更新事件(與齒輪表單同一事件流, 由宿主持久化); 事件流為同步, 回來時conn.points已更新故可安全清ghost
                     const value = this.waypointPts.map(p => [p.x, p.y])
-                    this.$emit('conn-settings-update', { conn: this.conn, key: 'points', value })
+                    this.$emit('conn-settings-update', { conn: this.hostConn, key: 'points', value })
                     this.dragPts = null
-                    this.$emit('conn-waypoint-end', { conn: this.conn })
+                    this.$emit('conn-waypoint-end', { conn: this.hostConn })
                 },
             })
         },
         onSettingsDelete() {
             //刪除「請求」(內部通道, 由 WFlowVue.runDelete 裁決與提交; 對宿主之完成事件只有 elements-deleted)
-            this.$emit('conn-delete-request', { conn: this.conn })
+            this.$emit('conn-delete-request', { conn: this.hostConn })
         },
     },
 }

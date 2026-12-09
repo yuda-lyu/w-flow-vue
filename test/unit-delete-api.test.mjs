@@ -6,9 +6,11 @@
  * A2 四路徑(節點表單/連線表單/刪除鍵/API)皆發 elements-deleted, payload 形狀一致, from 正確。
  * A3 事件順序: 所有入口同一序列——(僅實際變動之集合)update:nodes → update:conns → elements-deleted 最後。
  * A4 API: 僅對實際變動之集合發 update:*。
- * A5 回傳 reason: empty / not-found / excluded / busy / cancelled / confirm-error / destroyed / stale。
- * A6 deletable:false: API 與刪除鍵歸 excluded; 節點/連線表單之刪除鈕 disabled 且入口回 false;
- *    但作為被刪節點之相鄰邊時仍連帶刪除(完整性優先)。
+ * A5 回傳 reason: empty / not-found / busy / cancelled / confirm-error / destroyed / stale(契約 §4.4: 'excluded' 已移除)。
+ * A6 deletable 已移除(契約 §4.4, 2026-12-09 業主裁示, 破壞性變更): 資料仍帶 deletable:false 者, API、刪除鍵、
+ *    節點/連線表單皆照常刪除(經確認閘門); 表單刪除鈕不因 deletable 停用; 回傳與事件無 excluded 欄位。
+ *    (原載「API 與刪除鍵歸 excluded; 表單刪除鈕 disabled 且入口回 false」→ 不成立)
+ * A2 之 payload 形狀: { from, requested, deleted, cascades, descendants, notFound }(§4.4: descendants 為連帶之子孫, 無子流程時為空陣列)。
  * A7 locked 不擋 API。
  * A8 opt.confirm=false 靜默刪除(不呼叫 funConfirmDeleting); opt.from 自訂字串透傳至閘門與事件。
  * A9 (已移除: 節點無 type)。
@@ -41,7 +43,8 @@ const deferred = () => {
     const promise = new Promise(r => { resolve = r })
     return { promise, resolve }
 }
-const PAYLOAD_KEYS = ['from', 'requested', 'deleted', 'cascades', 'notFound', 'excluded'].sort()
+//§4.4: elements-deleted 之欄位(excluded 已移除; descendants 新增)
+const PAYLOAD_KEYS = ['from', 'requested', 'deleted', 'cascades', 'descendants', 'notFound'].sort()
 const shapeOf = (p) => Object.keys(p).sort()
 //事件序列(只取與刪除相關者)
 const seq = (w) => {
@@ -105,6 +108,8 @@ describe('A2/A3 四路徑皆發 elements-deleted, 形狀一致, 同一序列且 
         expect(shapeOf(p)).toEqual(PAYLOAD_KEYS)
         expect(p.from).toBe('node-settings')
         expect(p.deleted.connIds.sort()).toEqual(['e1-2', 'e2-3'])
+        //§4.4: 無任何 node.parent 時 descendants 為空陣列
+        expect(p.descendants).toEqual([])
         w.destroy()
     })
     test('連線表單', async () => {
@@ -152,7 +157,7 @@ describe('A2/A3 四路徑皆發 elements-deleted, 形狀一致, 同一序列且 
 })
 
 describe('A5 回傳 reason', () => {
-    test('empty / not-found / excluded', async () => {
+    test('empty / not-found(不再有 excluded)', async () => {
         const opt = mkOpt()
         opt.nodes[0].deletable = false
         const w = mountFlow(opt)
@@ -162,12 +167,15 @@ describe('A5 回傳 reason', () => {
         expect(nf.ok).toBe(false)
         expect(nf.reason).toBe('not-found')
         expect(nf.notFound.nodeIds).toEqual(['x', 'y'])
+        //§4.4: not-found 之回傳不含 excluded 欄位
+        expect(Object.prototype.hasOwnProperty.call(nf, 'excluded')).toBe(false)
+        //§4.4: deletable 不再有作用——帶 deletable:false 之節點照刪, 不存在者歸 notFound
         const ex = await w.vm.deleteElements({ nodeIds: ['1', 'zzz'] })
-        expect(ex.reason).toBe('excluded')
-        expect(ex.excluded.nodeIds).toEqual(['1'])
+        expect(ex.ok).toBe(true)
+        expect(ex.deleted.nodeIds).toEqual(['1'])
         expect(ex.notFound.nodeIds).toEqual(['zzz'])
-        expect(w.vm.nodes).toHaveLength(3)
-        expect(w.emitted('elements-deleted')).toBeFalsy()
+        expect(Object.prototype.hasOwnProperty.call(ex, 'excluded')).toBe(false)
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['2', '3'])
         w.destroy()
     })
     test('部分存在: ok:true 且同時帶 notFound', async () => {
@@ -219,36 +227,51 @@ describe('A5 回傳 reason', () => {
     })
 })
 
-describe('A6 deletable:false', () => {
-    test('API/刪除鍵歸 excluded; 表單入口回 false 且不呼叫閘門', async () => {
+describe('A6 deletable 已移除(資料仍帶 deletable:false 者照常可刪)', () => {
+    test('表單入口與 API 照常刪除, 經確認閘門; 回傳無 excluded', async () => {
         let calls = 0
         const opt = mkOpt({ funConfirmDeleting: async () => { calls++; return true } })
         opt.nodes[0].deletable = false
         opt.conns[1].deletable = false
         const w = mountFlow(opt)
-        expect(await w.vm.onNodeSettingsDelete({ node: { id: '1' } })).toBe(false)
-        expect(await w.vm.onConnSettingsDelete({ conn: { id: 'e2-3' } })).toBe(false)
-        expect(calls).toBe(0)
-        expect(w.vm.nodes).toHaveLength(3)
-        expect(w.vm.conns).toHaveLength(2)
-        expect(w.emitted('elements-deleted')).toBeFalsy()
-        const r = await w.vm.deleteElements({ nodeIds: ['1', '3'], connIds: ['e2-3'] })
-        expect(r.ok).toBe(true)
-        expect(r.excluded.nodeIds).toEqual(['1'])
-        //e2-3 直接指定被擋, 但為節點3之相鄰邊 → 仍連帶刪, 不列 excluded
-        expect(r.excluded.connIds).toEqual([])
-        expect(r.deleted.connIds).toEqual(['e2-3'])
-        expect(w.vm.nodes.map(n => n.id)).toEqual(['1', '2'])
+        //§4.4: 可否刪除只由確認閘門決定
+        expect(await w.vm.onConnSettingsDelete({ conn: { id: 'e2-3' } })).toBe(true)
+        expect(calls).toBe(1)
+        expect(w.vm.conns.map(c => c.id)).toEqual(['e1-2'])
+        expect(await w.vm.onNodeSettingsDelete({ node: { id: '1' } })).toBe(true)
+        expect(calls).toBe(2)
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['2', '3'])
+        //節點 1 之相鄰邊 e1-2 連帶
+        expect(w.vm.conns).toHaveLength(0)
+        const evs = w.emitted('elements-deleted').map(a => a[0])
+        expect(evs).toHaveLength(2)
+        for (const p of evs) expect(Object.prototype.hasOwnProperty.call(p, 'excluded')).toBe(false)
         w.destroy()
     })
-    test('表單刪除鈕於 deletable:false 時 disabled', () => {
+    test('刪除鍵刪除帶 deletable:false 之選取', async () => {
+        const opt = mkOpt()
+        opt.nodes[2].deletable = false
+        const w = mountFlow(opt)
+        w.vm.setSelectedNodes(['3'])
+        await w.vm.deleteSelectedElements()
+        //§4.4: deletable 不讀取
+        expect(w.vm.nodes.map(n => n.id)).toEqual(['1', '2'])
+        expect(w.emitted('elements-deleted')[0][0].deleted.nodeIds).toEqual(['3'])
+        w.destroy()
+    })
+    test('表單刪除鈕不因 deletable:false 停用(§4.4: 表單刪除鈕之停用已移除)', () => {
         const provide = { getDeleteConfirming: () => false }
         const nf = mount(NodeSettingsForm, { propsData: { node: { id: '1', deletable: false }, defNode: {} }, provide })
         const cf = mount(ConnSettingsForm, { propsData: { conn: { id: 'e', from: '1', to: '2', deletable: false }, defConn: {} }, provide })
-        expect(nf.find('.vue-flow__delete-btn').attributes('disabled')).toBe('disabled')
-        expect(cf.find('.vue-flow__delete-btn').attributes('disabled')).toBe('disabled')
+        expect(nf.find('.vue-flow__delete-btn').attributes('disabled')).toBeUndefined()
+        expect(cf.find('.vue-flow__delete-btn').attributes('disabled')).toBeUndefined()
         nf.destroy()
         cf.destroy()
+        //確認中(閘門等待)時仍停用, 防重入(既有行為)
+        const busy = { getDeleteConfirming: () => true }
+        const nf2 = mount(NodeSettingsForm, { propsData: { node: { id: '1' }, defNode: {} }, provide: busy })
+        expect(nf2.find('.vue-flow__delete-btn').attributes('disabled')).toBe('disabled')
+        nf2.destroy()
     })
 })
 

@@ -13,7 +13,7 @@
  *   fn       : 須為函式, 否則 null
  *   text     : 非空字串即採用, 否則(非字串、空字串)回退 def; 純空白照收(顯示文字用)
  */
-import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS } from './defaults.mjs'
+import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS, NODE_CORNERS } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
 import { parseBorderRadius, isOuterCornerAnchor } from './nodeStyle.mjs'
@@ -86,6 +86,14 @@ export const OPT_SPEC = {
     funValidConnCreating: { kind: 'nullable' },
     //刪除確認(async): 未提供即直接刪除, 提供則須回傳 true 才真的刪除
     funConfirmDeleting: { kind: 'fn' },
+    //子流程(spec §14): 展開/收合鈕之開關與所在角、齒輪之指定角(§6; 'auto' 為依開啟方向)、框頭標題、三句顯示文字(一句一鍵)
+    nodesExpandEnabled: { kind: 'notFalse' },
+    nodesExpandCorner: { kind: 'enum', values: NODE_CORNERS, def: 'top-left' },
+    nodesSettingsCorner: { kind: 'enum', values: ['auto', ...NODE_CORNERS], def: 'auto' },
+    funGetSubflowTitle: { kind: 'fn' },
+    nodesExpandBtnTooltip: { kind: 'text', def: 'Expand' },
+    nodesCollapseBtnTooltip: { kind: 'text', def: 'Collapse' },
+    nodesSubflowCountText: { kind: 'text', def: '{n} nodes' },
 }
 
 /** 依 OPT_SPEC 解析單一鍵 */
@@ -114,7 +122,7 @@ export const REMOVED_OPT_KEYS = Object.freeze({
 })
 
 //拼錯即無聲失效之鍵族: 以此前綴開頭而不在 OPT_SPEC 者視為未知鍵(其他 opt 鍵另有具名解析, 不在此檢查範圍)
-const CHECKED_PREFIXES = ['nodesSettings', 'connsSettings', 'settings']
+const CHECKED_PREFIXES = ['nodesSettings', 'connsSettings', 'settings', 'nodesExpand', 'nodesCollapse', 'nodesSubflow']
 
 /** 值域不符之訊息(依輸入參數檢測規範: `invalid <名稱>: must be <種類描述>`; 不含傳入之值); using 為所採之預設之描述 */
 function invalidValueMsg(name, desc, using) {
@@ -128,6 +136,9 @@ const BOOLEAN_DESC = 'a boolean'
 const GROUP_VALUE_CHECKS = {
     defNodeOuterCornerAnchor: [isOuterCornerAnchor, ANCHOR_DESC, `'${NODE_DEFAULTS.outerCornerAnchor}'`],
     defConnMarkerStraight: [(v) => typeof v === 'boolean', BOOLEAN_DESC, String(CONN_DEFAULTS.markerStraight)],
+    //子流程之角(§14.2、§6): 值域外視為未給(解析見 OPT_SPEC enum)
+    nodesExpandCorner: [(v) => NODE_CORNERS.indexOf(v) >= 0, 'one of ' + NODE_CORNERS.map(v => `'${v}'`).join(', '), `'top-left'`],
+    nodesSettingsCorner: [(v) => v === 'auto' || NODE_CORNERS.indexOf(v) >= 0, 'one of ' + ['auto', ...NODE_CORNERS].map(v => `'${v}'`).join(', '), `'auto'`],
 }
 
 /** 資料欄位(node.* / conn.*)值域不符之訊息: 由 Node / EdgeWrapper 經 reportOptIssue 告知(每實例同一則一次) */
