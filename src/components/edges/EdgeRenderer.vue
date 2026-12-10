@@ -1,6 +1,18 @@
 <template>
   <svg class="vue-flow__edges" :style="layerStyle">
     <EdgeMarkerDefs :conns="conns" :def-conn="defConn" />
+    <!-- 框頭與四角鈕在同層連線之上(§17.6 第 3 項): 第 k ≥ 1 層挖去圖層 ≤ k 之框之框頭與圓鈕(連線不畫、不可命中);
+         一組一個 clipPath(evenodd 之大矩形挖洞 + 保留之框之圓角矩形, 子元素取聯集), 以 clip-path 串接取交集; 無洞(含無階層)時不渲染任何元素 -->
+    <clipPath
+      v-for="(g, i) in clipList"
+      :key="'clip-' + i"
+      :id="clipId(i)"
+      clipPathUnits="userSpaceOnUse"
+      :clip-path="i < clipList.length - 1 ? 'url(#' + clipId(i + 1) + ')' : null"
+    >
+      <path clip-rule="evenodd" :d="g.d" />
+      <rect v-for="(r, j) in g.keep" :key="'keep-' + j" :x="r.x" :y="r.y" :width="r.w" :height="r.h" :rx="r.r" :ry="r.r" />
+    </clipPath>
     <!-- key 加前綴: Vue 2 比對 key 之表為一般物件, 'constructor' 等 id 直接作 key 會與內建屬性相撞(§16.1) -->
     <EdgeWrapper
       v-for="conn in visibleConns"
@@ -89,12 +101,18 @@ export default {
         layer: { type: Number, default: 0 },
         //場景副本之連線 id → 宿主原物件(Map; 只在子流程內之圖層有值), 交給 EdgeWrapper 換回事件之 payload
         connHosts: { type: Map, default: null },
+        //本層之裁切(subflowScene.frameClipLayers 之第 k 項: [{ d, keep }…]; 第 0 層與無洞時為 null, §17.6 第 3 項)
+        clipGroups: { type: Array, default: null },
     },
     computed: {
-        //根元素固定為 svg(各圖層同一結構), 只以 z-index 疊於其框之上、框內節點之下
+        clipList() {
+            return this.clipGroups || []
+        },
+        //根元素固定為 svg(各圖層同一結構), 只以 z-index 疊於其框之上、框內節點之下; 有裁切時另以 clip-path 指向首個 clipPath
         layerStyle() {
             const z = subflowLayerZ(this.layer, 'edge')
-            return z === null ? null : { zIndex: z }
+            if (z === null) return null
+            return this.clipList.length ? { zIndex: z, clipPath: 'url(#' + this.clipId(0) + ')' } : { zIndex: z }
         },
         visibleConns() {
             //id 以比對鍵比對(§16): 連線 from 為 1 者接到節點 '1'
@@ -117,6 +135,10 @@ export default {
         },
     },
     methods: {
+        //clipPath 之 id: 以元件實例之 uid 區分(同頁多個圖台、多個圖層不相撞)
+        clipId(i) {
+            return 'vf-clip-' + this._uid + '-' + i
+        },
         //(效能重構)錨點座標/方位解析下沉至EdgeWrapper自算(含拖曳ghost):
         //  本層render不再讀取各節點position, 拖曳節點時EdgeRenderer不重渲染, 僅相連邊之EdgeWrapper更新
         isSelected(id) {

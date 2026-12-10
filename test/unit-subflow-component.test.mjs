@@ -18,7 +18,7 @@
  *     宿主抽換 nodes 使展開者已無子節點時自展開集合移除(不發事件)。
  * C11 §14.7 panToNode / fitView: 不可見者以最近之可見祖先代之; 可見者以畫面矩形。
  * C12 §6 同角讓位: 齒輪可能出現之角(hover、設定開啟、可拖曳, 不看上鎖)與展開/收合鈕同角時, 鈕往內移 26px; 框頭內距讓位。
- * C13 §12 第 7 項 / §14.1 / §14.5 告知: 懸空、成環、跨層各一次; 四角鍵值域外告知並回退。
+ * C13 §12 第 7 項 / §14.1 / §14.5 告知: 懸空、成環、跨層各一次; 四角鍵值域外告知並回退; §17.12 opt.nodesSubflowFrameCoversConns 非布林告知並回退。
  * C14 §14.5 建線: 不同層 → 'different-level'(missing-node 之後、duplicate 之前); 無子流程時不判定; 被框蓋住之節點不作落點(§14.4)。
  */
 import { mount } from '@vue/test-utils'
@@ -868,6 +868,41 @@ describe('C13 告知(§12 第 7 項、§14.1、§14.5)', () => {
         expect(ms).toContain('[w-flow-vue] invalid opt.nodesSettingsCorner: must be one of \'auto\', \'top-left\', \'top-right\', \'bottom-right\', \'bottom-left\', using default \'auto\'')
         //子流程之 opt 鍵不被當成未知鍵
         expect(ms.filter(m => m.indexOf('unknown opt keys') >= 0)).toEqual([])
+        w.destroy()
+    })
+
+    //§17.12: 布林鍵, 非布林者告知一次並視為未給(false); 未給、null、布林皆不告知; 不被當成未知鍵(nodesSubflow 前綴)
+    test('opt.nodesSubflowFrameCoversConns 值域外: 告知並回退 false', async () => {
+        const msg = '[w-flow-vue] invalid opt.nodesSubflowFrameCoversConns: must be a boolean, using default false'
+        for (const v of ['true', 1]) {
+            warnSpy.mockClear()
+            const { w } = mountFlow({ nodesSubflowFrameCoversConns: v })
+            await tick(w)
+            expect(w.vm.nodesSubflowFrameCoversConns).toBe(false)
+            const ms = warned()
+            expect(ms.filter(m => m.indexOf('nodesSubflowFrameCoversConns') >= 0)).toEqual([msg])
+            w.destroy()
+        }
+        for (const v of [true, false, undefined, null]) {
+            expect(collectOptIssues({ nodesSubflowFrameCoversConns: v })).toEqual([])
+        }
+        expect(collectOptIssues({ nodesSubflowFrameCoversConns: 'true' })).toEqual([msg.replace('[w-flow-vue] ', '')])
+    })
+
+    //§17.12「告知一次」: 同一實例內值由 'true' 改為 1(同一訊息)不再告知; 改為 true 生效
+    test('opt.nodesSubflowFrameCoversConns 同一實例內換另一個值域外之值: 只告知一次; 改為 true 即生效', async () => {
+        const msg = '[w-flow-vue] invalid opt.nodesSubflowFrameCoversConns: must be a boolean, using default false'
+        warnSpy.mockClear()
+        const { w, opt } = mountFlow({ nodesSubflowFrameCoversConns: 'true' })
+        await tick(w)
+        await w.setProps({ opt: { ...opt, nodesSubflowFrameCoversConns: 1 } })
+        await tick(w)
+        expect(w.vm.nodesSubflowFrameCoversConns).toBe(false)
+        expect(warned().filter(m => m.indexOf('nodesSubflowFrameCoversConns') >= 0)).toEqual([msg])
+        await w.setProps({ opt: { ...opt, nodesSubflowFrameCoversConns: true } })
+        await tick(w)
+        expect(w.vm.nodesSubflowFrameCoversConns).toBe(true)
+        expect(warned().filter(m => m.indexOf('nodesSubflowFrameCoversConns') >= 0)).toEqual([msg])
         w.destroy()
     })
 

@@ -95,6 +95,7 @@
         :conns="edgeConnLayers[k] || []"
         :conn-hosts="subflowScene.connHostById"
         :popup-slot-fn="$scopedSlots['conn-popup'] || null"
+        :clip-groups="frameClipsByLayer ? frameClipsByLayer[k] : null"
         v-bind="edgeLayerProps"
         v-on="edgeLayerListeners"
       />
@@ -140,6 +141,7 @@
         :subflow-info="subflowInfo"
         :corner-ui="nodeCornerUi"
         @subflow-toggle="onSubflowToggle"
+        @frame-controls="onFrameControls"
         @drag-prepare="onNodeDragPrepare"
         @drag-start="onNodeDragStart"
         @node-click="onNodeClick"
@@ -221,7 +223,7 @@ import { pickSettingsTexts } from '../js/settingsTexts.mjs'
 import { previewDelete, applyDelete, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
 import { IdMap, IdSet, idKey, isElementId, sameId, hasId, includesId, indexOfId, uniqIds, effectiveElements, indexById, idTable } from '../js/elementId.mjs'
 import { hasSubflow, buildSubflowTree, ancestorIds, descendantIds } from '../js/subflowTree.mjs'
-import { buildSubflowScene, toDataPoints, subflowLayerZ } from '../js/subflowScene.mjs'
+import { buildSubflowScene, toDataPoints, subflowLayerZ, frameClipLayers, clipBoundOf, frameClipExtent, frameClipCurvePad, frameCtlKey } from '../js/subflowScene.mjs'
 import { hasGroups, buildGroupModel, buildGroupLayout, groupIssueMessages, modeWidth } from '../js/groupModel.mjs'
 import { groupLineDash } from '../js/groupStyle.mjs'
 import GroupLayer from './canvas/GroupLayer.vue'
@@ -240,7 +242,7 @@ function routeSceneOf(vm) {
     const t = vm.subflowTree
     const parentOf = s && t ? t.parentOf : null
     const boxLayer = g ? new IdMap(g.boxes.map(b => [b.boxId, b.layer])) : null
-    return routeScene({
+    const input = {
         layers: g ? g.connsByLayer : s.connsByLayer,
         nodes: vm.edgeNodes,
         internals: vm.viewInternals,
@@ -256,7 +258,19 @@ function routeSceneOf(vm) {
         boxes: g ? g.boxes : [],
         outlines: g ? g.outlines : [],
         frames: s ? s.frames : null,
-    })
+    }
+    //opt.nodesSubflowFrameCoversConns(§17.12): 展開之框於其所在層之障礙為收合時之矩形(左上角 = 框之左上角; 寬高 = 收合時之尺寸, 展開期間沿用收合時之量測)、不上移;
+    //false 時不傳此二輸入(§17.8)
+    if (vm.nodesSubflowFrameCoversConns && s) {
+        const obstacleRects = new IdMap()
+        for (const [id, f] of s.frames) {
+            const { width, height } = resolveNodeSize(s.hostById.get(id), vm.nodeInternals.get(id), vm.defNode)
+            obstacleRects.set(id, { x: f.x, y: f.y, w: width, h: height })
+        }
+        input.obstacleRects = obstacleRects
+        input.lift = false
+    }
+    return routeScene(input)
 }
 
 /**
@@ -536,6 +550,9 @@ function routeSceneOf(vm) {
  * @prop {string}   [opt.nodesExpandBtnTooltip='Expand']        Expand button title / aria-label
  * @prop {string}   [opt.nodesCollapseBtnTooltip='Collapse']    Collapse button title / aria-label
  * @prop {string}   [opt.nodesSubflowCountText='{n} nodes']     Count text in the frame head ({n} = number of descendant nodes)
+ * @prop {boolean}  [opt.nodesSubflowFrameCoversConns=false]   true: an expanded frame covers lower-layer connections like an opaque node
+ *   (outside connections keep the routes of the collapsed node and are not lifted; covered segments are neither visible nor clickable).
+ *   false: connections route around the frame or are lifted above it (§17.6). Non-boolean values: false, reported once with console.warn.
  * @method expandSubflow(id, { fit }) → boolean  展開(祖先一併展開); 有改變回 true; id 型別不符、不存在或無子節點回 false; fit:true 於展開後 fitView({ nodeIds:[id] })
  * @method collapseSubflow(id) → boolean         收合(子孫之展開狀態保留); 未展開回 false
  * @method expandAllSubflows() / collapseAllSubflows() → boolean  有改變回 true
@@ -838,6 +855,10 @@ export default {
 
             //群組之收合狀態(§15.3; 元件持有, 不寫回宿主): 已收合之群組 id(初始全部展開)
             groupCollapsed: [],
+
+            //展開之框之框頭鈕(§17.6, #325): frameCtlKey(框之 id) → { expand, shift, gear }(NodeWrapper 回報; 只列畫在畫面上之框;
+            //鍵加前綴: 響應式之一般物件以 '_isVue'、'__ob__'、'__proto__' 等 id 直接作鍵會與 Vue 2 之內部欄位或原型相撞, §16.1)
+            frameControlsById: {},
 
         }
     },
@@ -1160,6 +1181,33 @@ export default {
         },
         subflowLayerCount() {
             return this.subflowScene ? this.subflowScene.layerCount : 0
+        },
+        //框頭與四角鈕之裁切之大矩形之半邊長(§17.6, #325): 框、第 k ≥ 1 層連線之轉折點與畫面上之節點(上移之連線之端點)所及之範圍,
+        //另加第 k ≥ 1 層曲線之控制點之伸出(curvature 大者); 只依場景、繞線與節點(不依框頭鈕之回報, hover 齒輪不使其重算)
+        frameClipBound() {
+            const s = this.subflowScene
+            if (!s || !s.frames.size) return null
+            const ni = this.viewInternals
+            const dn = this.defNode
+            const rects = []
+            const rectById = new IdMap()
+            for (const n of this.edgeNodes) {
+                if (!n || !n.position) continue
+                const r = nodeRectOf(n, ni.get(n.id), dn)
+                rects.push(r)
+                rectById.set(n.id, r)
+            }
+            const layers = this.edgeConnLayers
+            const pad = frameClipCurvePad(layers, (id) => rectById.get(id) || null)
+            return clipBoundOf(frameClipExtent(s.frames, layers, rects) + pad)
+        },
+        //第 k ≥ 1 層之連線容器之裁切(§17.6, #325): 框頭與四角鈕之洞; 無展開之框時 null(第 k 層不加 clip-path)
+        frameClipsByLayer() {
+            const s = this.subflowScene
+            const bound = this.frameClipBound
+            if (!s || bound === null) return null
+            const ctl = this.frameControlsById
+            return frameClipLayers(s.frames, (id) => ctl[frameCtlKey(id)] || null, this.subflowLayerCount, { bound })
         },
         //建線中之拖線疊於全部圖層之上
         subflowTopZ() {
@@ -2800,6 +2848,18 @@ export default {
         isSubflowHost(id) {
             const t = this.subflowTree
             return !!t && t.hasHierarchy && (t.children.get(id) || []).length > 0
+        },
+        //展開之框之框頭鈕回報(NodeWrapper 之 frame-controls, §17.6 #325): controls 為 null 即移除; 內容相同不寫入(不使裁切重算)
+        onFrameControls({ nodeId, controls }) {
+            const k = frameCtlKey(nodeId)
+            if (k === null) return
+            const cur = this.frameControlsById[k]
+            if (!controls) {
+                if (cur) this.$delete(this.frameControlsById, k)
+                return
+            }
+            if (cur && cur.expand === controls.expand && cur.shift === controls.shift && cur.gear === controls.gear) return
+            this.$set(this.frameControlsById, k, { expand: controls.expand, shift: controls.shift, gear: controls.gear })
         },
         //展開/收合鈕(NodeWrapper 之 subflow-toggle): 展開者收合, 收合者展開(其祖先已展開, 鈕才可見)
         onSubflowToggle({ node }) {

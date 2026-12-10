@@ -94,6 +94,9 @@ const unionRect = (a, b) => (b ? bboxOf([a, b]) : a)
  * @param {Array} [input.boxes] 群組之收合框 [{ boxId, layer, rect, tab }]
  * @param {Array} [input.outlines] 群組之外框 [{ layer, rect, tab }]
  * @param {Map} [input.frames] 展開之框 id → { layer, x, y, width, height }(layer 為框身之圖層)
+ * @param {Map|IdMap} [input.obstacleRects] 節點 id → { x, y, w, h }: 只覆寫該節點作為障礙之矩形(端點與兩端之矩形照舊以節點本身計算);
+ *   opt.nodesSubflowFrameCoversConns 為 true 時以收合時之節點矩形代展開之框(§17.12 表 ①)
+ * @param {boolean} [input.lift] false 時不上移(lifted 恆空, connsByLayer 為 layers 本身; §17.12 表 ②); 未給同 true
  * @returns {{ routes: IdMap, connsByLayer: Array<Array>, lifted: IdMap, stats: { routed: number, tried: number, lifted: number } }}
  *   routes: 連線 id → { sourceX, sourceY, targetX, targetY, points }(只列改走避障路徑者);
  *   connsByLayer: 上移後之各層連線(無上移之層為輸入之陣列本身); lifted: 連線 id → 上移後之層
@@ -121,9 +124,10 @@ export function routeScene(input) {
         if (!obsByLayer.has(layer)) obsByLayer.set(layer, [])
         obsByLayer.get(layer).push(o)
     }
+    const ovr = inp.obstacleRects && typeof inp.obstacleRects.get === 'function' ? inp.obstacleRects : null
     for (const n of nodeById.values()) {
         if (n.hidden || n.groupBox) continue
-        const r = rectOfNode(n)
+        const r = (ovr && ovr.get(n.id)) || rectOfNode(n)
         addObs(layerOfNode(n) || 0, { kind: 'node', id: n.id, rect: r, tab: null, full: r })
     }
     for (const b of (Array.isArray(inp.boxes) ? inp.boxes : [])) {
@@ -143,7 +147,7 @@ export function routeScene(input) {
 
     //上移之對象: 畫在畫面上之展開框(其節點在端點查找用之節點內; 被收合之群組藏起者不計, §17.6)
     const frameList = []
-    if (inp.frames) {
+    if (inp.frames && inp.lift !== false) {
         for (const [id, f] of inp.frames) {
             if (!nodeById.has(id)) continue
             frameList.push({ id, layer: f.layer, rect: { x: f.x, y: f.y, w: f.width, h: f.height } })

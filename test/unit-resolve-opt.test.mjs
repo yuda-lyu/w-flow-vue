@@ -52,6 +52,14 @@ describe('O1 每鍵三態', () => {
             expect(resolveOptValue({ nodesSettingsDeleteText: v }, 'nodesSettingsDeleteText')).toBe('Delete')
         }
     })
+    test('bool kind(nodesSubflowFrameCoversConns, §17.12): 只認布林; 其餘(含 \'true\'、1、null)回退 def false', () => {
+        expect(OPT_SPEC.nodesSubflowFrameCoversConns).toEqual({ kind: 'bool', def: false })
+        expect(resolveOptValue({ nodesSubflowFrameCoversConns: true }, 'nodesSubflowFrameCoversConns')).toBe(true)
+        expect(resolveOptValue({ nodesSubflowFrameCoversConns: false }, 'nodesSubflowFrameCoversConns')).toBe(false)
+        for (const v of [undefined, null, 'true', 'false', 1, 0, '', [], {}]) {
+            expect(resolveOptValue({ nodesSubflowFrameCoversConns: v }, 'nodesSubflowFrameCoversConns')).toBe(false)
+        }
+    })
     test('每個 spec 鍵皆可解析且 kind 合法', () => {
         for (const name of Object.keys(OPT_SPEC)) {
             expect(() => resolveOptValue({}, name)).not.toThrow()

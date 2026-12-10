@@ -8,19 +8,21 @@
  * - 建立為 O(N + E)(另加被覆蓋判定之 O(N × 展開之框數))。
  */
 import { bboxOf, rectContains } from './rect.mjs'
-import { IdMap, IdSet, sameId } from './elementId.mjs'
+import { IdMap, IdSet, sameId, idKey } from './elementId.mjs'
+import { NODE_CORNERS } from './defaults.mjs'
 
 /**
  * 框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
- * 框頭左右之基本內距(headPadX)與框線寬(frameBorder; NodeWrapper 之框 CSS 同此數)
+ * 框頭左右之基本內距(headPadX)、框線寬(frameBorder)與框之圓角(frameRadius; NodeWrapper 之框樣式同此二數)
  */
-export const SUBFLOW_LAYOUT = Object.freeze({ padX: 28, padTop: 62, padBottom: 26, minFrameWidth: 300, headHeight: 32, headLineHeight: 17, headPadX: 12, frameBorder: 1.5 })
+export const SUBFLOW_LAYOUT = Object.freeze({ padX: 28, padTop: 62, padBottom: 26, minFrameWidth: 300, headHeight: 32, headLineHeight: 17, headPadX: 12, frameBorder: 1.5, frameRadius: 10 })
 
 /**
  * 節點角上之圓鈕(齒輪、展開鈕、收合鈕)之幾何: 外徑 size(20 + 框線各 1), 自節點外緣向外凸出 outset;
+ * 圓鈕之盒自節點之內距盒(框線內緣)之角向外偏 anchor(NodeWrapper 之 CSS 寫 −8px, 須同此數);
  * 齒輪與展開/收合鈕同角時, 齒輪留在角上, 展開/收合鈕沿水平邊向內讓出 size + gap(26px)
  */
-export const CORNER_BUTTON = Object.freeze({ size: 22, outset: 7, gap: 4 })
+export const CORNER_BUTTON = Object.freeze({ size: 22, outset: 7, gap: 4, anchor: 8 })
 
 /** 圖層之 z-index: 第 k 層之框 k×step + body, 框內群組之外框與收合框 + group(§15.9), 框內連線 + edge, 框內節點 + node(再加節點之 zIndex, 見 subflowNodeZ) */
 export const SUBFLOW_LAYER_Z = Object.freeze({ step: 10000, body: 0, group: 1, edge: 2, node: 3 })
@@ -89,6 +91,209 @@ export function subflowNodeZ(base, zIndex) {
     const lo = -SUBFLOW_LAYER_Z.node
     const hi = SUBFLOW_LAYER_Z.step - SUBFLOW_LAYER_Z.node - 1
     return base + Math.min(hi, Math.max(lo, own))
+}
+
+/**
+ * 框頭與四角鈕在同層連線之上(spec/流程_互動契約.md §17.6 第 3 項; Gitea #325):
+ * 框之節點根自成疊序環境(transform + z-index), 其內之框頭與圓鈕無法以 z-index 越過同層之連線容器;
+ * 故第 k ≥ 1 層之連線容器以 clip-path 挖去圖層 ≤ k 之框之框頭與四角鈕(連線不畫、不可命中), 框身照舊在連線之下。
+ * minBound: clip-path 之大矩形之最小半寬(10⁶; Chromium 實測 10⁷ 起裁切之繪製失常而命中仍對, 故不取更大之固定值)
+ * holePad: 圓鈕之洞之半徑另加之寬(1): 瀏覽器把非整數之框線寬取整至裝置像素(1.5px 於 DPR 1 畫為 1px), 圓鈕自框線內緣定位,
+ *       其圓心因而沿兩軸各可比宣告值近角至多框線寬之小數部分(0.5; 對角 0.71); 洞以宣告之圓心、半徑 size/2 + holePad 涵蓋兩者
+ *       (取整數: 小數部分 × √2 之上取整; 框線寬為整數時 0)。框頭之洞之下緣同理可多含 0.5(偏向不畫)
+ */
+export const FRAME_CLIP = Object.freeze({ minBound: 1e6, holePad: Math.ceil((SUBFLOW_LAYOUT.frameBorder - Math.floor(SUBFLOW_LAYOUT.frameBorder)) * Math.SQRT2) })
+
+/**
+ * 框頭鈕回報表之鍵(WFlowVue 之 frameControlsById; §17.6, #325): 'f:' + 元素 id 之比對鍵(§16; 無效 id 為 null)。
+ * 加前綴: 響應式之一般物件以 '_isVue'、'__ob__'、'__proto__' 等 id 直接作鍵會與 Vue 2 之內部欄位或原型相撞;
+ * 'constructor'、'toString' 等 Object.prototype 之成員名之框未回報時, 查表會讀得繼承之成員而視為已回報
+ * @param {*} id
+ * @returns {string|null}
+ */
+export function frameCtlKey(id) {
+    const k = idKey(id)
+    return k === null ? null : 'f:' + k
+}
+
+/**
+ * clip-path 之大矩形之半寬: 場景之範圍(座標之絕對值之最大者)之兩倍, 不小於 minBound
+ * @param {number} extent
+ * @returns {number}
+ */
+export function clipBoundOf(extent) {
+    const e = Math.abs(Number(extent))
+    return Math.max(FRAME_CLIP.minBound, isFinite(e) ? 2 * e : 0)
+}
+
+/**
+ * 框之框頭與四角鈕所占之範圍(洞; 畫面座標): 框頭為外框盒之上緣至框頭之下緣(含上框線)、頂角圓角 frameRadius;
+ * 圓鈕為外徑 size 之圓(洞之半徑另加 FRAME_CLIP.holePad), 圓心距外框盒之角各軸 frameBorder − anchor + size/2(4.5), 展開/收合鈕沿水平邊內移 shift
+ * @param {{x:number,y:number,width:number,height:number,headHeight:number}} f 場景之框(buildSubflowScene 之 frames 之值)
+ * @param {{expand:(string|null), shift:number, gear:(string|null)}} controls 框之 NodeWrapper 回報之四角鈕(expand: 收合鈕之角, 不顯示為 null; gear: 可見之齒輪之角, 不顯示為 null)
+ * @returns {Array<Object>} [{ kind: 'head', x, y, w, h, r }, { kind: 'expand'|'gear', cx, cy, r }…]
+ */
+export function frameControlHoles(f, controls) {
+    const L = SUBFLOW_LAYOUT
+    const B = CORNER_BUTTON
+    const c = controls || {}
+    const d = L.frameBorder - B.anchor + B.size / 2
+    const r = B.size / 2 + FRAME_CLIP.holePad
+    const holes = [{ kind: 'head', x: f.x, y: f.y, w: f.width, h: L.frameBorder + f.headHeight, r: L.frameRadius }]
+    const circle = (kind, corner, shift) => {
+        const left = corner.slice(-4) === 'left'
+        const cx = left ? f.x + d + shift : f.x + f.width - d - shift
+        const cy = corner.indexOf('top') === 0 ? f.y + d : f.y + f.height - d
+        holes.push({ kind, cx, cy, r })
+    }
+    const sh = Number(c.shift)
+    if (NODE_CORNERS.indexOf(c.expand) >= 0) circle('expand', c.expand, isFinite(sh) ? sh : 0)
+    if (NODE_CORNERS.indexOf(c.gear) >= 0) circle('gear', c.gear, 0)
+    return holes
+}
+
+/**
+ * 洞之 SVG 路徑(子路徑; 與大矩形同置一個 evenodd 之 path 中即為挖去)
+ * @param {Object} h frameControlHoles 之一項
+ * @returns {string}
+ */
+export function holePath(h) {
+    if (h.kind === 'head') {
+        const { x, y, w, r } = h
+        return `M ${x},${y + r} A ${r},${r} 0 0 1 ${x + r},${y} H ${x + w - r} A ${r},${r} 0 0 1 ${x + w},${y + r} V ${y + h.h} H ${x} Z`
+    }
+    const { cx, cy, r } = h
+    return `M ${cx - r},${cy} A ${r},${r} 0 1 0 ${cx + r},${cy} A ${r},${r} 0 1 0 ${cx - r},${cy} Z`
+}
+
+const holeBox = (h) => (h.kind === 'head' ? { x: h.x, y: h.y, w: h.w, h: h.h } : { x: h.cx - h.r, y: h.cy - h.r, w: 2 * h.r, h: 2 * h.r })
+const boxesOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/**
+ * 各層連線容器之裁切(§17.6 第 3 項): 第 k 層(k ≥ 1)挖去圖層 ≤ k 且已渲染(有回報四角鈕)之框之洞;
+ * 框 f 之洞於第 k 層保留圖層在 (f.layer, k] 且與該組之洞相交之框之圓角矩形(其框身蓋在 f 之框頭之上、在第 k 層之連線之下, 連線照畫;
+ * r 為框之圓角, 圓角之外 f 之框頭未被蓋住, 照挖)。
+ * 一組 = 一個 <clipPath>(其內之 evenodd path 為大矩形挖洞, 另加保留矩形; 子元素取聯集), 各組串接取交集;
+ * 同一組之洞互不重疊(evenodd 之重疊處會互相抵消), 故每框之洞依序放入第一個不與之重疊之組。
+ * @param {Map|IdMap} frames 場景之 frames(id → 框)
+ * @param {Function} controlsOf (id) => 該框回報之四角鈕(未渲染為 null)
+ * @param {number} layerCount 場景之圖層數
+ * @param {Object} [opts]
+ * @param {number} [opts.bound] 大矩形之半寬(clipBoundOf; 預設 minBound)
+ * @returns {Array<Array<{holes:Array, keep:Array, d:string}>|null>} 長 layerCount + 1, 第 0 層與無洞之層為 null
+ */
+export function frameClipLayers(frames, controlsOf, layerCount, opts = {}) {
+    const n = Math.max(0, Math.floor(Number(layerCount)) || 0)
+    const out = []
+    for (let k = 0; k <= n; k++) out.push(null)
+    if (!frames || typeof controlsOf !== 'function') return out
+    const B = Number(opts.bound) > 0 ? Number(opts.bound) : FRAME_CLIP.minBound
+    const big = `M ${-B},${-B} H ${B} V ${B} H ${-B} Z`
+    //已渲染之框(依圖層遞增): 洞依序分組(同組互不重疊)
+    const list = []
+    for (const [id, f] of frames) {
+        const ctl = f ? controlsOf(id) : null
+        const layer = f ? Math.floor(Number(f.layer)) || 0 : 0
+        if (!ctl || layer < 1) continue
+        const groups = []
+        for (const h0 of frameControlHoles(f, ctl)) {
+            const h = { ...h0, frameId: id }
+            const bx = holeBox(h)
+            let g = groups.find(gs => gs.every(o => !boxesOverlap(holeBox(o), bx)))
+            if (!g) {
+                g = []
+                groups.push(g)
+            }
+            g.push(h)
+        }
+        list.push({ layer, rect: { x: f.x, y: f.y, w: f.width, h: f.height, r: SUBFLOW_LAYOUT.frameRadius }, groups })
+    }
+    list.sort((a, b) => a.layer - b.layer)
+    for (let k = 1; k <= n; k++) {
+        const gs = []
+        for (const e of list) {
+            if (e.layer > k) break
+            //保留矩形只取與該組之洞相交者(不相交者對該組之裁切無作用; 免 DOM 隨框數之乘積增長), 帶框之圓角(圓角外之框頭未被蓋住)
+            const above = list.filter(o => o.layer > e.layer && o.layer <= k)
+            for (const holes of e.groups) {
+                const keep = above.filter(o => holes.some(h => boxesOverlap(holeBox(h), o.rect))).map(o => ({ ...o.rect }))
+                gs.push({ holes, keep, d: [big, ...holes.map(holePath)].join(' ') })
+            }
+        }
+        if (gs.length) out[k] = gs
+    }
+    return out
+}
+
+/**
+ * 第 k ≥ 1 層之連線所及之範圍(供 clipBoundOf): 框之矩形(框內之節點皆在其框內)、第 k ≥ 1 層連線之轉折點與畫面上之節點矩形
+ * (上移之連線之端點可在較低層之任何節點)之座標之絕對值之最大者
+ * @param {Map|IdMap} frames
+ * @param {Array<Array>} connsByLayer
+ * @param {Array<{x:number,y:number,w:number,h:number}>} [rects] 畫面上之節點矩形
+ * @returns {number}
+ */
+export function frameClipExtent(frames, connsByLayer, rects) {
+    let m = 0
+    const take = (v) => {
+        const a = Math.abs(Number(v))
+        if (isFinite(a) && a > m) m = a
+    }
+    if (frames) {
+        for (const [, f] of frames) {
+            if (!f) continue
+            take(f.x)
+            take(f.y)
+            take(f.x + f.width)
+            take(f.y + f.height)
+        }
+    }
+    for (const r of (Array.isArray(rects) ? rects : [])) {
+        if (!r) continue
+        take(r.x)
+        take(r.y)
+        take(r.x + r.w)
+        take(r.y + r.h)
+    }
+    const layers = Array.isArray(connsByLayer) ? connsByLayer : []
+    for (let k = 1; k < layers.length; k++) {
+        for (const c of (layers[k] || [])) {
+            if (!c || !Array.isArray(c.points)) continue
+            for (const p of c.points) {
+                take(Array.isArray(p) ? p[0] : (p && p.x))
+                take(Array.isArray(p) ? p[1] : (p && p.y))
+            }
+        }
+    }
+    return m
+}
+
+/**
+ * 第 k ≥ 1 層之曲線之控制點伸出兩端之外之最大距離(供 frameClipExtent 之範圍外加): edgePath 之曲線之控制點距其端點
+ * max(兩端距 × curvature, 25), 曲線與其標籤皆在端點與控制點之凸包內; 兩端距以兩端節點矩形之最遠角距為上界。
+ * curvature 未給(預設 0.25)時伸出不逾兩端距之四分之一, 已在 clipBoundOf 之兩倍餘裕內, 不計。
+ * @param {Array<Array>} connsByLayer
+ * @param {Function} rectOf (id) => 節點矩形 {x,y,w,h}(查無為 null)
+ * @returns {number}
+ */
+export function frameClipCurvePad(connsByLayer, rectOf) {
+    let m = 0
+    const layers = Array.isArray(connsByLayer) ? connsByLayer : []
+    if (typeof rectOf !== 'function') return m
+    for (let k = 1; k < layers.length; k++) {
+        for (const c of (layers[k] || [])) {
+            const cv = c ? Number(c.curvature) : NaN
+            if (!(cv > 0) || !isFinite(cv)) continue
+            const a = rectOf(c.from)
+            const b = rectOf(c.to)
+            if (!a || !b) continue
+            const dx = Math.max(Math.abs(a.x + a.w - b.x), Math.abs(b.x + b.w - a.x))
+            const dy = Math.max(Math.abs(a.y + a.h - b.y), Math.abs(b.y + b.h - a.y))
+            const off = Math.max(cv * Math.sqrt(dx * dx + dy * dy), 25)
+            if (isFinite(off) && off > m) m = off
+        }
+    }
+    return m
 }
 
 const TRANSPARENT_COLOR = /^(transparent|none|rgba\([^)]*,\s*0\))$/i

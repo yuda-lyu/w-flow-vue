@@ -83,7 +83,7 @@
     <!-- 齒輪錨區: hover 模式=移入顯示齒輪, 點齒輪開設定; click/dblclick 模式=不顯示齒輪, 該動作直接開設定 popup
          (錨區仍於 popup 開啟時渲染供 WPopup 定位, 但齒輪 icon 以 --silent 隱藏) -->
     <!-- 錨點(齒輪)所在角隨設定 popup 之開啟方向(popupDirection)而定, popup 才會開在節點外之該側, 見 popupPolicy.settingsPopupLayout -->
-    <div v-if="(gearVisible || settingsPopupShow) && draggable && !locked && settingsEnabled" class="vue-flow__node-settings-anchor" :class="['vue-flow__node-settings-anchor--' + popupLayout.corner, { 'vue-flow__node-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
+    <div v-if="gearShown" class="vue-flow__node-settings-anchor" :class="['vue-flow__node-settings-anchor--' + popupLayout.corner, { 'vue-flow__node-settings-anchor--silent': settingsTrigger !== 'hover' }]" @click="onSettingsAnchorClick">
       <!-- 受控而非v-model: 開啟請求須經onSettingsPopupInput裁決(複選模式中拒開);
            WPopup非isolated, trigger點擊只是$emit請求, @show跟隨實際開啟故拒開時不會幽靈emit。
            paddingStyle 歸零: 設定表單之內距由 ui/settingsForm.css 掌管, 使群標題列能 full-bleed 貼齊 popup
@@ -158,7 +158,7 @@ import pointerGesture from '../mixins/pointerGesture.mjs'
 import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius, isOuterCornerAnchor, outerCornerVars, boxSide } from '../../js/nodeStyle.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
-import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT } from '../../js/subflowScene.mjs'
+import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT, CORNER_BUTTON } from '../../js/subflowScene.mjs'
 import { isNodeCorner } from '../../js/popupPolicy.mjs'
 
 export default {
@@ -257,12 +257,31 @@ export default {
         gearCorner() {
             return gearTakesCorner(this.settingsTrigger, this.settingsEnabled, this.draggable) ? this.popupLayout.corner : null
         },
+        //齒輪錨區是否渲染(hover 模式移入或設定 popup 開啟中; 可編修、未上鎖、設定入口開啟)
+        gearShown() {
+            return (this.gearVisible || this.settingsPopupShow) && this.draggable && !this.locked && this.settingsEnabled
+        },
+        //收合鈕所在角(值域外回退左上, 同 expandBtnStyle)
+        expandCornerShown() {
+            return isNodeCorner(this.expandCorner) ? this.expandCorner : 'top-left'
+        },
         expandBtnStyle() {
             const shift = expandButtonShift(this.expandCorner, this.gearCorner)
-            const c = isNodeCorner(this.expandCorner) ? this.expandCorner : 'top-left'
+            const c = this.expandCornerShown
             const v = c.indexOf('top') === 0 ? 'top' : 'bottom'
             const h = c.slice(-4) === 'left' ? 'left' : 'right'
-            return { [v]: '-8px', [h]: (shift - 8) + 'px' }
+            const a = CORNER_BUTTON.anchor
+            return { [v]: -a + 'px', [h]: (shift - a) + 'px' }
+        },
+        //展開之框之四角鈕(§17.6 第 3 項; 供 WFlowVue 於同層連線容器挖去框頭與圓鈕): 非框為 null;
+        //expand 為收合鈕之角(不顯示為 null)、shift 為其讓位、gear 為可見之齒輪之角(click/dblclick 模式之齒輪不顯示, 為 null)
+        frameControls() {
+            if (!this.frame) return null
+            return {
+                expand: this.expandBtnVisible ? this.expandCornerShown : null,
+                shift: this.expandBtnVisible ? expandButtonShift(this.expandCorner, this.gearCorner) : 0,
+                gear: this.gearShown && this.settingsTrigger === 'hover' ? this.popupLayout.corner : null,
+            }
         },
         frameHeadStyle() {
             const f = this.frame
@@ -394,7 +413,7 @@ export default {
                 style.background = '#fff'
                 style.borderColor = pal.line
                 style.borderWidth = SUBFLOW_LAYOUT.frameBorder + 'px'
-                style.borderRadius = '10px'
+                style.borderRadius = SUBFLOW_LAYOUT.frameRadius + 'px'
                 style['--vf-node-edge'] = pal.line
             }
             return style
@@ -419,6 +438,13 @@ export default {
                 if (val) this.reportOptIssue(FIELD_ISSUES.nodeOuterCornerAnchor)
             },
         },
+        //展開之框之四角鈕之回報(§17.6 第 3 項): 只在框(或剛收合)時發出, 非框之節點不發(無階層時不增事件)
+        frameControls: {
+            immediate: true,
+            handler(val, old) {
+                if (val || old) this.$emit('frame-controls', { nodeId: this.node.id, controls: val || null })
+            },
+        },
     },
     mounted() {
         this.$nextTick(() => this.reportDimensions())
@@ -430,6 +456,8 @@ export default {
         //拖曳/縮放進行中被銷毀時, 掛在document上的監聽器與插入document.head之全域游標樣式
         //都不會自行移除, 於此一併收尾
         this.cancelLocalGestures()
+        //展開之框被移除(不再渲染): 撤回其四角鈕之回報(其洞隨之移除)
+        if (this.frameControls) this.$emit('frame-controls', { nodeId: this.node.id, controls: null })
     },
     methods: {
         //本節點持有之 document 手勢一併取消(destroy / 上鎖共用): 縮放不提交(node-resize-cancel)

@@ -16,7 +16,8 @@
  *   numOrAuto: 'auto' 或同 num(> 0), 否則回退 def
  *   color    : 非空(非純空白)字串, 否則回退 def
  *   lineStyle: 'solid' / 'dashed' / 'dotted' 或數列字串(如 '6 4'), 否則回退 def
- * num / numOrAuto / color / lineStyle 給了而不合者由 collectOptIssues 告知(§12 第 7 項)
+ *   bool     : 布林值即採用, 否則(含 'true' 等字串、1/0)回退 def
+ * num / numOrAuto / color / lineStyle 給了而不合者由 collectOptIssues 告知(§12 第 7 項); bool 之鍵經 GROUP_VALUE_CHECKS 告知
  */
 import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS, NODE_CORNERS, GROUP_TITLE_POSITIONS, GROUP_LINE_STYLES } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
@@ -100,6 +101,8 @@ export const OPT_SPEC = {
     nodesExpandBtnTooltip: { kind: 'text', def: 'Expand' },
     nodesCollapseBtnTooltip: { kind: 'text', def: 'Collapse' },
     nodesSubflowCountText: { kind: 'text', def: '{n} nodes' },
+    //展開之框之框身遮住較低層之連線(§17.12; Gitea #326): true 時框之障礙為收合時之節點矩形、不上移連線; 預設 false(§17.6 之上移)
+    nodesSubflowFrameCoversConns: { kind: 'bool', def: false },
     //群組(§15.4): 樣式鍵(數值鍵接受數字字串)與 3 句文字({name} 換成群組名、{n} 換成成員節點數)
     groupsLineWidth: { kind: 'num', def: 1.3, min: 0 },
     groupsLineStyle: { kind: 'lineStyle', def: 'dashed' },
@@ -176,6 +179,7 @@ export function resolveOptValue(opt, name) {
     case 'color':
     case 'lineStyle':
         return (v !== undefined && v !== null && isValidValue(spec, v)) ? v : spec.def
+    case 'bool': return typeof v === 'boolean' ? v : spec.def
     default: throw new Error(`resolveOpt: unknown kind '${spec.kind}'`)
     }
 }
@@ -206,6 +210,8 @@ const GROUP_VALUE_CHECKS = {
     //子流程之角(§14.2、§6): 值域外視為未給(解析見 OPT_SPEC enum)
     nodesExpandCorner: [(v) => NODE_CORNERS.indexOf(v) >= 0, 'one of ' + NODE_CORNERS.map(v => `'${v}'`).join(', '), `'top-left'`],
     nodesSettingsCorner: [(v) => v === 'auto' || NODE_CORNERS.indexOf(v) >= 0, 'one of ' + ['auto', ...NODE_CORNERS].map(v => `'${v}'`).join(', '), `'auto'`],
+    //框身遮住較低層之連線(§17.12): 非布林視為未給(解析見 OPT_SPEC bool)
+    nodesSubflowFrameCoversConns: [(v) => typeof v === 'boolean', BOOLEAN_DESC, 'false'],
     //群組頁籤之位置(§15.4)
     groupsTitlePosition: [(v) => GROUP_TITLE_POSITIONS.indexOf(v) >= 0, 'one of ' + GROUP_TITLE_POSITIONS.map(v => `'${v}'`).join(', '), `'auto'`],
 }

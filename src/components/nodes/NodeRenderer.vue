@@ -50,6 +50,7 @@
       @resize-start="$emit('resize-start', $event)"
       @node-resize-cancel="$emit('node-resize-cancel', $event)"
       @node-activate="$emit('node-activate', $event)"
+      @frame-controls="$emit('frame-controls', $event)"
     />
   </div>
 </template>

@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-077(待審圖之機制見 PENDING_REVIEW; 目前無待審圖)。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-079(待審圖之機制見 PENDING_REVIEW; 目前待審: E2E-074 展開後、E2E-075、E2E-078、E2E-079)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -70,6 +70,8 @@ function expectOk(name, ok, msg) {
  * 認可後把圖移入 test/pics 並自本正規式移除該案, 即轉為一般標準圖。新增待審案時把 null 換成其檔名之正規式。
  * (E2E-060~067 之子流程圖於 2026-12-09、E2E-068~073 之群組圖經業主審圖認可、2026-12-10 入 test/pics, 照常比對;
  *  E2E-074~077 之繞線與圖層圖〔4 張, 076 與 075 共用〕於 2026-12-10 經主控審圖認可入 test/pics, 照常比對。)
+ * 2026-12-10 fv1052(Gitea #325、#326): E2E-078、E2E-079 之新圖與 E2E-074 展開後、E2E-075(076 共用)之更新圖(上移之 cXYb
+ *  經過框頭〔y 140, 框頭下緣 143.5〕之段不再繪製, §17.6)經主控審圖認可, 以現行 src 重產〔pixelmatch 0〕後入 test/pics, 照常比對。
  */
 const PENDING_REVIEW = null
 
@@ -895,8 +897,62 @@ const edgeHitInFrame = (page, id, F, kids) => page.evaluate(({ id, F, kids }) =>
     const stack = document.elementsFromPoint(pt.x, pt.y)
     const gi = stack.findIndex(el => g.contains(el))
     const fi = stack.findIndex(el => !!el.closest && !!el.closest('#host-box .vue-flow__node[data-id="A"]'))
-    return { pt, n: cand.length, inEdge: !!hit && g.contains(hit), under: gi >= 0 && fi > gi, hitCls: hit ? String(hit.getAttribute('class')) : null }
+    //框頭(§17.6, #325: 框頭在同層連線之上): ptInHead = 該點在框頭元素之矩形內(內縮 1px), inHead = 命中者在框頭內
+    const head = document.querySelector('#host-box .vue-flow__node[data-id="A"] .vue-flow__subflow-head')
+    const hr = head ? head.getBoundingClientRect() : null
+    const ptInHead = !!hr && pt.x > hr.left + 1 && pt.x < hr.right - 1 && pt.y > hr.top + 1 && pt.y < hr.bottom - 1
+    return { pt, n: cand.length, inEdge: !!hit && g.contains(hit), inHead: !!hit && !!head && head.contains(hit), ptInHead, under: gi >= 0 && fi > gi, hitCls: hit ? String(hit.getAttribute('class')) : null }
 }, { id, F, kids })
+/** 點至折線(client 座標之點列)之最短距離 */
+const distToPoly = (pts, p) => {
+    let best = Infinity
+    for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]
+        const b = pts[i]
+        const dx = b.x - a.x
+        const dy = b.y - a.y
+        const L2 = dx * dx + dy * dy
+        const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0
+        best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)))
+    }
+    return best
+}
+/**
+ * 某 client 點之命中(E2E-078/079): 命中者是否在 A 之收合鈕、框頭、框身、齒輪內, 及命中之連線 id(不在連線內為 null)
+ */
+const hitInfo = (page, pt) => page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y)
+    const inA = (sel) => !!el && !!el.closest(`#host-box .vue-flow__node[data-id="A"] ${sel}`)
+    const g = el && el.closest('#host-box .vue-flow__edge')
+    return {
+        expand: inA('.vue-flow__node-expand'),
+        head: inA('.vue-flow__subflow-head'),
+        body: inA('.vue-flow__subflow-body'),
+        gear: inA('.vue-flow__node-settings'),
+        edge: g ? g.getAttribute('data-id') : null,
+        cls: el ? String(el.getAttribute('class')) : null,
+    }
+}, pt)
+
+/**
+ * E2E-078/079 之宿主資料(setup, 非 act; spec/流程_圖台互動.md, 契約 §17.6、§17.12): 節點同 routeOpt(A 展開之框左上 (300,110)、356×128),
+ * 三條 straight 連線(X 右 → Y 左)以轉折點定路徑: cTop 沿框之上緣(y 113, 經收合鈕與齒輪)、cHead 經框頭中央(y 127)、cBody 經框身(y 225, 兩子節點之間);
+ * 轉折點皆在框外(x 280、680), 其標記不落在框頭上。齒輪以 hover 呈現(右上角)。extra 併入 opt(E2E-079 加 cXY 與選項)
+ */
+function frameHeadOpt(extra = {}) {
+    const base = routeOpt()
+    const st = (id, y) => ({ id, from: 'X', to: 'Y', type: 'straight', fromPosition: 'right', toPosition: 'left', points: [[280, y], [680, y]] })
+    const { conns: extraConns = [], ...rest } = extra
+    return {
+        ...base,
+        nodesSettingsTrigger: 'hover',
+        //cHead 帶名稱: 其標籤(foreignObject)在路徑之半長處, 落在框頭內(§17.6: 裁切含標籤)
+        conns: [st('cTop', 113), { ...st('cHead', 127), name: 'H' }, st('cBody', 225), ...extraConns],
+        ...rest,
+    }
+}
+/** 等框頭出現或消失(有上限), 回是否到位(修前之點擊可能落在連線上而不收合, 不以逾時拋錯) */
+const waitSubflowOk = (page, expanded) => waitSubflow(page, expanded).then(() => true, () => false)
 
 /**
  * E2E-077 之宿主資料(無階層; setup): 兩節點一連線(帶名稱, 移入其標籤), 齒輪以 hover 呈現, 元素不可選取(裁示 B: 齒輪只依上鎖)
@@ -3895,7 +3951,8 @@ const CASES = [
     }),
 
     mkCase('E2E-075', 'route-layer-lift', async (page) => {
-        //①宿主頁 → ②真實點擊 A 之展開鈕 → ③框蓋住 cXYb(曲線, 不避障)之一段 → ④該連線改由第 1 層之連線容器繪製, 框內之路徑點命中連線 → ②'點框頭之收合鈕 → ⑥回到第 0 層
+        //①宿主頁 → ②真實點擊 A 之展開鈕 → ③框蓋住 cXYb(曲線, 不避障)之一段 → ④該連線改由第 1 層之連線容器繪製; 其框內之段(y 140)在框頭之高度內, 該處命中框頭 → ②'點框頭之收合鈕 → ⑥回到第 0 層
+        //(2026-12-10 fv1052: 原斷言「框內之路徑點命中連線」所選之點恰在框頭內, 斷言的正是 #325 之缺陷 → 改為命中框頭; 框身上之連線仍命中連線改由 E2E-078 之 cBody 驗)
         await mountRouteHost(page)
         const z0 = await edgeLayerZ(page, 'cXYb')
         await clickExpandA(page)
@@ -3905,8 +3962,8 @@ const CASES = [
         const h = await edgeHitInFrame(page, 'cXYb', F, kids)
         expectOk('E2E-075 前置: 收合時 cXYb 在第 0 層(容器無 z-index)', z0 === '', JSON.stringify(z0))
         expectOk('E2E-075 展開後 cXYb 之容器 z-index 為 10002(第 1 層)', z1 === '10002', JSON.stringify(z1))
-        expectOk('E2E-075 前提: 路徑上有落在框內(內縮 4px)且不在子節點上之點, 其下方為框', !!h && !!h.pt && h.under === true, JSON.stringify(h))
-        expectOk('E2E-075 該點之 elementFromPoint 為連線之元素(不被框遮住)', !!h && h.inEdge === true, JSON.stringify(h))
+        expectOk('E2E-075 前提: 路徑上有落在框內(內縮 4px)且不在子節點上之點, 且該點在框頭之矩形內', !!h && !!h.pt && h.ptInHead === true, JSON.stringify(h))
+        expectOk('E2E-075 該點之 elementFromPoint 在框頭內(框頭在同層連線之上, §17.6)', !!h && h.inHead === true && h.inEdge === false, JSON.stringify(h))
         await shot(page, 'flow-E2E-075-route-layer-lift', { clip: await hostClip(page) })
         await clickCollapseA(page)
         const z2 = await edgeLayerZ(page, 'cXYb')
@@ -3980,6 +4037,158 @@ const CASES = [
         }, { x: lb.cx, y: lb.cy })
         const exists = await hostHas(page, GEAR_SEL)
         expectOk('E2E-077 上鎖後移入標籤, 齒輪不出現', locked === true && onLabel === true && exists === false, JSON.stringify({ locked, onLabel, exists }))
+    }),
+
+    mkCase('E2E-078', 'frame-head-above-conns', async (page) => {
+        //①宿主頁(cTop 沿框之上緣、cHead 經框頭中央、cBody 經框身)→ ②真實點擊 A 之展開鈕 → ③三條連線上移至第 1 層; 收合鈕與框頭在其上(該處命中鈕與框頭),
+        //框頭與圓鈕以外之連線段與框身上之連線段仍命中連線 → ②'真實點擊收合鈕 → ③'框收合 → 再展開、移入框頭 → 齒輪出現且在連線之上 → 點齒輪 → 設定 popup 開啟
+        await mountHostFlow(page, { opt: frameHeadOpt(), events: [...SUBFLOW_EVENTS, 'node-settings-click'] })
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const hd = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const ex = await expandBtnRect(page)
+        if (!F || !hd || !ex) throw new Error('找不到框、框頭或收合鈕')
+        const z = { cTop: await edgeLayerZ(page, 'cTop'), cHead: await edgeLayerZ(page, 'cHead'), cBody: await edgeLayerZ(page, 'cBody') }
+        expectOk('E2E-078 前置: 三條連線皆由第 1 層之容器繪製(z-index 10002)', z.cTop === '10002' && z.cHead === '10002' && z.cBody === '10002', JSON.stringify(z))
+        const P = { top: await hostConnPoly(page, 'cTop'), head: await hostConnPoly(page, 'cHead'), body: await hostConnPoly(page, 'cBody') }
+        const exC = { x: ex.cx, y: ex.cy }
+        const hdC = { x: hd.cx, y: hd.cy }
+        //spec: 收合鈕中心距框之左上角各軸 4.5px(圓鈕外徑 22、外凸 8px、框線 1.5)
+        expectOk('E2E-078 收合鈕中心距框之左上角各軸 4.5px(±0.75)', Math.abs(exC.x - (F.left + 4.5)) <= 0.75 && Math.abs(exC.y - (F.top + 4.5)) <= 0.75, JSON.stringify({ exC, F }))
+        //前提: 連線確經過該兩點(互動路徑之半寬 10 內), 否則「命中鈕/框頭」無鑑別力
+        expectOk('E2E-078 前提: cTop 經過收合鈕中心、cHead 經過框頭中心(距折線 ≤ 8px)', distToPoly(P.top.pts, exC) <= 8 && distToPoly(P.head.pts, hdC) <= 8,
+            JSON.stringify({ dTop: distToPoly(P.top.pts, exC), dHead: distToPoly(P.head.pts, hdC) }))
+        const hEx = await hitInfo(page, exC)
+        const hHd = await hitInfo(page, hdC)
+        expectOk('E2E-078 收合鈕中心之 elementFromPoint 為收合鈕', hEx.expand === true && hEx.edge === null, JSON.stringify(hEx))
+        expectOk('E2E-078 框頭中心之 elementFromPoint 為框頭', hHd.head === true && hHd.edge === null, JSON.stringify(hHd))
+        //收合鈕外凸於框之外框盒之外之部分(框左緣外 4px、cTop 上; 距鈕心約 8.6px < 半徑 11): 在框頭之洞之外, 只由圓鈕之洞使鈕在連線之上
+        const exOut = { x: F.left - 4, y: F.top + 3 }
+        expectOk('E2E-078 前提: cTop 經過收合鈕外凸之點(距折線 ≤ 8px)、該點在框之外框盒之外且距鈕心 ≤ 9px', distToPoly(P.top.pts, exOut) <= 8 && exOut.x < F.left && Math.hypot(exOut.x - exC.x, exOut.y - exC.y) <= 9,
+            JSON.stringify({ exOut, exC }))
+        const hExOut = await hitInfo(page, exOut)
+        expectOk('E2E-078 收合鈕外凸於框外之點之 elementFromPoint 為收合鈕', hExOut.expand === true && hExOut.edge === null, JSON.stringify(hExOut))
+        //cHead 之標籤(foreignObject 內之 HTML)落在框頭內: 裁切同時去除其命中, 該處命中框頭
+        const lbH = await hostRect(page, '.vue-flow__edge[data-id="cHead"] .vue-flow__edge-label')
+        expectOk('E2E-078 前提: cHead 之標籤已渲染且其中心在框頭之矩形內', !!lbH && lbH.width > 0 && lbH.cx > hd.left + 1 && lbH.cx < hd.right - 1 && lbH.cy > hd.top + 1 && lbH.cy < hd.bottom - 1, JSON.stringify({ lbH, hd }))
+        const hLb = await hitInfo(page, { x: lbH.cx, y: lbH.cy })
+        expectOk('E2E-078 cHead 之標籤中心之 elementFromPoint 為框頭(標籤亦被裁切)', hLb.head === true && hLb.edge === null, JSON.stringify(hLb))
+        //框頭與圓鈕以外: cTop 於框左緣外 15px 與右緣外 12px(在兩圓鈕之外)仍命中 cTop; 框身上 cBody 之點(兩子節點之間)仍命中 cBody
+        const outL = { x: F.left - 15, y: F.top + 3 }
+        const outR = { x: F.right + 12, y: F.top + 3 }
+        const bodyPt = { x: (F.left + F.right) / 2, y: F.top + 115 }
+        expectOk('E2E-078 前提: cTop 經過框外兩點、cBody 經過框身之點(距折線 ≤ 8px)', distToPoly(P.top.pts, outL) <= 8 && distToPoly(P.top.pts, outR) <= 8 && distToPoly(P.body.pts, bodyPt) <= 8,
+            JSON.stringify({ outL, outR, bodyPt }))
+        const hL = await hitInfo(page, outL)
+        const hR = await hitInfo(page, outR)
+        const hB = await hitInfo(page, bodyPt)
+        expectOk('E2E-078 框頭與圓鈕以外之 cTop 段仍命中 cTop', hL.edge === 'cTop' && hR.edge === 'cTop', JSON.stringify({ hL, hR }))
+        expectOk('E2E-078 框身上之 cBody 段仍命中 cBody(連線在框身之上)', hB.edge === 'cBody', JSON.stringify(hB))
+        await shot(page, 'flow-E2E-078-frame-head-above-conns', { clip: await hostClip(page) })
+        //縮放與平移下(§17.6: 洞與連線同在連線容器之座標系, 隨視口一起變換; 2026-12-10 外審 C 之 F3 增列): 宿主程式取景(setup, 非受測互動)放大 1.5 倍並平移,
+        //收合鈕中心、框頭中心仍命中鈕與框頭, 框身上之 cBody 段仍命中 cBody; 其後還原取景(後續之點擊沿用改前量得之座標)
+        const vp0 = await evalHost(page, 'return { ...flow.viewport }')
+        await evalHost(page, 'flow.setViewport({ x: -120, y: -60, zoom: 1.5 }); return true')
+        await page.waitForTimeout(300)
+        const Fz = await hostRect(page, nodeSel('A'))
+        const hdz = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const exz = await expandBtnRect(page)
+        if (!Fz || !hdz || !exz) throw new Error('縮放後找不到框、框頭或收合鈕')
+        const Pz = { top: await hostConnPoly(page, 'cTop'), head: await hostConnPoly(page, 'cHead'), body: await hostConnPoly(page, 'cBody') }
+        const exzC = { x: exz.cx, y: exz.cy }
+        const hdzC = { x: hdz.cx, y: hdz.cy }
+        const bodyZ = { x: (Fz.left + Fz.right) / 2, y: Fz.top + 115 * 1.5 }
+        expectOk('E2E-078 前提(放大 1.5 倍並平移): 框寬為改前之 1.5 倍(±1px), 收合鈕中心、框頭中心、框身之點各在 cTop、cHead、cBody 上(距折線 ≤ 8px)',
+            Math.abs(Fz.width - F.width * 1.5) <= 1 && distToPoly(Pz.top.pts, exzC) <= 8 && distToPoly(Pz.head.pts, hdzC) <= 8 && distToPoly(Pz.body.pts, bodyZ) <= 8,
+            JSON.stringify({ Fz, F, exzC, hdzC, bodyZ }))
+        const hz = { ex: await hitInfo(page, exzC), hd: await hitInfo(page, hdzC), body: await hitInfo(page, bodyZ) }
+        expectOk('E2E-078 放大並平移後: 收合鈕中心、框頭中心命中鈕與框頭, 框身上之 cBody 段仍命中 cBody',
+            hz.ex.expand === true && hz.ex.edge === null && hz.hd.head === true && hz.hd.edge === null && hz.body.edge === 'cBody', JSON.stringify(hz))
+        await evalHost(page, 'flow.setViewport(arg); return true', vp0)
+        await page.waitForTimeout(300)
+        //act: 真實點擊收合鈕(移到鈕上再按下放開)
+        await page.mouse.move(exC.x, exC.y, { steps: 5 })
+        await page.waitForTimeout(150)
+        await page.mouse.click(exC.x, exC.y)
+        const collapsed = await waitSubflowOk(page, false)
+        expectOk('E2E-078 真實點擊收合鈕後框收合(框頭消失)', collapsed === true, JSON.stringify({ collapsed }))
+        if (!collapsed) return
+        await page.waitForTimeout(300)
+        //再展開, 滑鼠移入框頭中央 → 齒輪出現(右上角)
+        await clickExpandA(page)
+        const F2 = await hostRect(page, nodeSel('A'))
+        const hd2 = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        await page.mouse.move(hd2.cx, hd2.cy, { steps: 5 })
+        await page.waitForTimeout(400)
+        const gr = await hostRect(page, `${nodeSel('A')} .vue-flow__node-settings`)
+        expectOk('E2E-078 移入框頭後齒輪出現', !!gr && gr.width > 0, JSON.stringify(gr))
+        if (!gr) return
+        const gC = { x: gr.cx, y: gr.cy }
+        expectOk('E2E-078 齒輪中心距框之右上角各軸 4.5px(±0.75)', Math.abs(gC.x - (F2.right - 4.5)) <= 0.75 && Math.abs(gC.y - (F2.top + 4.5)) <= 0.75, JSON.stringify({ gC, F2 }))
+        const P2 = await hostConnPoly(page, 'cTop')
+        expectOk('E2E-078 前提: cTop 經過齒輪中心(距折線 ≤ 8px)', distToPoly(P2.pts, gC) <= 8, JSON.stringify({ d: distToPoly(P2.pts, gC) }))
+        await page.mouse.move(gC.x, gC.y, { steps: 5 })
+        await page.waitForTimeout(200)
+        const hG = await hitInfo(page, gC)
+        expectOk('E2E-078 齒輪中心之 elementFromPoint 為齒輪', hG.gear === true && hG.edge === null, JSON.stringify(hG))
+        //齒輪外凸於框外之點(框右緣外 4px、cTop 上)
+        const gOut = { x: F2.right + 4, y: F2.top + 3 }
+        expectOk('E2E-078 前提: cTop 經過齒輪外凸之點、該點在框外且距齒輪心 ≤ 9px', distToPoly(P2.pts, gOut) <= 8 && gOut.x > F2.right && Math.hypot(gOut.x - gC.x, gOut.y - gC.y) <= 9, JSON.stringify({ gOut, gC }))
+        const hGOut = await hitInfo(page, gOut)
+        expectOk('E2E-078 齒輪外凸於框外之點之 elementFromPoint 為齒輪', hGOut.gear === true && hGOut.edge === null, JSON.stringify(hGOut))
+        await page.mouse.click(gC.x, gC.y)
+        await page.waitForTimeout(600)
+        const forms = await visibleSettingsForms(page)
+        const clicks = await hostEventsOf(page, 'node-settings-click')
+        expectOk('E2E-078 真實點擊齒輪後設定表單可見、node-settings-click 恰 1 次', forms === 1 && clicks.length === 1, JSON.stringify({ forms, clicks }))
+    }),
+
+    mkCase('E2E-079', 'frame-covers-conns', async (page) => {
+        //①宿主頁(同 E2E-078, 另加 cXY 與 nodesSubflowFrameCoversConns: true)→ ②真實點擊 A 之展開鈕 → ③cXY 之路徑不變(障礙仍為收合時之節點矩形), 連線皆留在第 0 層;
+        //框頭、收合鈕與框身蓋住連線(該處命中框之元素)→ ②'真實點擊收合鈕 → ③'框收合
+        const cXY = { id: 'cXY', from: 'X', to: 'Y', type: 'step', fromPosition: 'right', toPosition: 'left' }
+        await mountHostFlow(page, { opt: frameHeadOpt({ conns: [cXY], nodesSubflowFrameCoversConns: true }), events: SUBFLOW_EVENTS })
+        const p0 = await hostConnPoly(page, 'cXY')
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const hd = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const ex = await expandBtnRect(page)
+        if (!F || !hd || !ex) throw new Error('找不到框、框頭或收合鈕')
+        const p1 = await hostConnPoly(page, 'cXY')
+        expectOk('E2E-079 展開前後 cXY 之路徑相同(障礙為收合時之節點矩形)', !!p0 && !!p1 && p1.d === p0.d, `${p0 && p0.d} → ${p1 && p1.d}`)
+        const z = { cTop: await edgeLayerZ(page, 'cTop'), cHead: await edgeLayerZ(page, 'cHead'), cBody: await edgeLayerZ(page, 'cBody'), cXY: await edgeLayerZ(page, 'cXY') }
+        expectOk('E2E-079 展開後連線皆在第 0 層之容器(無 z-index)', Object.values(z).every(v => v === ''), JSON.stringify(z))
+        const P = { top: await hostConnPoly(page, 'cTop'), head: await hostConnPoly(page, 'cHead'), body: await hostConnPoly(page, 'cBody') }
+        const exC = { x: ex.cx, y: ex.cy }
+        const hdC = { x: hd.cx, y: hd.cy }
+        const bodyPt = { x: (F.left + F.right) / 2, y: F.top + 115 }
+        expectOk('E2E-079 前提: cTop 經過收合鈕中心、cHead 經過框頭中心、cBody 經過框身之點(距折線 ≤ 8px)',
+            distToPoly(P.top.pts, exC) <= 8 && distToPoly(P.head.pts, hdC) <= 8 && distToPoly(P.body.pts, bodyPt) <= 8, JSON.stringify({ exC, hdC, bodyPt }))
+        const hEx = await hitInfo(page, exC)
+        const hHd = await hitInfo(page, hdC)
+        const hB = await hitInfo(page, bodyPt)
+        expectOk('E2E-079 收合鈕中心之 elementFromPoint 為收合鈕', hEx.expand === true && hEx.edge === null, JSON.stringify(hEx))
+        expectOk('E2E-079 框頭中心之 elementFromPoint 為框頭', hHd.head === true && hHd.edge === null, JSON.stringify(hHd))
+        expectOk('E2E-079 框身上 cBody 經過之點命中框身(連線被框身蓋住)', hB.body === true && hB.edge === null, JSON.stringify(hB))
+        await shot(page, 'flow-E2E-079-frame-covers-conns', { clip: await hostClip(page) })
+        //§17.12: 被框身蓋住之段之點擊落在框身(依 §14.4 為畫布): 先真實點擊 X 選取之, 再真實點擊 cBody 經過之框身之點 → 選取清除、pane-click 增 1、cBody 不被選取
+        const X = await hostRect(page, nodeSel('X'))
+        await page.mouse.click(X.cx, X.cy)
+        await page.waitForTimeout(200)
+        const sel0 = await evalHost(page, 'return { conns: flow.selectedConns.slice(), nodes: flow.selectedNodes.slice() }')
+        expectOk('E2E-079 前提: 點 X 後選取為 [X]', sel0.nodes.length === 1 && String(sel0.nodes[0]) === 'X' && sel0.conns.length === 0, JSON.stringify(sel0))
+        const pc0 = (await hostEventsOf(page, 'pane-click')).length
+        await page.mouse.move(bodyPt.x, bodyPt.y, { steps: 5 })
+        await page.mouse.click(bodyPt.x, bodyPt.y)
+        await page.waitForTimeout(200)
+        const sel1 = await evalHost(page, 'return { conns: flow.selectedConns.slice(), nodes: flow.selectedNodes.slice() }')
+        const pc1 = (await hostEventsOf(page, 'pane-click')).length
+        expectOk('E2E-079 點框身上 cBody 經過之點: 選取清除、pane-click 增 1(cBody 未被選取)', sel1.nodes.length === 0 && sel1.conns.length === 0 && pc1 === pc0 + 1, JSON.stringify({ sel1, pc0, pc1 }))
+        await page.mouse.move(exC.x, exC.y, { steps: 5 })
+        await page.waitForTimeout(150)
+        await page.mouse.click(exC.x, exC.y)
+        const collapsed = await waitSubflowOk(page, false)
+        expectOk('E2E-079 真實點擊收合鈕後框收合(框頭消失)', collapsed === true, JSON.stringify({ collapsed }))
     }),
 
 ]

@@ -24,6 +24,11 @@
  *    第 2 層連線容器 z 20002; 第 0 層節點之 zIndex 逾界亦不夾值; §17.1 代理連線(step)亦避障。
  * S8 變異檢查補案(2026-12-10): §17.2 水平遠距之查找量、與查詢範圍不相交之障礙不被逐一判定、連線所在之層無障礙時不拋錯;
  *    §17.6 bezier 以該連線之 curvature 判定上移。
+ * S9 §17.12(Gitea #326): routeScene 之 obstacleRects(節點類障礙之矩形覆寫)與 lift:false(不上移)各自生效;
+ *    兩者並用時, 未穿過收合矩形之 step 不入 routes(同收合時)、無上移、connsByLayer 為輸入本身; 端點仍接在框之外框;
+ *    未給時逐項同先前(§17.8 末項)。
+ * W9 §17.12 元件: opt.nodesSubflowFrameCoversConns 為 true 時展開 A 不使 cXYb 上移、cXY 之路徑與收合時逐字相同;
+ *    false(與未給)同 W4; 執行期改值即重算。
  */
 import { mount } from '@vue/test-utils'
 import WFlowVue from '../src/components/WFlowVue.vue'
@@ -33,6 +38,7 @@ import { calculateStepPoints } from '../src/js/stepRouting.mjs'
 import { getStepPath, getPathPolyline } from '../src/js/edgePath.mjs'
 import { polylineCrossesRect, growRect } from '../src/js/rect.mjs'
 import { resolveConnEndpoints } from '../src/js/geometry.mjs'
+import { IdMap } from '../src/js/elementId.mjs'
 
 //本輪新增之模組以動態匯入取得: 修正前之複本(無此二模組)上, 只有用到者之案失敗, 元件層之案(W 段)照跑而以斷言轉紅(先紅後綠之對照)
 let routeScene
@@ -427,6 +433,112 @@ describe('S8 變異檢查補案(2026-12-10): §17.2 場景之障礙查找、§17
     })
 })
 
+describe('S9 框身遮住較低層之連線之輸入(§17.12)', () => {
+    //a → b 之間有展開之框 P: 畫面上之節點 376 × 128(框之尺寸), 收合時 100 × 40; 框身之圖層 1(其內容所在之層)
+    const A = N('a', 0, 260, 100, 40)
+    const B = N('b', 800, 260, 100, 40)
+    const FP = N('P', 300, 200, 376, 128)
+    const frameRect = R(300, 200, 376, 128)
+    const collapsed = R(300, 200, 100, 40)
+    const frames = () => new Map([['P', { layer: 1, x: 300, y: 200, width: 376, height: 128 }]])
+    //c1: step 無轉折點, 預設路徑 y 280 穿過框(y 200..328)而不穿過收合矩形(y 200..240); c2: 有轉折點(框內)之直線
+    const c1 = () => C('c1', 'a', 'b')
+    const c2 = () => C('c2', 'a', 'b', { type: 'straight', points: [[400, 300]] })
+    const ovr = () => new IdMap([['P', collapsed]])
+    const run = (extra, more) => {
+        const layers = [[c1(), c2(), ...(more || [])], []]
+        return { layers, r: routeScene({ layers, nodes: [A, B, FP], frames: frames(), ...(extra || {}) }) }
+    }
+    test('前提: c1 之預設路徑穿過框而不穿過收合矩形; c2 之轉折點路徑穿過框', () => {
+        const poly = basePoly(c1(), A, B)
+        expect(polylineCrossesRect(poly, frameRect)).toBe(true)
+        expect(polylineCrossesRect(poly, collapsed)).toBe(false)
+        expect(polylineCrossesRect([P(100, 280), P(400, 300), P(800, 280)], frameRect)).toBe(true)
+    })
+    test('未給(預設 false 之組裝): c1 繞開框之矩形, c2 上移至框之圖層(§17.12 表 ①② false 欄)', () => {
+        const { r } = run()
+        expect(r.routes.has('c1')).toBe(true)
+        expect(polylineCrossesRect(r.routes.get('c1').points, frameRect)).toBe(false)
+        expect(r.lifted.get('c2')).toBe(1)
+        expect(r.lifted.has('c1')).toBe(false)
+        expect(r.connsByLayer[1].map(c => c.id)).toEqual(['c2'])
+    })
+    test('true 之組裝(obstacleRects + lift:false): c1 不入 routes(同收合時之場景), 無上移, connsByLayer 為輸入本身(§17.12 表 ①②)', () => {
+        const { layers, r } = run({ obstacleRects: ovr(), lift: false })
+        //收合時之場景: P 為 100 × 40 之節點, 無展開之框
+        const rc = routeScene({ layers: [[c1(), c2()], []], nodes: [A, B, N('P', 300, 200, 100, 40)] })
+        expect(rc.routes.has('c1')).toBe(false) //前提: 收合時 c1 照預設路徑
+        expect(r.routes.has('c1')).toBe(false)
+        expect([...r.routes.keys()]).toEqual([...rc.routes.keys()])
+        expect(r.lifted.size).toBe(0)
+        expect(r.stats.lifted).toBe(0)
+        expect(r.connsByLayer).toBe(layers)
+    })
+    test('只給 obstacleRects: 障礙改為收合矩形(c1 不改道), 上移照舊(c2 上移; 兩輸入各自獨立)', () => {
+        const { r } = run({ obstacleRects: ovr() })
+        expect(r.routes.has('c1')).toBe(false)
+        expect(r.lifted.get('c2')).toBe(1)
+        //c1 未改道而其預設路徑穿過框 → 上移(上移之判定以框之矩形, 不受 obstacleRects 影響)
+        expect(r.lifted.get('c1')).toBe(1)
+    })
+    test('只給 lift:false: c1 仍繞開框之矩形, 無任何上移', () => {
+        const { layers, r } = run({ lift: false })
+        expect(r.routes.has('c1')).toBe(true)
+        expect(polylineCrossesRect(r.routes.get('c1').points, frameRect)).toBe(false)
+        expect(r.lifted.size).toBe(0)
+        expect(r.connsByLayer).toBe(layers)
+    })
+    test('obstacleRects 之覆寫矩形確為障礙: 穿過覆寫矩形之 step 改道繞開它', () => {
+        //覆寫為 (300, 260, 100, 40): 落在 y 280 之上, c1 須改道
+        const { r } = run({ obstacleRects: new IdMap([['P', R(300, 260, 100, 40)]]), lift: false })
+        expect(r.routes.has('c1')).toBe(true)
+        expect(polylineCrossesRect(r.routes.get('c1').points, R(300, 260, 100, 40))).toBe(false)
+        //其路徑仍穿過框之矩形(障礙只有覆寫之矩形)
+        expect(polylineCrossesRect(r.routes.get('c1').points, frameRect)).toBe(true)
+    })
+    test('端點為框之連線仍接在框之外框(§17.12 表 ③; obstacleRects 不改端點)', () => {
+        //c3: P → b, 中間之 m 迫使改道, 以 route 之兩端觀察端點
+        const M = N('m', 720, 230, 40, 100)
+        const c3 = C('c3', 'P', 'b')
+        const layers = [[c3], []]
+        const r = routeScene({ layers, nodes: [A, B, FP, M], frames: frames(), obstacleRects: ovr(), lift: false })
+        const rt = r.routes.get('c3')
+        expect(rt).toBeTruthy()
+        expect([rt.sourceX, rt.sourceY]).toEqual([676, 264]) //框之右緣中點(300 + 376, 200 + 128 / 2)
+        expect([rt.targetX, rt.targetY]).toEqual([800, 280])
+    })
+    //§17.8 末項「false(含未給)時 routes、lifted、connsByLayer 與 1.1.77 逐項相同」: golden 以 1.1.77(版控 HEAD 781dd7a)之 routeScene 對同一場景算出後寫死
+    //(s9 = 本 describe 之場景; mix = 端點為框之 c3、穿過框之 smoothstep c4 與 bezier c5、框內之 c6, 另有障礙 m)
+    test('未給二輸入: 與 1.1.77 之 routeScene 之輸出逐項相同(golden)', () => {
+        const G = {
+            s9: { routes: [['c1', { sourceX: 100, sourceY: 280, targetX: 800, targetY: 280, points: [P(100, 280), P(288, 280), P(288, 340), P(776, 340), P(776, 280), P(800, 280)] }]], lifted: [['c2', 1]], layers: [['c1'], ['c2']] },
+            mix: {
+                routes: [
+                    ['c3', { sourceX: 676, sourceY: 264, targetX: 800, targetY: 280, points: [P(676, 264), P(708, 264), P(708, 218), P(776, 218), P(776, 280), P(800, 280)] }],
+                    ['c4', { sourceX: 100, sourceY: 280, targetX: 800, targetY: 280, points: [P(100, 280), P(288, 280), P(288, 342), P(776, 342), P(776, 280), P(800, 280)] }],
+                ],
+                lifted: [['c5', 1]],
+                layers: [['c3', 'c4'], ['c6', 'c5']],
+            },
+        }
+        const ser = (r) => ({ routes: [...r.routes.entries()], lifted: [...r.lifted.entries()], layers: r.connsByLayer.map(l => l.map(c => c.id)) })
+        expect(ser(run().r)).toEqual(G.s9)
+        const mix = routeScene({
+            layers: [[C('c3', 'P', 'b'), C('c4', 'a', 'b', { type: 'smoothstep' }), C('c5', 'a', 'b', { type: 'bezier', curvature: 0.5 })], [C('c6', 'i1', 'i2')]],
+            nodes: [A, B, FP, N('m', 720, 230, 40, 100), N('i1', 320, 260, 60, 30), N('i2', 560, 260, 60, 30)],
+            frames: frames(),
+        })
+        expect(ser(mix)).toEqual(G.mix)
+    })
+    test('未給二輸入與給 undefined 逐項相同(§17.8 末項)', () => {
+        const a = run().r
+        const b = run({ obstacleRects: undefined, lift: undefined }).r
+        expect([...b.routes.entries()]).toEqual([...a.routes.entries()])
+        expect([...b.lifted.entries()]).toEqual([...a.lifted.entries()])
+        expect(b.connsByLayer.map(l => l.map(c => c.id))).toEqual(a.connsByLayer.map(l => l.map(c => c.id)))
+    })
+})
+
 // ---- 元件(WFlowVue) ----
 const tick = async (w, n = 2) => {
     for (let i = 0; i < n; i++) await w.vm.$nextTick()
@@ -794,6 +906,82 @@ describe('W6 有階層而無改道且無上移(§17.8)', () => {
         expect(w.vm.sceneRouting.routes.size).toBe(0)
         expect(w.vm.sceneRouting.connsByLayer).toBe(s.connsByLayer)
         expect(w.vm.edgeConns0).toBe(s.connsByLayer[0])
+        w.destroy()
+    })
+})
+
+describe('W9 opt.nodesSubflowFrameCoversConns(§17.12)', () => {
+    const svgOf = (w, id) => w.find(`.vue-flow__edge[data-id="${id}"]`).element.closest('svg.vue-flow__edges')
+    test('true: 展開 A 後 cXYb 不上移(留在第 0 層之容器)、無任何上移; cXY 之路徑與收合時逐字相同; 各層陣列為場景之陣列本身', async () => {
+        const w = mountFlow({ ...hostFlow(), nodesSubflowFrameCoversConns: true })
+        await tick(w, 3)
+        const d0 = pathOf(w, 'cXY')
+        const v0 = visibleOf(w, 'cXY')
+        expect(w.vm.expandSubflow('A')).toBe(true)
+        await tick(w, 3)
+        //前提: 展開之框 x 300..656、y 110..238 蓋住 cXYb 之直線段(y 140)與 cXY 之收合時路徑
+        const f = w.vm.subflowScene.frames.get('A')
+        expect([f.x, f.y, f.width, f.height]).toEqual([300, 110, 356, 128])
+        expect(svgOf(w, 'cXYb').style.zIndex).toBe('')
+        expect(svgOf(w, 'cA').style.zIndex).toBe('10002') //框內之連線照舊在框之圖層
+        expect(w.vm.sceneRouting.lifted.size).toBe(0)
+        expect(pathOf(w, 'cXY')).toBe(d0)
+        expect(visibleOf(w, 'cXY')).toBe(v0)
+        const s = w.vm.subflowScene
+        expect(w.vm.sceneRouting.connsByLayer).toBe(s.connsByLayer)
+        expect(w.vm.edgeConns0).toBe(s.connsByLayer[0])
+        w.destroy()
+    })
+    //§17.12 表 ①: 收合時之矩形之寬高 = 量測 > 宣告; 量測(200 × 100)與宣告(100 × 40)不同時以量測為障礙
+    test('true: 收合時之量測尺寸與宣告不同時, 展開後之障礙為量測之矩形(cXY 繞開之, 路徑與收合時逐字相同)', async () => {
+        const run = async (measure) => {
+            const w = mountFlow({ ...hostFlow(), nodesSubflowFrameCoversConns: true })
+            await tick(w, 3)
+            if (measure) w.vm.onNodeDimensions({ nodeId: 'A', width: 200, height: 100 })
+            await tick(w, 3)
+            const d0 = pathOf(w, 'cXY')
+            expect(w.vm.expandSubflow('A')).toBe(true)
+            await tick(w, 3)
+            const d1 = pathOf(w, 'cXY')
+            w.destroy()
+            return { d0, d1 }
+        }
+        const m = await run(true)
+        const n = await run(false)
+        expect(m.d1).toBe(m.d0)
+        expect(crossesOrtho(ptsOfD(m.d1), R(300, 110, 200, 100))).toBe(false)
+        //前提: 以宣告尺寸為障礙之路徑會穿過量測之矩形(兩者可分)
+        expect(n.d1).toBe(n.d0)
+        expect(crossesOrtho(ptsOfD(n.d1), R(300, 110, 200, 100))).toBe(true)
+    })
+    test('false 與未給: 同 W4(cXYb 上移至第 1 層、cXY 繞開框)', async () => {
+        for (const extra of [{}, { nodesSubflowFrameCoversConns: false }]) {
+            const w = mountFlow({ ...hostFlow(), ...extra })
+            await tick(w, 3)
+            const d0 = pathOf(w, 'cXY')
+            w.vm.expandSubflow('A')
+            await tick(w, 3)
+            expect(svgOf(w, 'cXYb').style.zIndex).toBe('10002')
+            expect(w.vm.sceneRouting.lifted.get('cXYb')).toBe(1)
+            expect(pathOf(w, 'cXY')).not.toBe(d0)
+            expect(crossesOrtho(ptsOfD(pathOf(w, 'cXY')), R(300, 110, 356, 128))).toBe(false)
+            w.destroy()
+        }
+    })
+    test('執行期改值即重算(不需重新掛載)', async () => {
+        const opt = { ...hostFlow(), nodesSubflowFrameCoversConns: false }
+        const w = mountFlow(opt)
+        await tick(w, 3)
+        w.vm.expandSubflow('A')
+        await tick(w, 3)
+        expect(w.vm.sceneRouting.lifted.get('cXYb')).toBe(1)
+        opt.nodesSubflowFrameCoversConns = true
+        await tick(w, 3)
+        expect(w.vm.sceneRouting.lifted.size).toBe(0)
+        expect(svgOf(w, 'cXYb').style.zIndex).toBe('')
+        opt.nodesSubflowFrameCoversConns = false
+        await tick(w, 3)
+        expect(svgOf(w, 'cXYb').style.zIndex).toBe('10002')
         w.destroy()
     })
 })
