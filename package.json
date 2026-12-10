@@ -1,10 +1,10 @@
 {
   "name": "w-flow-vue",
-  "version": "1.1.78",
+  "version": "1.1.79",
   "description": "可拖曳連線與編輯節點之互動式流程圖Vue2元件",
   "main": "dist/w-flow-vue.umd.js",
   "dependencies": {
-    "w-component-vue": "^2.5.97",
+    "w-component-vue": "^2.5.98",
     "w-jsonview-tree": "^1.0.55",
     "wsemi": "^1.9.112"
   },
