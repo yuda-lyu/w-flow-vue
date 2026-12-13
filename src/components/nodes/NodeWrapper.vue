@@ -155,10 +155,10 @@ import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
 import pointerGesture from '../mixins/pointerGesture.mjs'
-import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, hasStyleRadius, omitEmptyRadius, isOuterCornerAnchor, outerCornerVars, boxSide } from '../../js/nodeStyle.mjs'
+import { nodeShape, isTriangleShape, nodeBorderRadius, nodeBorderWidth, nodeEdgeWidth, hasStyleRadius, omitEmptyRadius, isOuterCornerAnchor, outerCornerVars, boxSide } from '../../js/nodeStyle.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
-import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT, CORNER_BUTTON } from '../../js/subflowScene.mjs'
+import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT, CORNER_BUTTON, hostNodeZ } from '../../js/subflowScene.mjs'
 import { isNodeCorner } from '../../js/popupPolicy.mjs'
 
 export default {
@@ -379,7 +379,7 @@ export default {
                 : {}
             const style = {
                 transform: `translate(${px}px, ${py}px)`,
-                zIndex: n.zIndex || 0,
+                zIndex: hostNodeZ(n),
                 // Nodes with an explicit width wrap long names instead of
                 // overflowing (base CSS is nowrap); per-node style can override.
                 ...(w ? { whiteSpace: 'pre-line' } : {}),
@@ -389,12 +389,15 @@ export default {
                 ...cornerVars,
                 ...(radius !== null ? omitEmptyRadius(n.style) : (n.style || {})),
             }
+            //疊序單一解讀(subflowScene.hostNodeZ): 宿主之 style.zIndex / z-index 亦經同一判準, 與場景之疊序、被框蓋住之判定同值
+            style.zIndex = hostNodeZ(n)
+            delete style['z-index']
             if (w) style.width = typeof w === 'number' ? `${w}px` : w
             if (h) style.height = typeof h === 'number' ? `${h}px` : h
             //外框色/寬亦以 CSS 變數供選取態使用(選取態外框加粗 1px: 矩形以 box-shadow ring 外加, 不改 border 以免 padding box 位移使把手漂移;
             //SVG 形狀以 stroke-width 加 1px)
             let eColor = n.edgeColor || d.edgeColor
-            let eWidth = n.edgeWidth !== undefined ? n.edgeWidth : d.edgeWidth
+            let eWidth = nodeEdgeWidth(n, d) //nodeStyle.nodeEdgeWidth: 無效值落回下一層, 與把手外推(nodeBorderWidth)同值
             if (eColor) style['--vf-node-edge'] = eColor
             style['--vf-node-ew'] = (eWidth !== undefined ? eWidth : 1) + 'px'
             if (!this.isSvgShape) {

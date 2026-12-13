@@ -1,11 +1,13 @@
 /**
  * resolveOpt.mjs(opt 解析單一來源)契約:
- * O1 每個 OPT_SPEC 鍵三態: 未給 → 預設; 明確合法值 → 採用; 非法/空值 → 依 kind 回退(defined 只回退 undefined; truthy 回退 falsy;
- *    enum 回退非枚舉; nonneg 回退負數/非數; notFalse 只有 false 關閉; fn 非函式為 null; text 非字串或空字串回退)。
+ * O1 每個 OPT_SPEC 鍵三態: 未給 → 預設; 明確合法值 → 採用; 非法/空值 → 依 kind 回退預設(讀取一律經 wsemi getOptReader,
+ *    無效值落回預設、不拋錯, 輸入參數之檢測機制 K3): bool 只認布林; num 為有效數字(isenum: 有限數或十進位數字字串, '0x10' 無效)
+ *    且依鍵之下界(> 0 或 >= 0); enum 回退非枚舉; notFalse 只有 false 關閉; fn 非函式為 null; text 非字串或空字串回退。
  *    (設定彈窗之 74 個文字鍵另見 unit-settings-texts)
  * O2 群組: resolveDefNode / resolveDefConn 逐欄回退 NODE_DEFAULTS / CONN_DEFAULTS(edgeWidth 0 合法)。
  * O3 pickMenuOpt 原樣透傳(不套預設, 預設在 Controls.menuDef)。
  * O4 WFlowVue 之 computed 名稱 = OPT_SPEC 鍵名(optComputeds 展開), 值與 resolveOptValue 一致。
+ * (讀取規則之逐鍵契約見 unit-opt-reading: 自有屬性、一般物件、數字字串、非十進位、各 kind 之無效值)
  */
 import { mount } from '@vue/test-utils'
 import WFlowVue from '../src/components/WFlowVue.vue'
@@ -26,8 +28,8 @@ describe('O1 每鍵三態', () => {
     })
     test('明確值採用; 依 kind 回退', () => {
         expect(resolveOptValue({ nodesDraggable: false }, 'nodesDraggable')).toBe(false)
-        expect(resolveOptValue({ nodesDraggable: null }, 'nodesDraggable')).toBeNull() //defined: 只回退 undefined
-        expect(resolveOptValue({ width: 0 }, 'widthInp')).toBe(800) //truthy: 0 回退
+        expect(resolveOptValue({ nodesDraggable: null }, 'nodesDraggable')).toBe(true) //bool: null 視為未給, 取預設(原 defined 會回傳 null)
+        expect(resolveOptValue({ width: 0 }, 'widthInp')).toBe(800) //num(> 0): 0 回退
         expect(resolveOptValue({ width: 300 }, 'widthInp')).toBe(300)
         expect(resolveOptValue({ nodesSettingsTrigger: 'hover' }, 'nodesSettingsTrigger')).toBe('hover')
         expect(resolveOptValue({ nodesSettingsTrigger: 'bogus' }, 'nodesSettingsTrigger')).toBe('dblclick')

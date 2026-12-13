@@ -186,7 +186,17 @@ export function cleanGroupNodeIds(groups, deletedNodeIds) {
 /**
  * 深複製快照(與內部狀態脫鉤): 事件為歷史紀錄, 不得因後續畫布變動而失真, 亦防宿主改動事件物件汙染內部。
  * 採 JSON 往返(與 getFlowData 同策略): 函式/undefined 欄位不保留。
+ * 資料含循環參照或 BigInt 時 JSON 往返會拋錯(原訊息只說「Converting circular structure」, 看不出是哪個方法、哪份資料):
+ * 改拋明確之訊息, 指出是哪個方法(what)複製哪份資料失敗與原因; 訊息為固定詞彙, 不含資料內容或原錯誤之文字。
+ * @param {*} v 欲複製之資料
+ * @param {string} [what] 呼叫之方法或事件名(出現於錯誤訊息; 未給為 'snapshotDeep')
  */
-export function snapshotDeep(v) {
-    return JSON.parse(JSON.stringify(v))
+export function snapshotDeep(v, what) {
+    try {
+        return JSON.parse(JSON.stringify(v))
+    }
+    catch (err) {
+        const w = (typeof what === 'string' && what !== '') ? what : 'snapshotDeep'
+        throw new Error(`${w}: cannot copy the data as JSON (it contains a circular reference or a BigInt); remove it from nodes / conns before calling`)
+    }
 }

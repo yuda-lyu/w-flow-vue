@@ -18,6 +18,7 @@
  *
  * 回退: 非字串或空字串 → 預設; 純空白字串照收(與工具列 tooltip 同規則)。
  */
+import isestr from 'wsemi/src/isestr.mjs'
 import { NODE_SETTING_GROUPS, CONN_SETTING_GROUPS } from './settingsGroups.mjs'
 import { SHAPES } from './nodeStyle.mjs'
 import { SIDES } from './anchorPolicy.mjs'
@@ -170,17 +171,13 @@ export function settingsTextProps(kind) {
     return r
 }
 
-function isText(v) {
-    return typeof v === 'string' && v !== ''
-}
-
-/** 解析表單文字: 自 src(表單實例或任一物件)逐 prop 取值, 非字串或空字串回退預設; 回傳新物件 */
+/** 解析表單文字: 自 src(表單實例或任一物件)逐 prop 取值, 須為非空原始字串(wsemi isestr), 否則回退預設; 回傳新物件 */
 export function resolveSettingsTexts(kind, src) {
     const defs = textsOf(kind)
     const r = {}
     for (const p of Object.keys(defs)) {
         const v = src ? src[p] : undefined
-        r[p] = isText(v) ? v : defs[p]
+        r[p] = isestr(v) ? v : defs[p]
     }
     return r
 }

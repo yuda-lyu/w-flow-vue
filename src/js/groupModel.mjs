@@ -6,6 +6,8 @@
  * 矩形一律 { x, y, w, h }, 經 rect.mjs.
  * 群組 id、nodeIds、parent 與節點 id 一律以比對鍵(§16, elementId.mjs)比對; 結果中之 id 皆為元素之原值.
  */
+import isenum from 'wsemi/src/isenum.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { bboxOf, growRect } from './rect.mjs'
 import { IdMap, IdSet, isElementId, sameId, indexOfId } from './elementId.mjs'
 
@@ -47,7 +49,6 @@ export function hasGroups(groups) {
     return Array.isArray(groups) && groups.length > 0
 }
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const noParent = (p) => p === undefined || p === null || p === ''
 
 /**
@@ -72,7 +73,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
     const seen = new IdMap()
     const order = []
     for (const g of (Array.isArray(groups) ? groups : [])) {
-        if (!isObj(g) || !isGroupId(g.id)) {
+        if (!isPlainObj(g) || !isGroupId(g.id)) { //群組須為一般物件(wsemi isPlainObj; 陣列、函數、類別實例視為無效)
             issues.invalidId = true
             continue
         }
@@ -246,9 +247,12 @@ export function groupIssueMessages(model) {
     return Object.keys(GROUP_ISSUE_MESSAGES).filter(k => model.issues[k]).map(k => GROUP_ISSUE_MESSAGES[k])
 }
 
+//字級: 須為 > 0 之有效數字(wsemi isenum: 有限數或十進位數字字串, 轉為 Number); 未給 / 0 / 負數 / 非數值 / '0x10' 皆取預設 def
+const fontSizeOf = (fontSize, def) => isenum(fontSize, { gt: 0 }) ? Number(fontSize) : def
+
 /** 標題之估算寬(無 DOM 量測; ASCII 以字級 0.56 倍、其餘以字級計) */
 export function estimateTextWidth(s, fontSize) {
-    const fs = Number(fontSize) || 12
+    const fs = fontSizeOf(fontSize, 12)
     let w = 0
     for (const ch of String(s === undefined || s === null ? '' : s)) w += (ch.codePointAt(0) <= 0xff) ? fs * 0.56 : fs
     return w
@@ -261,7 +265,7 @@ export function groupTitleLines(name) {
 
 /** 單行頁籤高與行高(字級決定) */
 export function groupTabMetrics(fontSize) {
-    const fs = Number(fontSize) || 12.5
+    const fs = fontSizeOf(fontSize, 12.5)
     return { lineHeight: Math.ceil(fs * 1.3), singleHeight: Math.max(GROUP_LAYOUT.tabMinHeight, Math.ceil(fs + 9.5)) }
 }
 

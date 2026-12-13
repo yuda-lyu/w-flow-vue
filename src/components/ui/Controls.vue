@@ -29,8 +29,14 @@
 </template>
 
 <script>
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import WGroupIconCheck from 'w-component-vue/src/components/WGroupIconCheck.vue'
 import { mdiCogOutline, mdiMagnifyPlusOutline, mdiMagnifyMinusOutline, mdiFitToPageOutline, mdiLockOutline, mdiLockOpenVariantOutline } from '@mdi/js/mdi.js'
+
+//getOptReader 之警告前綴(menu 取自 opt.menu* 各鍵, opt.debug 之警告由 resolveOpt 端之讀取負責, 此處不另出)
+const MENU_TAG = 'w-flow-vue menu'
 
 //menuDef, 選單各項之預設值, 未被opt覆寫者沿用之
 //注意: menuIconSize, menuTooltipTextColor, menuTooltipBackgroundColor原為WGroupIconCheck之預設值,
@@ -89,18 +95,19 @@ let menuDef = {
 let menuPositions = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 /**
- * 取單項設定值, 型別與menuDef同型且有效才採用, 否則回退menuDef
+ * 取單項設定值(經 wsemi getOptReader 讀取, 只讀 menu 之自有屬性), 型別與menuDef同型且有效才採用, 否則回退menuDef:
+ * 字串須非空(isestr)、布林須為布林(isbol)、數值為有效數字(isenum: 有限數或十進位數字字串, 轉為 Number)
  */
-function pickMenuValue(k, v) {
+function pickMenuValue(rd, k) {
     let d = menuDef[k]
     if (typeof d === 'string') {
-        return (typeof v === 'string' && v !== '') ? v : d
+        return rd(k, d, isestr, 'a non-empty string', JSON.stringify(d))
     }
     if (typeof d === 'boolean') {
-        return (typeof v === 'boolean') ? v : d
+        return rd(k, d, isbol, 'a boolean', String(d))
     }
     if (typeof d === 'number') {
-        return (typeof v === 'number' && isFinite(v)) ? v : d
+        return rd.num(k, d, undefined, 'a valid number')
     }
     return d
 }
@@ -116,15 +123,15 @@ export default {
     data() {
         return {
             //設定鈕展開狀態(收合時僅顯示設定鈕, 展開才顯示其餘按鈕), 比照w-threejs-vue; 初值取menu.useSetting
-            useSetting: pickMenuValue('useSetting', (this.menu || {}).useSetting),
+            useSetting: pickMenuValue(getOptReader(MENU_TAG, this.menu), 'useSetting'),
         }
     },
     computed: {
         cfg() {
-            let m = this.menu || {}
+            let rd = getOptReader(MENU_TAG, this.menu)
             let r = {}
             for (let k in menuDef) {
-                r[k] = pickMenuValue(k, m[k])
+                r[k] = pickMenuValue(rd, k)
             }
             //menuPosition另檢核列舉值
             if (menuPositions.indexOf(r.menuPosition) < 0) {

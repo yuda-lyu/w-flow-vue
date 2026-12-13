@@ -13,7 +13,7 @@
         :fill-opacity="1"
         :stroke="node.edgeColor || dn.edgeColor || '#bbb'"
         :stroke-opacity="1"
-        :stroke-width="node.edgeWidth !== undefined ? node.edgeWidth : (dn.edgeWidth !== undefined ? dn.edgeWidth : 1)"
+        :stroke-width="strokeWidth"
       />
     </svg>
     <!-- Ellipse shape SVG -->
@@ -32,7 +32,7 @@
         :fill-opacity="1"
         :stroke="node.edgeColor || dn.edgeColor || '#bbb'"
         :stroke-opacity="1"
-        :stroke-width="node.edgeWidth !== undefined ? node.edgeWidth : (dn.edgeWidth !== undefined ? dn.edgeWidth : 1)"
+        :stroke-width="strokeWidth"
       />
     </svg>
     <!-- Triangle shape SVG -->
@@ -48,14 +48,14 @@
         :fill-opacity="1"
         :stroke="node.edgeColor || dn.edgeColor || '#bbb'"
         :stroke-opacity="1"
-        :stroke-width="node.edgeWidth !== undefined ? node.edgeWidth : (dn.edgeWidth !== undefined ? dn.edgeWidth : 1)"
+        :stroke-width="strokeWidth"
       />
     </svg>
   </div>
 </template>
 
 <script>
-import { isTriangleShape } from '../../js/nodeStyle.mjs'
+import { isTriangleShape, nodeEdgeWidth } from '../../js/nodeStyle.mjs'
 import { resolveNodeSize } from '../../js/geometry.mjs'
 
 export default {
@@ -81,6 +81,11 @@ export default {
         },
         nodeH() {
             return this.faceSize.height
+        },
+        //外框寬: 與 NodeWrapper 之 CSS 外框、把手外推同取 nodeStyle.nodeEdgeWidth(無效值落回 defNode, 兩層皆無效為 1)
+        strokeWidth() {
+            const w = nodeEdgeWidth(this.node, this.dn)
+            return w === undefined ? 1 : w
         },
         isDiamond() {
             return this.shape === 'diamond'

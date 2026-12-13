@@ -140,9 +140,22 @@ describe('K2 公開方法(§15.3)', () => {
             expect(w.vm.expandGroup(bad)).toBe(false)
             expect(w.vm.collapseGroup(bad)).toBe(false)
         }
-        for (const bad of [-1, 1.5, '1', null, undefined, NaN, Infinity]) expect(w.vm.expandGroupsToLevel(bad)).toBe(false)
+        //k 須為 >= 0 之整數或十進位整數字串(wsemi iseint): 小數、負數、非十進位字串、空白、布林、陣列、物件皆回 false
+        for (const bad of [-1, 1.5, '1.5', '-1', '0x1', '', ' ', 'abc', true, [], {}, null, undefined, NaN, Infinity]) expect(w.vm.expandGroupsToLevel(bad)).toBe(false)
         expect(w.emitted('group-expand-change')).toBeFalsy()
         w.destroy()
+    })
+    test('expandGroupsToLevel 收十進位整數字串: \'1\' 與 1 同(深度 ≤ 1 者展開、> 1 者收合)', async () => {
+        const a = mountFlow(nested())
+        const b = mountFlow(nested())
+        await tick(a)
+        await tick(b)
+        expect(a.vm.expandGroupsToLevel(1)).toBe(true)
+        expect(b.vm.expandGroupsToLevel('1')).toBe(true)
+        expect(b.vm.getCollapsedGroupIds()).toEqual(a.vm.getCollapsedGroupIds())
+        expect(b.vm.getCollapsedGroupIds()).toEqual(['IN'])
+        a.destroy()
+        b.destroy()
     })
     test('收合/展開之回傳; 子群組狀態保留; 展開子群組一併展開收合中之上層; getCollapsedGroupIds 依 opt.groups 順序', async () => {
         const w = mountFlow(nested())

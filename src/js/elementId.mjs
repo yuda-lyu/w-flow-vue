@@ -3,8 +3,10 @@
  *
  * - 比對鍵: 字串為其本身, 有限數值為 String(id)(故 1 與 '1' 為同一 id); 其他值無比對鍵, 不與任何 id 相同。
  * - 以 id 為鍵之表一律用 IdMap / IdSet(以比對鍵為鍵, 迭代時交出首次寫入之原值); id 之比較一律用 sameId。
- * - effectiveElements: opt.nodes / opt.conns 之有效元素(非物件、無比對鍵、比對鍵重複者全部略過; 與順序無關)。
+ * - effectiveElements: opt.nodes / opt.conns 之有效元素(非一般物件〔wsemi isPlainObj; 陣列、函數、類別實例等〕、無比對鍵、比對鍵重複者全部略過; 與順序無關)。
  */
+
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 
 /**
  * 比對鍵: 字串回其本身, 有限數值回 String(id), 其他回 null(無比對鍵)
@@ -176,16 +178,14 @@ export function uniqIds(arr) {
     return out
 }
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-
 /**
- * 是否為 id 與之相同之元素(物件且 id 以比對鍵相同; 與 effectiveElements 同一判準)
+ * 是否為 id 與之相同之元素(一般物件(wsemi isPlainObj: 排除陣列、函數、類別實例、Date 等)且 id 以比對鍵相同; 與 effectiveElements 同一判準)
  * @param {*} el
  * @param {*} id
  * @returns {boolean}
  */
 export function hasId(el, id) {
-    return isObj(el) && sameId(el.id, id)
+    return isPlainObj(el) && sameId(el.id, id)
 }
 
 /**
@@ -199,7 +199,7 @@ export function effectiveElements(list) {
     const count = new Map()
     let skipped = false
     for (const it of list) {
-        const k = isObj(it) ? idKey(it.id) : null
+        const k = isPlainObj(it) ? idKey(it.id) : null
         if (k === null) {
             skipped = true
             continue
@@ -214,7 +214,7 @@ export function effectiveElements(list) {
     }
     if (!skipped) return { list, skipped: false }
     return {
-        list: list.filter(it => isObj(it) && count.get(idKey(it.id)) === 1),
+        list: list.filter(it => isPlainObj(it) && count.get(idKey(it.id)) === 1),
         skipped: true,
     }
 }
@@ -227,7 +227,7 @@ export function effectiveElements(list) {
 export function indexById(list) {
     const m = new IdMap()
     for (const it of (Array.isArray(list) ? list : [])) {
-        if (isObj(it) && isElementId(it.id) && !m.has(it.id)) m.set(it.id, it)
+        if (isPlainObj(it) && isElementId(it.id) && !m.has(it.id)) m.set(it.id, it)
     }
     return m
 }

@@ -203,10 +203,21 @@ export function isSvgShape(node, defNode) {
  */
 export function nodeBorderWidth(node, defNode) {
     if (isSvgShape(node, defNode)) return 0
+    const w = nodeEdgeWidth(node, defNode)
+    return w === undefined ? 1 : w
+}
+
+/**
+ * 節點外框寬之有效值(單一來源): node.edgeWidth → defNode.edgeWidth, 各層以 isenum 檢測(有限且 >= 0 之數字或十進位數字字串, 轉為 Number;
+ * null / '' / true / 'abc' / '0x10' / 負數皆視為未給, 落回下一層); 兩層皆未給回 undefined(呼叫端自訂, nodeBorderWidth 回 1, 容器 CSS 不寫 borderWidth)。
+ * NodeWrapper 之 CSS borderWidth 與把手外推(nodeBorderWidth)同取此值, 兩者不會因無效值分家。
+ */
+export function nodeEdgeWidth(node, defNode) {
+    const n = node || {}
     const d = defNode || {}
-    if (node && node.edgeWidth !== undefined) return Number(node.edgeWidth) || 0
-    if (d.edgeWidth !== undefined) return Number(d.edgeWidth) || 0
-    return 1
+    if (isenum(n.edgeWidth, { min: 0 })) return Number(n.edgeWidth)
+    if (isenum(d.edgeWidth, { min: 0 })) return Number(d.edgeWidth)
+    return undefined
 }
 
 /**
@@ -230,7 +241,7 @@ export function handleStyleVars(defNode) {
  */
 export function handlePlacementStyle(shape, side, nodeBorder) {
     const f = sideAnchorFraction(shape, side)
-    const b = Number(nodeBorder) || 0
+    const b = isenum(nodeBorder, { min: 0 }) ? Number(nodeBorder) : 0 //外框寬: 無效(未給 / 非數值 / 負數)以 0 計
     const px = (v) => `${(v * 100).toFixed(4).replace(/\.?0+$/, '')}%`
     const shift = (v) => (v === 0 ? -b : (v === 1 ? b : 0))
     const left = shift(f.fx) ? `calc(${px(f.fx)} + ${shift(f.fx)}px)` : px(f.fx)

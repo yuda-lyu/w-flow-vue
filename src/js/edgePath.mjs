@@ -2,13 +2,15 @@
  * Edge path generators for different edge types.
  */
 
+import isenum from 'wsemi/src/isenum.mjs'
 import { calculateStepPoints } from './stepRouting.mjs'
 import { CONN_DEFAULTS } from './defaults.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
 
 /**
- * 轉折點嚴格解析(runtime domain parser): [[x,y],...] 或 [{x,y},...] → [{x,y},...];
- * 任一點非有限數即整批無效回 null(呼叫端回退自動路由)。
+ * 轉折點嚴格解析(runtime domain parser, 全專案唯一實作): [[x,y],...] 或 [{x,y},...] → [{x,y},...];
+ * 每個座標以 wsemi isenum 檢測(有限數或十進位數字字串, 轉為 Number; null / '' / true / [] / '0x10' 皆無效),
+ * 任一點之任一座標無效即整批無效回 null(呼叫端回退自動路由)。
  * 表單之草稿容錯解析另在 ConnSettingsForm.draftWaypoints(語義不同, 不共用)。
  */
 export function parseWaypoints(points) {
@@ -18,13 +20,13 @@ export function parseWaypoints(points) {
         let x = null
         let y = null
         if (Array.isArray(p) && p.length >= 2) {
-            x = Number(p[0]); y = Number(p[1])
+            x = p[0]; y = p[1]
         }
         else if (p && typeof p === 'object') {
-            x = Number(p.x); y = Number(p.y)
+            x = p.x; y = p.y
         }
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-        pts.push({ x, y })
+        if (!isenum(x) || !isenum(y)) return null
+        pts.push({ x: Number(x), y: Number(y) })
     }
     return pts
 }
@@ -194,12 +196,12 @@ function getControlOffset(distance, position) {
 }
 
 /**
- * 箭頭段取直之位移: 該端沿外向法線退出 len(px); 0、非數值、負值或方位無法向量者回 null(不取直)
+ * 箭頭段取直之位移: 該端沿外向法線退出 len(px); len 須為 > 0 之有效數字(wsemi isenum: 有限數或十進位數字字串, 轉為 Number);
+ * 0、負值、非數值(true / '' / [] / '0x10')或方位無法向量者回 null(不取直)
  */
 function straightOffset(len, position) {
-    const n = Number(len)
-    if (!Number.isFinite(n) || n <= 0) return null
-    const o = getControlOffset(n, position)
+    if (!isenum(len, { gt: 0 })) return null
+    const o = getControlOffset(Number(len), position)
     return (o.x === 0 && o.y === 0) ? null : o
 }
 

@@ -87,25 +87,3 @@ export function computeEdgeClasses(conn, defConn, state) {
         },
     ]
 }
-
-/**
- * 轉折點嚴格解析(runtime domain parser): [[x,y],...] 或 [{x,y},...] → [{x,y},...];
- * 任一點非有限數即整批無效回 null(呼叫端回退自動路由)。表單之草稿容錯解析另在 ConnSettingsForm(draft parser), 語義不同不共用。
- */
-export function parseWaypoints(points) {
-    if (!Array.isArray(points) || points.length === 0) return null
-    const pts = []
-    for (const p of points) {
-        let x = null
-        let y = null
-        if (Array.isArray(p) && p.length >= 2) {
-            x = Number(p[0]); y = Number(p[1])
-        }
-        else if (p && typeof p === 'object') {
-            x = Number(p.x); y = Number(p.y)
-        }
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return null
-        pts.push({ x, y })
-    }
-    return pts
-}

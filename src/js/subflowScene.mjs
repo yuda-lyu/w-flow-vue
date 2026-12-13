@@ -7,6 +7,7 @@
  * - 圖層: 展開之框依深度優先之次序各為一層(k ≥ 1), 後者蓋前者; 框內之節點與連線與其框同層。
  * - 建立為 O(N + E)(另加被覆蓋判定之 O(N × 展開之框數))。
  */
+import isenum from 'wsemi/src/isenum.mjs'
 import { bboxOf, rectContains } from './rect.mjs'
 import { IdMap, IdSet, sameId, idKey } from './elementId.mjs'
 import { NODE_CORNERS } from './defaults.mjs'
@@ -79,6 +80,9 @@ export function subflowLayerZ(layer, part) {
     return k * SUBFLOW_LAYER_Z.step + (typeof off === 'number' && part !== 'step' ? off : 0)
 }
 
+/** 宿主給之節點 zIndex(node.zIndex 或 node.style.zIndex)之數值: 有效數字(wsemi isenum: 有限數或十進位數字字串)轉為 Number, 其餘(未給 / null / '' / 'auto' / '0x10')當 0 */
+const ownZNumber = (z) => isenum(z) ? Number(z) : 0
+
 /**
  * 圖層中之節點之 z-index: 基準 + 節點自己之 zIndex(夾在 −node ～ step − node − 1, 不低於框身、不越入上一層)
  * @param {number} base 該層節點之基準(subflowLayerZ(k, 'node'))
@@ -86,8 +90,7 @@ export function subflowLayerZ(layer, part) {
  * @returns {number}
  */
 export function subflowNodeZ(base, zIndex) {
-    const z0 = Number(zIndex)
-    const own = isFinite(z0) ? z0 : 0
+    const own = ownZNumber(zIndex)
     const lo = -SUBFLOW_LAYER_Z.node
     const hi = SUBFLOW_LAYER_Z.step - SUBFLOW_LAYER_Z.node - 1
     return base + Math.min(hi, Math.max(lo, own))
@@ -349,6 +352,14 @@ function ownZ(n) {
     return n.zIndex
 }
 
+/**
+ * 節點之疊序數值(單一解讀): node.style.zIndex(或 z-index)優先, 否則 node.zIndex; 有效數字轉為 Number, 其餘當 0。
+ * 場景之疊序(subflowNodeZ、被框蓋住之判定)與 NodeWrapper 寫入 CSS 之 z-index 同取此值
+ */
+export function hostNodeZ(n) {
+    return ownZNumber(ownZ(n || {}))
+}
+
 function shiftPoints(points, dx, dy, sign) {
     if (!Array.isArray(points)) return undefined
     const r = []
@@ -356,9 +367,10 @@ function shiftPoints(points, dx, dy, sign) {
         const isArr = Array.isArray(p)
         const px = isArr ? p[0] : (p && p.x)
         const py = isArr ? p[1] : (p && p.y)
-        if (typeof px !== 'number' || typeof py !== 'number' || !isFinite(px) || !isFinite(py)) return undefined
-        const nx = px + sign * dx
-        const ny = py + sign * dy
+        //座標為有效數字(wsemi isenum: 有限數或十進位數字字串; 與頂層連線之 parseWaypoints 同一判準), 轉為 Number 後平移
+        if (!isenum(px) || !isenum(py)) return undefined
+        const nx = Number(px) + sign * dx
+        const ny = Number(py) + sign * dy
         r.push(isArr ? [nx, ny] : { ...p, x: nx, y: ny })
     }
     return r
@@ -494,8 +506,7 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
         if (f) return subflowLayerZ(f.layer, 'body')
         const v = viewById.get(id)
         if (layerOf.get(id) > 0) return v.zIndex
-        const z = Number(ownZ(v))
-        return isFinite(z) ? z : 0
+        return ownZNumber(ownZ(v))
     }
     const covered = new IdSet()
     const frameList = [...frames.entries()]

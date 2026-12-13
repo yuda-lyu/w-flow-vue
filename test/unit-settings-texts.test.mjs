@@ -248,7 +248,8 @@ describe('X6 誤用偵測(collectOptIssues)', () => {
     test('不讀取資料鍵之值(警告之 computed 不得依賴到 nodes / conns)', () => {
         const read = []
         const opt = { nodesSettingsTextLabelName: '名稱' }
-        for (const k of ['nodes', 'conns', 'width']) {
+        //locked: 不在 OPT_SPEC 之一般鍵(元件另讀), 與資料鍵同樣不得被告知檢查讀取(width 已有規格而須檢查, 不再列此)
+        for (const k of ['nodes', 'conns', 'locked']) {
             Object.defineProperty(opt, k, {
                 enumerable: true,
                 get() {

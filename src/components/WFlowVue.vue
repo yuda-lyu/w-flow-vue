@@ -218,7 +218,7 @@ import { assessConnection } from '../js/connectPolicy.mjs'
 import { findHandleElAt, describeHandleEndpoint, setHandleConnectStatus, setHandleConnectRole, setDomFlag } from '../js/handleDom.mjs'
 import { isSide, oppositeSide, SOURCE_FALLBACK, TARGET_FALLBACK } from '../js/anchorPolicy.mjs'
 import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defaults.mjs'
-import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues } from '../js/resolveOpt.mjs'
+import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues, readDataKey } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
 import { previewDelete, applyDelete, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
 import { IdMap, IdSet, idKey, isElementId, sameId, hasId, includesId, indexOfId, uniqIds, effectiveElements, indexById, idTable } from '../js/elementId.mjs'
@@ -230,6 +230,9 @@ import GroupLayer from './canvas/GroupLayer.vue'
 import { rectContains, bboxOf } from '../js/rect.mjs'
 import getOptReader from 'wsemi/src/getOptReader.mjs'
 import isenum from 'wsemi/src/isenum.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
 
 //各實例最近一次於非拖曳中算得之繞線結果(拖曳中沿用, §17.7); 不放 data, 不觸發重繪
 const routingAtRest = new WeakMap()
@@ -278,12 +281,20 @@ function routeSceneOf(vm) {
  *
  * All configuration is passed via the `opt` prop object.
  *
+ * Reading rules (every key below): `opt` must be a plain object (an array, function or class instance reads as empty) and only its
+ * own properties are read. A key that is missing (undefined / null), has the wrong type, or is outside its range falls back to its
+ * default listed below; nothing is thrown, and each such key is reported once per instance with console.warn (the message never
+ * contains the value, and `opt.fitViewPadding` falls back per side without a warning; with `opt.debug: true`, `opt.funLog` or
+ * console.warn also receives one line per invalid key). A numeric key
+ * takes a number or a decimal numeric string (`'2'`, `' 2 '`, `'1e1'`; not `'0x10'`, `'Infinity'` or `''`) and the value used is
+ * a Number. A boolean key takes `true` / `false` only (`0`, `1`, `'true'` and `null` are invalid). See Breaking changes in the README.
+ *
  * @prop {Object} opt
  *
  * ─── Canvas ────────────────────────────────────────────────────────────
- * @prop {number}   [opt.width=800]                       Canvas width (px). Changing it after init keeps the content at the old canvas
+ * @prop {number}   [opt.width=800]                       Canvas width (px, > 0). Changing it after init keeps the content at the old canvas
  *   center at the new center (zoom unchanged) and emits 'resize' — see @event resize.
- * @prop {number}   [opt.height=600]                      Canvas height (px). Same resize behavior as opt.width.
+ * @prop {number}   [opt.height=600]                      Canvas height (px, > 0). Same resize behavior as opt.width.
  * @prop {Array}    [opt.nodes=[]]                        Node data array. Appearance fields include node.borderRadius (px; see
  *   opt.defNodeBorderRadius), node.outerCornerAnchor (see opt.defNodeOuterCornerAnchor) and node.style (CSS object applied to the node root).
  * @prop {Array}    [opt.conns=[]]                        Connection data array. Path fields include conn.markerStraight (see opt.defConnMarkerStraight)
@@ -356,14 +367,14 @@ function routeSceneOf(vm) {
  *   e.g. `{ left: 60 }`. An object passed to fitView(padding) is a per-side patch on top of the resolved opt value. On the
  *   constrained axis the margin equals the padding exactly, unless zoomMax caps the zoom (small graphs stay centered with
  *   larger margins). Infeasible padding (opposite sides summing past the container axis) is scaled down proportionally.
- * @prop {number}   [opt.zoom=1]                  Initial viewport zoom level (only when fitViewOnInit is false)
- * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back)
- * @prop {number}   [opt.zoomMax=2]                       Maximum zoom level
- * @prop {Array}    [opt.center=[0,0]]            Initial viewport offset [x, y] (only when fitViewOnInit is false)
+ * @prop {number}   [opt.zoom=1]                  Initial viewport zoom level (> 0; only when fitViewOnInit is false)
+ * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (>= 0; fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back)
+ * @prop {number}   [opt.zoomMax=2]                       Maximum zoom level (> 0)
+ * @prop {Array}    [opt.center=[0,0]]            Initial viewport offset [x, y] (two numbers or numeric strings; only when fitViewOnInit is false)
  * @prop {boolean}  [opt.panOnDrag=true]                  Pan canvas by dragging background
- * @prop {Array}    [opt.panLimits=null]                  Pan limits [[minX,minY],[maxX,maxY]]
+ * @prop {Array}    [opt.panLimits=null]                  Pan limits [[minX,minY],[maxX,maxY]] (four numbers or numeric strings; any invalid one disables the limits)
  * @prop {boolean}  [opt.snapToGrid=false]                Snap node positions to grid
- * @prop {number}   [opt.snapGridSize=20]                  Grid cell size (px, used for both drag snap and resize snap)
+ * @prop {number}   [opt.snapGridSize=20]                  Grid cell size (px, > 0; used for both drag snap and resize snap)
  *
  * Anchor contract: every node has four connection points (top/right/bottom/left side midpoints,
  * no source/target distinction). A conn owns the direction of both of its ends:
@@ -380,14 +391,15 @@ function routeSceneOf(vm) {
  *
  * ─── Platform ────────────────────────────────────────────────────────
  * @prop {string}   [opt.platformBackgroundPatternType='dots']        Background pattern: 'dots' | 'lines' | 'cross'
- * @prop {number}   [opt.platformBackgroundPatternGap=20]                Pattern spacing (px)
- * @prop {number}   [opt.platformBackgroundPatternSize=1]                Pattern element size
+ * @prop {number}   [opt.platformBackgroundPatternGap=20]                Pattern spacing (px, >= 0)
+ * @prop {number}   [opt.platformBackgroundPatternSize=1]                Pattern element size (>= 0)
  * @prop {string}   [opt.platformBackgroundPatternColor='#81818a'] Pattern color
  * @prop {string}   [opt.platformBackgroundColor='#fff']          Canvas background color
  *
  * ─── Menu ──────────────────────────────────────────────────────────────
  * Top-left toolbar. Every option is opt-in: omit them all and the toolbar is identical to before.
- * Any value of the wrong type (or an empty string) falls back to the default listed here.
+ * Any value of the wrong type (or an empty string) falls back to the default listed here; the menu is read from its own
+ * properties only (a class instance reads as empty) and a numeric option takes a number or a decimal numeric string.
  * @prop {boolean}  [opt.useMenu=true]                    Show the whole toolbar
  * @prop {string}   [opt.menuPosition='top-left']         Toolbar corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
  * @prop {number}   [opt.menuYShift=0]                    Toolbar vertical shift (px); positive moves it away from its anchored edge (down for top-*, up for bottom-*)
@@ -553,7 +565,7 @@ function routeSceneOf(vm) {
  * @prop {boolean}  [opt.nodesSubflowFrameCoversConns=false]   true: an expanded frame covers lower-layer connections like an opaque node
  *   (outside connections keep the routes of the collapsed node and are not lifted; covered segments are neither visible nor clickable).
  *   false: connections route around the frame or are lifted above it (§17.6). Non-boolean values: false, reported once with console.warn.
- * @method expandSubflow(id, { fit }) → boolean  展開(祖先一併展開); 有改變回 true; id 型別不符、不存在或無子節點回 false; fit:true 於展開後 fitView({ nodeIds:[id] })
+ * @method expandSubflow(id, { fit }) → boolean  展開(祖先一併展開); 有改變回 true; id 型別不符、不存在或無子節點回 false; fit 須為布林 true(opt 須為一般物件, 其餘視為未給)時於展開後 fitView({ nodeIds:[id] })
  * @method collapseSubflow(id) → boolean         收合(子孫之展開狀態保留); 未展開回 false
  * @method expandAllSubflows() / collapseAllSubflows() → boolean  有改變回 true
  * @method getExpandedSubflowIds() → Array       目前展開之節點 id(依 opt.nodes 之順序)
@@ -586,7 +598,7 @@ function routeSceneOf(vm) {
  * @prop {string}   [opt.groupsCountText='{n} nodes']     Count in the collapsed box ({n} = number of member nodes; not shown when the box is too narrow)
  * @method expandGroup(id) → boolean             展開(收合中之上層群組一併展開); 有改變回 true; id 型別不符、不存在或非有效群組回 false
  * @method collapseGroup(id) → boolean           收合(子群組之狀態保留)
- * @method expandGroupsToLevel(k) → boolean      深度 ≤ k 者展開、> k 者收合(最上層深度 1; k 為 ≥ 0 之整數, 0 即全部收合)
+ * @method expandGroupsToLevel(k) → boolean      深度 ≤ k 者展開、> k 者收合(最上層深度 1; k 為 ≥ 0 之整數或十進位整數字串, 其餘回 false; 0 即全部收合)
  * @method expandAllGroups() / collapseAllGroups() → boolean  有改變回 true
  * @method getCollapsedGroupIds() → Array        目前收合之有效群組 id(依 opt.groups 之順序)
  * @event group-expand-change  收合狀態有改變時發出, payload { collapsedIds, changed:[{ id, expanded }] };
@@ -594,15 +606,15 @@ function routeSceneOf(vm) {
  *
  * ─── Default Node ──────────────────────────────────────────
  * @prop {string}   [opt.defNodeShape='rectangle']        Default shape: 'rectangle' | 'diamond' | 'ellipse' | 'triangle-up' | ...
- * @prop {number}   [opt.defNodeWidth=100]                Default node width (px)
- * @prop {number}   [opt.defNodeHeight=40]                Default node height (px)
- * @prop {number}   [opt.defNodeFontSize=12]              Default node font size (px)
- * @prop {number}   [opt.defNodeFontSizeMin=1]            Min font size in settings
- * @prop {number}   [opt.defNodeFontSizeMax=72]           Max font size in settings
+ * @prop {number}   [opt.defNodeWidth=100]                Default node width (px, > 0)
+ * @prop {number}   [opt.defNodeHeight=40]                Default node height (px, > 0)
+ * @prop {number}   [opt.defNodeFontSize=12]              Default node font size (px, > 0)
+ * @prop {number}   [opt.defNodeFontSizeMin=1]            Min font size in settings (> 0)
+ * @prop {number}   [opt.defNodeFontSizeMax=72]           Max font size in settings (> 0)
  * @prop {string}   [opt.defNodeFontColor='#333333']      Default node text color
  * @prop {string}   [opt.defNodeFaceColor='#ffffff']      Default node fill color
  * @prop {string}   [opt.defNodeEdgeColor='#bbbbbb']      Default node border color
- * @prop {number}   [opt.defNodeEdgeWidth=1]              Default node border width (px)
+ * @prop {number}   [opt.defNodeEdgeWidth=1]              Default node border width (px, >= 0)
  * @prop {number|Array} [opt.defNodeBorderRadius]         Corner radius of rectangle nodes (px): one number for all corners, or 4 numbers
  *   [topLeft, topRight, bottomRight, bottomLeft] (CSS border-radius order). Per-node override: node.borderRadius (same forms).
  *   Numbers >= 0 or numeric strings (0 = square corners). Not given (or invalid) at both levels: no inline radius is written and the
@@ -630,14 +642,14 @@ function routeSceneOf(vm) {
  * 每節點四邊各一把手(無連出/連入之分, 同一組樣式); 圓心落在節點外框盒上該邊之連接點(與連線端點同一基準); hover 放大 2px 圓心不動。
  * @prop {string}   [opt.defHandleFaceColor='#555555']   把手背景色
  * @prop {string}   [opt.defHandleEdgeColor='#ffffff']   把手框線色
- * @prop {number}   [opt.defHandleEdgeWidth=1]           把手框線寬(px)
- * @prop {number}   [opt.defHandleSize=10]               把手大小(px, 外徑含框線)
+ * @prop {number}   [opt.defHandleEdgeWidth=1]           把手框線寬(px, >= 0)
+ * @prop {number}   [opt.defHandleSize=10]               把手大小(px, 外徑含框線, > 0)
  *
  * ─── Default Creating Connection ────────────────────────────────────────────────────────
  * @prop {string}   [opt.defConnCreatingType='bezier']     Drag-line type: 'bezier' | 'straight' | 'step' | 'smoothstep'
  * @prop {string}   [opt.defConnCreatingEdgeColor='#b1b1b1']  Drag-line color
- * @prop {number}   [opt.defConnCreatingEdgeWidth=1]          Drag-line width (px)
- * @prop {string}   [opt.defConnCreatingEdgeDasharray='5 5'] Drag-line dash pattern ('' for solid)
+ * @prop {number}   [opt.defConnCreatingEdgeWidth=1]          Drag-line width (px, >= 0)
+ * @prop {string}   [opt.defConnCreatingEdgeDasharray='5 5'] Drag-line dash pattern ('' for solid; any string is accepted, a non-string takes the default)
  * ─── Deleting confirmation(刪除確認契約)───
  * @prop {Function} [opt.funConfirmDeleting=null]        Async delete confirmation fn(payload) → Promise<boolean>.
  *   套件不內建二次確認 UI:未提供此 callback 時,刪除按鈕/刪除鍵一律立即刪除;
@@ -664,7 +676,8 @@ function routeSceneOf(vm) {
  *     不可被刪除(列入 notFound); 結果與事件中之 id 為元素之原值, requested 與 notFound 為呼叫端所給之值(以比對鍵去重)。
  *
  * @method deleteElements({ nodeIds=[], connIds=[] }, opt={}) → Promise<result>
- *   公開刪除方法。opt.confirm(預設 true)是否經 funConfirmDeleting;opt.from(預設 'api')透傳至閘門與事件。
+ *   公開刪除方法。opt.confirm(預設 true; 須為布林)是否經 funConfirmDeleting;opt.from(預設 'api'; 須為非空字串)透傳至閘門與事件;
+ *   target 與 opt 須為一般物件(其他視為未給; target 之 nodeIds / connIds 須為陣列, 否則視為空), 只讀自有屬性。
  *   locked 為 UI 手勢鎖,不擋程式化呼叫。
  *   result:{ ok:true, ...elements-deleted payload } 或
  *           { ok:false, reason, notFound? },reason ∈
@@ -679,6 +692,10 @@ function routeSceneOf(vm) {
  *   opt.maxZoom(正數): 本次之 zoom 上限, 再與 opt.zoomMax 取小。
  *   opt.duration(毫秒, 正數): 動畫移至目標(與 panToNode 同一緩動), 結束時發 viewport-change; 未給或 0 即刻。
  *   數字可為數字字串; 無效之鍵視為未給(opt.debug 為 true 時另出警告)。
+ * @method panToNode(nodeId, opt={}) → boolean
+ *   將節點移至圖台中心。opt.zoom(> 0 之數值或數字字串; 未給或無效取目前視口之 zoom); opt.duration(毫秒, 0~2147483647 之數值或
+ *   數字字串, 0 即刻; 未給或無效取 400); opt.openPopup(布林 true 時於移動後開啟該節點之資訊彈窗)。opt 須為一般物件, 只讀自有屬性;
+ *   opt.debug 為 true 時無效之鍵另出警告(不含傳入之值)。節點不存在回 false。
  *   回傳是否已套用(或開始套用)新視口; 沒有任何可用節點(含 nodeIds 全數無效、空陣列)時回 false, 視口與進行中之動畫皆不變。
  *   動畫期間圖台尺寸改變(opt.width / opt.height)時, 於下一 tick 以新尺寸重算目標並以剩餘時間續行; 其後之手勢、
  *   fitView、panToNode 使續行作罷(setViewport 不取消動畫, 同既有行為)。padding 沿用既有規則(僅數值)。
@@ -705,21 +722,21 @@ function routeSceneOf(vm) {
  *
  * ─── Default Connection ────────────────────────────────────
  * @prop {string}   [opt.defConnType='bezier']            Default conn type: 'bezier' | 'straight' | 'step' | 'smoothstep'
- * @prop {number}   [opt.defConnFontSize=10]              Default conn label font size (px)
- * @prop {number}   [opt.defConnFontSizeMin=1]            Min font size in settings
- * @prop {number}   [opt.defConnFontSizeMax=72]           Max font size in settings
+ * @prop {number}   [opt.defConnFontSize=10]              Default conn label font size (px, > 0)
+ * @prop {number}   [opt.defConnFontSizeMin=1]            Min font size in settings (> 0)
+ * @prop {number}   [opt.defConnFontSizeMax=72]           Max font size in settings (> 0)
  * @prop {string}   [opt.defConnFontColor='#333333']      Default conn label text color
  * @prop {string}   [opt.defConnEdgeColor='#b1b1b1']      Default conn line color
- * @prop {number}   [opt.defConnEdgeWidth=1]              Default conn line width (px)
+ * @prop {number}   [opt.defConnEdgeWidth=1]              Default conn line width (px, >= 0)
  * @prop {string}   [opt.defConnEdgeDasharray='']         Default conn dash pattern ('' for solid, '5 5' for dashed)
  * @prop {string}   [opt.defConnFromPosition='bottom']   Default from-end side when conn.fromPosition is absent: 'top' | 'right' | 'bottom' | 'left'
  * @prop {string}   [opt.defConnToPosition='top']        Default to-end side when conn.toPosition is absent
  * @prop {string}   [opt.defConnMarkerFrom='']          Default start arrow: '' (none) | 'arrow' (open) | 'arrowclosed' (filled)
- * @prop {number}   [opt.defConnMarkerFromSize=10]      Default start arrow size (px, absolute; clamped 4–40)
+ * @prop {number}   [opt.defConnMarkerFromSize=10]      Default start arrow size (px, absolute; > 0, then clamped 4–40)
  * @prop {string}   [opt.defConnMarkerFromFaceColor=''] Default start arrow fill (arrowclosed only; '' = line color darkened 20%)
  * @prop {string}   [opt.defConnMarkerFromEdgeColor=''] Default start arrow outline colour (arrow and arrowclosed; '' = follows line colour)
  * @prop {string}   [opt.defConnMarkerTo='']            Default end arrow: '' | 'arrow' | 'arrowclosed'
- * @prop {number}   [opt.defConnMarkerToSize=10]        Default end arrow size (px)
+ * @prop {number}   [opt.defConnMarkerToSize=10]        Default end arrow size (px, > 0, then clamped 4–40)
  * @prop {string}   [opt.defConnMarkerToFaceColor='']   Default end arrow fill (arrowclosed only; '' = line color darkened 20%)
  * @prop {string}   [opt.defConnMarkerToEdgeColor='']   Default end arrow outline colour (arrow and arrowclosed; '' = follows line colour)
  * @prop {boolean}  [opt.defConnMarkerStraight=true]    Default for conn.markerStraight (bezier only): at each end that has an arrow, the curve
@@ -729,7 +746,7 @@ function routeSceneOf(vm) {
  *   treated as not given and is reported once with console.warn ('[w-flow-vue] invalid opt.… / conn.…'). Not editable in the connection
  *   settings popup.
  * @prop {boolean}  [opt.defConnAnimated=false]           Default conn animation (dashed flow)
- * @prop {number}   [opt.defOffset=24]                    Step/smoothstep routing buffer (px)
+ * @prop {number}   [opt.defOffset=24]                    Step/smoothstep routing buffer (px, >= 0)
  * @prop {string}   [opt.defConnPopupDirection='right']   Side of the conn label where its settings popup opens: 'top' | 'right' | 'bottom' | 'left'
  *   (per-conn override: conn.popupDirection, also editable in the popup's Advanced group; any other value means 'right').
  *   Same rule as opt.defNodePopupDirection, relative to the label instead of the node box: the settings anchor (the gear
@@ -1035,10 +1052,10 @@ export default {
         },
         //宿主之陣列本身: 新增、刪除就地改之(§4.4); 渲染與查找一律用上列之有效者
         rawNodes() {
-            return this.opt.nodes || []
+            return readDataKey(this.opt, 'nodes') || []
         },
         rawConns() {
-            return this.opt.conns || []
+            return readDataKey(this.opt, 'conns') || []
         },
         menuInp() {
             return pickMenuOpt(this.opt)
@@ -1261,7 +1278,7 @@ export default {
         // --- 群組(§15) ---
         //有效之群組樹: 未給/空陣列/非陣列為 null(預設路徑不建模型, §15.10); 只讀 opt.groups、節點 id 與子流程之層(不讀樣式與位置)
         groupModel() {
-            const gs = this.opt.groups
+            const gs = readDataKey(this.opt, 'groups')
             if (!hasGroups(gs)) return null
             const t = this.subflowTree
             const levelOf = t ? (id) => (t.parentOf.has(id) ? t.parentOf.get(id) : null) : null
@@ -2480,7 +2497,8 @@ export default {
             //提交(以 id 重新解析後 splice)
             const removed = applyDelete(hostGraph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
             //群組之 nodeIds 就地清理(§15.7, D3; 於 elements-deleted 之前): 未給 opt.groups(非陣列)時不清理、payload 不帶 groups
-            const groupsCleaned = Array.isArray(this.opt.groups) ? cleanGroupNodeIds(this.opt.groups, removed.nodes.map(n => n.id)) : null
+            const groupsOpt = readDataKey(this.opt, 'groups')
+            const groupsCleaned = Array.isArray(groupsOpt) ? cleanGroupNodeIds(groupsOpt, removed.nodes.map(n => n.id)) : null
             //因此不再為有效群組者當下即自收合集合移除(不等下一輪 watcher; 宿主於 elements-deleted 內補回成員者視為新群組, 預設展開)
             if (groupsCleaned && groupsCleaned.length) this._pruneCollapsedGroups()
             this.cleanupAfterDelete(removed, { selection: opt.selection || 'ids' })
@@ -2547,8 +2565,8 @@ export default {
                 deleted: {
                     nodeIds: removed.nodes.map(n => n.id),
                     connIds: removed.conns.map(c => c.id),
-                    nodes: snapshotDeep(removed.nodes),
-                    conns: snapshotDeep(removed.conns),
+                    nodes: snapshotDeep(removed.nodes, 'elements-deleted'),
+                    conns: snapshotDeep(removed.conns, 'elements-deleted'),
                 },
                 cascades: plan.cascades.map(c => ({ nodeId: c.nodeId, connIds: c.connIds.slice() })),
                 descendants: (plan.descendants || []).map(d => ({ nodeId: d.nodeId, nodeIds: d.nodeIds.slice() })),
@@ -2769,8 +2787,12 @@ export default {
             if (this.locked) this.cancelGesturesForLock()
             this.$emit('toggle-interactive', this.locked)
         },
+        //opt(選配; 經 wsemi getOptReader 讀取, 與 fitView 同一規則: opt 非一般物件、鍵未給或無效皆視為未給而取預設, opt.debug 為 true 時另出警告):
+        //  zoom       正數(含數字字串): 置中後之 zoom; 未給或無效取目前視口之 zoom
+        //  duration   動畫毫秒(0~2147483647 之數值或數字字串; 0 即刻); 未給或無效取 400(Infinity 等無效值不致使動畫永不結束)
+        //  openPopup  true 時於移動後開啟該節點之資訊彈窗
         panToNode(nodeId, opt) {
-            opt = opt || {}
+            const rd = getOptReader('w-flow-vue panToNode', opt)
             let node = this.nodeById(nodeId)
             if (!node) return false
             //子流程(§14.7): 以畫面矩形之中心; 因祖先收合而不可見者移至其最近之可見祖先
@@ -2788,11 +2810,12 @@ export default {
                 if (bn) node = bn
             }
             let { width: w, height: h } = resolveNodeSize(node, this.viewInternals.get(node.id), this.defNode)
-            let zoom = opt.zoom !== undefined ? opt.zoom : this.viewport.zoom
-            let duration = opt.duration !== undefined ? opt.duration : 400
+            const zoom = rd.num('zoom', this.viewport.zoom, { use: 'positive' }, 'a positive number')
+            const duration = rd.num('duration', 400, { use: 'timer' }, 'a number of milliseconds from 0 to 2147483647')
+            const openPopup = rd('openPopup', false, isbol, 'a boolean', 'false')
             let target = computeCenterView({ x: node.position.x + w / 2, y: node.position.y + h / 2 }, this.containerSize(), zoom)
             this.animateViewportTo(target, duration, () => {
-                if (opt.openPopup === true) {
+                if (openPopup === true) {
                     this.$nextTick(() => this.openNodeInfoPopup(nodeId))
                 }
             })
@@ -2819,20 +2842,22 @@ export default {
         //宿主之資料(含被略過之項, §16.2), 同 update:nodes / update:conns
         getFlowData() {
             return {
-                nodes: JSON.parse(JSON.stringify(this.rawNodes)),
-                conns: JSON.parse(JSON.stringify(this.rawConns)),
+                nodes: snapshotDeep(this.rawNodes, 'getFlowData'), //循環參照 / BigInt 時拋明確訊息(指出方法與原因)
+                conns: snapshotDeep(this.rawConns, 'getFlowData'),
             }
         },
         //公開刪除方法(契約見檔頭 Deleting 節): 與 UI 入口共用 runDelete; locked 為手勢鎖不擋程式化呼叫
+        //target / opt 皆經 wsemi getOptReader 讀取(與 fitView 同一規則: 非一般物件、鍵未給或無效皆視為未給而取預設, 只讀自有屬性,
+        //opt.debug 為 true 時另出警告); target.nodeIds / connIds 須為陣列(否則視為空); opt.from 須為非空字串(預設 'api'), opt.confirm 須為布林(預設 true)
         deleteElements(target, opt) {
-            opt = opt || {}
-            const t = target || {}
+            const rt = getOptReader('w-flow-vue deleteElements target', target)
+            const rd = getOptReader('w-flow-vue deleteElements', opt)
             return this.runDelete({
-                nodeIds: Array.isArray(t.nodeIds) ? t.nodeIds : [],
-                connIds: Array.isArray(t.connIds) ? t.connIds : [],
+                nodeIds: rt('nodeIds', [], Array.isArray, 'an array of node ids', 'an empty array'),
+                connIds: rt('connIds', [], Array.isArray, 'an array of conn ids', 'an empty array'),
             }, {
-                from: typeof opt.from === 'string' && opt.from ? opt.from : 'api',
-                confirm: opt.confirm !== false,
+                from: rd('from', 'api', isestr, 'a non-empty string', "'api'"),
+                confirm: rd('confirm', true, isbol, 'a boolean', 'true'),
                 selection: 'ids',
             })
         },
@@ -2879,7 +2904,8 @@ export default {
             const add = [...ancestorIds(this.subflowTree, id), id].filter(k => !cur.has(k))
             if (!add.length) return false
             this.setSubflowExpanded([...this.subflowExpanded, ...add], add.map(k => ({ id: k, expanded: true })))
-            if (opt && typeof opt === 'object' && opt.fit === true) {
+            //opt.fit 經 wsemi getOptReader 讀取(須為布林 true 才套用; 非一般物件之 opt、非布林之 fit 皆視為未給)
+            if (getOptReader('w-flow-vue expandSubflow', opt)('fit', false, isbol, 'a boolean', 'false') === true) {
                 this.$nextTick(() => {
                     this.pullNodeDimensions()
                     this.fitView(undefined, { nodeIds: [id] })
@@ -2995,9 +3021,10 @@ export default {
             this._setCollapsedGroupIds([...this.groupCollapsed, orig], [{ id: orig, expanded: false }])
             return true
         },
-        //深度 ≤ k 者展開、> k 者收合(k 為 ≥ 0 之整數; 0 即全部收合)
+        //深度 ≤ k 者展開、> k 者收合(k 為 ≥ 0 之整數或十進位整數字串〔wsemi iseint〕; 0 即全部收合; 其餘回 false)
         expandGroupsToLevel(k) {
-            if (typeof k !== 'number' || !Number.isInteger(k) || k < 0) return false
+            if (!iseint(k, { min: 0 })) return false
+            k = Number(k)
             const m = this.groupModel
             if (!m) return false
             const cur = new IdSet(this.groupCollapsed)

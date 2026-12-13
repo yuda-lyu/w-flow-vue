@@ -2,95 +2,114 @@
  * opt 解析 —— 單一來源。WFlowVue 之每個 opt 鍵對應一個 computed(名稱即鍵名, 由 OPT_SPEC 生成),
  * 不再逐鍵手寫 fallback 樣板; 群組型(defNode / defConn / menu)以具名解析函式提供。
  *
- * kind(回退規則, 依 JSDoc 契約逐鍵指定):
- *   defined  : opt 值 !== undefined 即採用(布林/數值 0 為合法值)
- *   truthy   : opt 值為 truthy 即採用(空字串/0/null 回退)
- *   enum     : 值須在 values 內, 否則回退
- *   nonneg   : 有限且 >= 0 之數值, 否則回退
- *   padding  : 非負數值或 { top,right,bottom,left } 物件, 逐邊正規化(非法之邊回退 def)
- *   notFalse : 只有明確 false 才關閉(預設開)
- *   nullable : truthy 即採用, 否則 null
+ * 讀取一律經 wsemi getOptReader(輸入參數之檢測機制 K3、V4、V5、K9): opt 須為一般物件(否則全部視為未給)、
+ * 只讀自有屬性且每鍵只取一次、未給(undefined / null)或型別不符或超出值域者取預設(不拋錯、錯誤訊息不含傳入之值)、
+ * 通過檢測之值即所用之值(數字之字串寫法轉為數值)。本套件之 opt 鍵皆為一般設定(外觀、互動開關、文字、尺寸),
+ * 無 K3 例外之鍵(安全、數量、資料口徑、寫入目標、刪除時機), 故一律寬鬆讀取(rd / rd.num), 不用 rd.strict*。
+ * opt.debug 為 true 時 getOptReader 另將每個無效之鍵警告一次; 另 collectOptIssues 固定告知 opt 之誤用(見該函數)。
+ *
+ * kind(各鍵之值域; 值域外一律取 def):
+ *   bool     : 布林(含 true / false 以外之值, 如 'true'、1、0、null, 皆取 def)
+ *   notFalse : 布林, 未給預設 true(只有明確 false 才關閉)
+ *   enum     : 值須在 values 內
+ *   padding  : 非負數值或 { top,right,bottom,left } 物件, 逐邊正規化(非法之邊回退 def; 解析見 viewport.resolvePadding)
  *   fn       : 須為函式, 否則 null
- *   text     : 非空字串即採用, 否則(非字串、空字串)回退 def; 純空白照收(顯示文字用)
- *   num      : 有效數字(數值或數字字串, 契約 §13 有效數字)且 ≥ min(gt 時 > min), 否則回退 def
- *   numOrAuto: 'auto' 或同 num(> 0), 否則回退 def
- *   color    : 非空(非純空白)字串, 否則回退 def
- *   lineStyle: 'solid' / 'dashed' / 'dotted' 或數列字串(如 '6 4'), 否則回退 def
- *   bool     : 布林值即採用, 否則(含 'true' 等字串、1/0)回退 def
- * num / numOrAuto / color / lineStyle 給了而不合者由 collectOptIssues 告知(§12 第 7 項); bool 之鍵經 GROUP_VALUE_CHECKS 告知
+ *   text     : 非空字串(純空白照收; 顯示文字用)
+ *   str      : 非空字串(鍵碼、型別名、CSS 字串等)
+ *   strAny   : 字串(空字串為合法值, 如 settingsPopupMaxHeight 之「不設限」)
+ *   list     : 陣列
+ *   point    : [x, y] 兩個有效數字(可為數字字串), 取值為兩個數值之新陣列
+ *   extent   : [[minX, minY], [maxX, maxY]] 四個有效數字(可為數字字串), 取值為數值之新陣列, 未給 null
+ *   num      : 有效數字(數值或數字字串, 契約 §13 有效數字: 十進位寫法, 不含 '0x10')且 ≥ min(gt 時 > min), 取值為數值
+ *   numOrAuto: 'auto' 或同 num(> 0)
+ *   color    : 非空(非純空白)字串
+ *   lineStyle: 'solid' / 'dashed' / 'dotted' 或數列字串(如 '6 4')
+ * 各鍵給了而不合者由 collectOptIssues 告知(§12 第 7 項)
  */
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import isenum from 'wsemi/src/isenum.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
+import isstr from 'wsemi/src/isstr.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import { NODE_DEFAULTS, CONN_DEFAULTS, SETTINGS_TRIGGERS, NODE_OUTER_CORNER_ANCHORS, NODE_CORNERS, GROUP_TITLE_POSITIONS, GROUP_LINE_STYLES } from './defaults.mjs'
 import { resolvePadding } from './viewport.mjs'
 import { GROUP_ISSUE_MESSAGES } from './groupModel.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
-import { parseBorderRadius, isOuterCornerAnchor } from './nodeStyle.mjs'
+import { parseBorderRadius } from './nodeStyle.mjs'
+
+//getOptReader 之警告前綴(opt.debug 為 true 時: '[w-flow-vue opt] invalid opt.<key>: must be ..., using default ...')
+const TAG = 'w-flow-vue opt'
 
 export const OPT_SPEC = {
     //尺寸
-    widthInp: { key: 'width', kind: 'truthy', def: 800 },
-    heightInp: { key: 'height', kind: 'truthy', def: 600 },
+    widthInp: { key: 'width', kind: 'num', def: 800, min: 0, gt: true },
+    heightInp: { key: 'height', kind: 'num', def: 600, min: 0, gt: true },
     //互動能力
-    nodesDraggable: { kind: 'defined', def: true },
-    nodesConnectable: { kind: 'defined', def: true },
-    nodesResizable: { kind: 'defined', def: true },
-    elementsSelectable: { kind: 'defined', def: true },
-    selectNodesOnDrag: { kind: 'defined', def: true },
-    multiSelectEnabled: { kind: 'defined', def: true },
-    boxSelectionKeyCode: { kind: 'truthy', def: 'Shift' },
-    multiSelectionKeyCode: { kind: 'truthy', def: 'Shift' },
-    deleteKeyEnabled: { kind: 'defined', def: false },
-    deleteKeyCode: { kind: 'truthy', def: 'Backspace' },
-    snapToGrid: { kind: 'defined', def: false },
-    snapGridSize: { kind: 'truthy', def: 20 },
+    nodesDraggable: { kind: 'bool', def: true },
+    nodesConnectable: { kind: 'bool', def: true },
+    nodesResizable: { kind: 'bool', def: true },
+    elementsSelectable: { kind: 'bool', def: true },
+    selectNodesOnDrag: { kind: 'bool', def: true },
+    multiSelectEnabled: { kind: 'bool', def: true },
+    boxSelectionKeyCode: { kind: 'str', def: 'Shift' },
+    multiSelectionKeyCode: { kind: 'str', def: 'Shift' },
+    deleteKeyEnabled: { kind: 'bool', def: false },
+    deleteKeyCode: { kind: 'str', def: 'Backspace' },
+    snapToGrid: { kind: 'bool', def: false },
+    snapGridSize: { kind: 'num', def: 20, min: 0, gt: true },
     //設定入口: 'hover' | 'click' | 'dblclick'(非法值回退 dblclick)
-    nodesSettingsEnabled: { kind: 'defined', def: true },
-    connsSettingsEnabled: { kind: 'defined', def: true },
+    nodesSettingsEnabled: { kind: 'bool', def: true },
+    connsSettingsEnabled: { kind: 'bool', def: true },
     nodesSettingsTrigger: { kind: 'enum', values: SETTINGS_TRIGGERS, def: 'dblclick' },
     connsSettingsTrigger: { kind: 'enum', values: SETTINGS_TRIGGERS, def: 'dblclick' },
-    nodesSettingsExcludes: { kind: 'truthy', def: [] },
-    connsSettingsExcludes: { kind: 'truthy', def: [] },
+    nodesSettingsExcludes: { kind: 'list', def: [] },
+    connsSettingsExcludes: { kind: 'list', def: [] },
     //設定彈窗之顯示文字: 一句一鍵(節點 26 / 連線 48, 如 nodesSettingsTextLabelName), 鍵名與英文預設由 settingsTexts 產生
     ...settingsTextOptSpec(),
     //視口
-    zoomOnScroll: { kind: 'defined', def: true },
+    zoomOnScroll: { kind: 'bool', def: true },
     //捏合縮放(觸控雙指): 與 zoomOnScroll 各自獨立, 不想要觸控縮放者設 false
-    zoomOnPinch: { kind: 'defined', def: true },
-    panOnDrag: { kind: 'defined', def: true },
-    zoomMin: { kind: 'defined', def: 0.5 },
-    zoomMax: { kind: 'defined', def: 2 },
-    zoom: { kind: 'defined', def: 1 },
-    center: { kind: 'truthy', def: [0, 0] },
-    panLimits: { kind: 'nullable' },
+    zoomOnPinch: { kind: 'bool', def: true },
+    panOnDrag: { kind: 'bool', def: true },
+    //zoomMin 0 合法(滾輪縮小無下界); zoomMax / zoom 須 > 0(0 使整個畫布塌縮)
+    zoomMin: { kind: 'num', def: 0.5, min: 0 },
+    zoomMax: { kind: 'num', def: 2, min: 0, gt: true },
+    zoom: { kind: 'num', def: 1, min: 0, gt: true },
+    center: { kind: 'point', def: [0, 0] },
+    panLimits: { kind: 'extent', def: null },
     fitViewOnInit: { kind: 'notFalse' },
     fitViewPadding: { kind: 'padding', def: 50 },
     //建線預覽線
-    defConnCreatingType: { kind: 'truthy', def: 'bezier' },
-    defConnCreatingEdgeColor: { kind: 'truthy', def: CONN_DEFAULTS.edgeColor },
-    defConnCreatingEdgeWidth: { kind: 'defined', def: 1 },
-    defConnCreatingEdgeDasharray: { kind: 'truthy', def: '5 5' },
+    defConnCreatingType: { kind: 'str', def: 'bezier' },
+    defConnCreatingEdgeColor: { kind: 'color', def: CONN_DEFAULTS.edgeColor },
+    defConnCreatingEdgeWidth: { kind: 'num', def: 1, min: 0 },
+    //空字串 = 實線(JSDoc 之 '' for solid)
+    defConnCreatingEdgeDasharray: { kind: 'strAny', def: '5 5' },
     //畫布背景
-    platformBackgroundPatternType: { kind: 'truthy', def: 'dots' },
-    platformBackgroundPatternGap: { kind: 'defined', def: 20 },
-    platformBackgroundPatternSize: { kind: 'defined', def: 1 },
-    platformBackgroundPatternColor: { kind: 'truthy', def: '#81818a' },
-    platformBackgroundColor: { kind: 'truthy', def: '#fff' },
+    platformBackgroundPatternType: { kind: 'str', def: 'dots' },
+    platformBackgroundPatternGap: { kind: 'num', def: 20, min: 0 },
+    platformBackgroundPatternSize: { kind: 'num', def: 1, min: 0 },
+    platformBackgroundPatternColor: { kind: 'color', def: '#81818a' },
+    platformBackgroundColor: { kind: 'color', def: '#fff' },
     //popup 樣式
-    settingsPopupBackgroundColor: { kind: 'truthy', def: '#fff' },
-    settingsPopupTextColor: { kind: 'truthy', def: '#333' },
-    settingsPopupTextFontSize: { kind: 'truthy', def: '12px' },
+    settingsPopupBackgroundColor: { kind: 'color', def: '#fff' },
+    settingsPopupTextColor: { kind: 'color', def: '#333' },
+    settingsPopupTextFontSize: { kind: 'str', def: '12px' },
     //設定表單之最大高度(CSS 長度字串); 超出即表單內捲動, 使屬性多時 popup 不會長過視窗。
-    //kind 為 defined 而非 truthy: 空字串是「明確不設限」之合法值, truthy 會把它回退成預設值而使該契約失效
-    settingsPopupMaxHeight: { kind: 'defined', def: '400px' },
-    inforPopupBackgroundColor: { kind: 'truthy', def: '#fff' },
-    inforPopupTitleTextColor: { kind: 'truthy', def: '#333' },
-    inforPopupTitleTextFontSize: { kind: 'truthy', def: '12px' },
-    inforPopupDescriptionTextColor: { kind: 'truthy', def: '#888' },
-    inforPopupDescriptionTextFontSize: { kind: 'truthy', def: '10px' },
+    //kind 為 strAny: 空字串是「明確不設限」之合法值, 非空字串(str)會把它回退成預設值而使該契約失效
+    settingsPopupMaxHeight: { kind: 'strAny', def: '400px' },
+    inforPopupBackgroundColor: { kind: 'color', def: '#fff' },
+    inforPopupTitleTextColor: { kind: 'color', def: '#333' },
+    inforPopupTitleTextFontSize: { kind: 'str', def: '12px' },
+    inforPopupDescriptionTextColor: { kind: 'color', def: '#888' },
+    inforPopupDescriptionTextFontSize: { kind: 'str', def: '10px' },
     //資訊 popup(點擊節點/連線 label 開出之名稱與說明): 宿主另有詳情呈現時設 false 關閉; 點擊仍照常選取並發 node-click / conn-click
     nodesInfoPopupEnabled: { kind: 'notFalse' },
     connsInfoPopupEnabled: { kind: 'notFalse' },
     //callback
-    funValidConnCreating: { kind: 'nullable' },
+    funValidConnCreating: { kind: 'fn' },
     //刪除確認(async): 未提供即直接刪除, 提供則須回傳 true 才真的刪除
     funConfirmDeleting: { kind: 'fn' },
     //子流程(spec §14): 展開/收合鈕之開關與所在角、齒輪之指定角(§6; 'auto' 為依開啟方向)、框頭標題、三句顯示文字(一句一鍵)
@@ -122,38 +141,151 @@ export const OPT_SPEC = {
     groupsCountText: { kind: 'text', def: '{n} nodes' },
 }
 
-/** 有效數字(契約 §13): 有限數值, 或去空白後非空且可轉為有限數值之字串; 否則 NaN */
-export function toFiniteNumber(v) {
-    if (typeof v === 'number') return isFinite(v) ? v : NaN
-    if (typeof v === 'string' && v.trim() !== '') {
-        const n = Number(v)
-        return isFinite(n) ? n : NaN
-    }
-    return NaN
+//節點預設(opt.defNode* / opt.defHandle* → NODE_DEFAULTS)之逐欄規格: field 為 resolveDefNode 回傳物件之欄名
+const nd = NODE_DEFAULTS
+export const DEF_NODE_SPEC = {
+    defNodeShape: { field: 'shape', kind: 'str', def: nd.shape },
+    defNodeWidth: { field: 'width', kind: 'num', def: nd.width, min: 0, gt: true },
+    defNodeHeight: { field: 'height', kind: 'num', def: nd.height, min: 0, gt: true },
+    defNodeFontSize: { field: 'fontSize', kind: 'num', def: nd.fontSize, min: 0, gt: true },
+    defNodeFontSizeMin: { field: 'fontSizeMin', kind: 'num', def: nd.fontSizeMin, min: 0, gt: true },
+    defNodeFontSizeMax: { field: 'fontSizeMax', kind: 'num', def: nd.fontSizeMax, min: 0, gt: true },
+    defNodeFontColor: { field: 'fontColor', kind: 'color', def: nd.fontColor },
+    defNodeFaceColor: { field: 'faceColor', kind: 'color', def: nd.faceColor },
+    defNodeEdgeColor: { field: 'edgeColor', kind: 'color', def: nd.edgeColor },
+    defNodeEdgeWidth: { field: 'edgeWidth', kind: 'num', def: nd.edgeWidth, min: 0 },
+    //圓角: 解析為四值陣列(單值/陣列; 0 為合法之直角), 未給或無效即 null(同 d.borderRadius), 解析見 nodeStyle.parseBorderRadius
+    defNodeBorderRadius: { field: 'borderRadius', kind: 'borderRadius', def: nd.borderRadius },
+    //外圍四角區之錨點('box' | 'arc'): 無效視為未給(誤用之告知見 collectOptIssues)
+    defNodeOuterCornerAnchor: { field: 'outerCornerAnchor', kind: 'enum', values: NODE_OUTER_CORNER_ANCHORS, def: nd.outerCornerAnchor },
+    defNodePopupDirection: { field: 'popupDirection', kind: 'str', def: nd.popupDirection },
+    //連接點(把手)樣式(四把手同一組)
+    defHandleFaceColor: { field: 'handleFaceColor', kind: 'color', def: nd.handleFaceColor },
+    defHandleEdgeColor: { field: 'handleEdgeColor', kind: 'color', def: nd.handleEdgeColor },
+    defHandleEdgeWidth: { field: 'handleEdgeWidth', kind: 'num', def: nd.handleEdgeWidth, min: 0 },
+    defHandleSize: { field: 'handleSize', kind: 'num', def: nd.handleSize, min: 0, gt: true },
+}
+
+//連線預設(opt.defConn* → CONN_DEFAULTS)之逐欄規格: 兩端方位/箭頭/animated/step offset 皆在此
+//箭頭之型別與色之預設為 '' (見 CONN_DEFAULTS): 皆以 strAny 讀('' 即「無箭頭」或「依線色」之意, 屬合法之值, 不告知; 非字串才取預設 '')
+const cd = CONN_DEFAULTS
+export const DEF_CONN_SPEC = {
+    defConnType: { field: 'type', kind: 'str', def: cd.type },
+    defConnFontSize: { field: 'fontSize', kind: 'num', def: cd.fontSize, min: 0, gt: true },
+    defConnFontSizeMin: { field: 'fontSizeMin', kind: 'num', def: cd.fontSizeMin, min: 0, gt: true },
+    defConnFontSizeMax: { field: 'fontSizeMax', kind: 'num', def: cd.fontSizeMax, min: 0, gt: true },
+    defConnFontColor: { field: 'fontColor', kind: 'color', def: cd.fontColor },
+    defConnEdgeColor: { field: 'edgeColor', kind: 'color', def: cd.edgeColor },
+    defConnEdgeWidth: { field: 'edgeWidth', kind: 'num', def: cd.edgeWidth, min: 0 },
+    //空字串 = 實線
+    defConnEdgeDasharray: { field: 'edgeDasharray', kind: 'strAny', def: '' },
+    defConnFromPosition: { field: 'fromPosition', kind: 'str', def: cd.fromPosition },
+    defConnToPosition: { field: 'toPosition', kind: 'str', def: cd.toPosition },
+    defConnMarkerFrom: { field: 'markerFrom', kind: 'strAny', def: cd.markerFrom },
+    defConnMarkerFromSize: { field: 'markerFromSize', kind: 'num', def: cd.markerFromSize, min: 0, gt: true },
+    defConnMarkerFromFaceColor: { field: 'markerFromFaceColor', kind: 'strAny', def: cd.markerFromFaceColor },
+    defConnMarkerFromEdgeColor: { field: 'markerFromEdgeColor', kind: 'strAny', def: cd.markerFromEdgeColor },
+    defConnMarkerTo: { field: 'markerTo', kind: 'strAny', def: cd.markerTo },
+    defConnMarkerToSize: { field: 'markerToSize', kind: 'num', def: cd.markerToSize, min: 0, gt: true },
+    defConnMarkerToFaceColor: { field: 'markerToFaceColor', kind: 'strAny', def: cd.markerToFaceColor },
+    defConnMarkerToEdgeColor: { field: 'markerToEdgeColor', kind: 'strAny', def: cd.markerToEdgeColor },
+    //箭頭段取直: 只認布林, 其餘視為未給(誤用之告知見 collectOptIssues)
+    defConnMarkerStraight: { field: 'markerStraight', kind: 'bool', def: cd.markerStraight },
+    defConnAnimated: { field: 'animated', kind: 'bool', def: cd.animated },
+    defOffset: { field: 'defOffset', kind: 'num', def: cd.defOffset, min: 0 },
+    defConnPopupDirection: { field: 'popupDirection', kind: 'str', def: cd.popupDirection },
 }
 
 const DASH_ARRAY = /^\s*\d+(\.\d+)?([\s,]+\d+(\.\d+)?)*\s*$/
-const numOk = (spec, n) => !isNaN(n) && (spec.gt ? n > spec.min : n >= spec.min)
+const POSITIVE = { gt: 0 }
 
-/** num / numOrAuto / color / lineStyle 之值域判定(未給者不在此判定) */
-function isValidValue(spec, v) {
-    switch (spec.kind) {
-    case 'num': return numOk(spec, toFiniteNumber(v))
-    case 'numOrAuto': return v === 'auto' || numOk({ min: 0, gt: true }, toFiniteNumber(v))
-    case 'color': return typeof v === 'string' && v.trim() !== ''
-    case 'lineStyle': return typeof v === 'string' && (GROUP_LINE_STYLES.indexOf(v) >= 0 || DASH_ARRAY.test(v))
-    default: return true
-    }
+/** isenum 之範圍設定(num kind: gt 時 > min, 否則 ≥ min) */
+const numSpec = (spec) => (spec.gt ? { gt: spec.min } : { min: spec.min })
+const quoteAll = (vs) => vs.map(v => `'${v}'`).join(', ')
+
+/** [x, y] 兩個有效數字(可為數字字串) → 數值之新陣列, 否則 null(每個元素只讀一次: 檢測之值即所用之值) */
+function toPoint(v) {
+    if (!Array.isArray(v) || v.length < 2) return null
+    const x = v[0]
+    const y = v[1]
+    if (!isenum(x) || !isenum(y)) return null
+    return [Number(x) + 0, Number(y) + 0]
 }
 
-/** 值域之種類描述(告知訊息用) */
-function kindDesc(spec) {
+/** [[minX, minY], [maxX, maxY]] 四個有效數字 → 數值之新陣列, 否則 null */
+function toExtent(v) {
+    if (!Array.isArray(v) || v.length < 2) return null
+    const a = toPoint(v[0])
+    const b = toPoint(v[1])
+    return a && b ? [a, b] : null
+}
+
+/** 各 kind 之 { check(spec) → 檢測函式, desc(spec) → 種類描述 }; 無 check 者(padding、borderRadius)不告知 */
+const KINDS = {
+    bool: { check: () => isbol, desc: () => 'a boolean' },
+    notFalse: { check: () => isbol, desc: () => 'a boolean' },
+    enum: { check: (s) => (v) => s.values.indexOf(v) >= 0, desc: (s) => 'one of ' + quoteAll(s.values) },
+    padding: { check: null },
+    borderRadius: { check: null },
+    fn: { check: () => isfun, desc: () => 'a function' },
+    text: { check: () => isestr, desc: () => 'a non-empty string' },
+    str: { check: () => isestr, desc: () => 'a non-empty string' },
+    strAny: { check: () => isstr, desc: () => 'a string' },
+    list: { check: () => Array.isArray, desc: () => 'an array' },
+    point: { check: () => (v) => toPoint(v) !== null, desc: () => 'an array of two numbers [x, y]' },
+    extent: { check: () => (v) => toExtent(v) !== null, desc: () => 'an array [[minX, minY], [maxX, maxY]] of numbers' },
+    num: {
+        check: (s) => { const o = numSpec(s); return (v) => isenum(v, o) },
+        desc: (s) => (s.gt ? `a number greater than ${s.min}` : `a number of at least ${s.min}`),
+    },
+    numOrAuto: { check: () => (v) => v === 'auto' || isenum(v, POSITIVE), desc: () => `'auto' or a positive number` },
+    color: { check: () => (v) => typeof v === 'string' && v.trim() !== '', desc: () => 'a color string' },
+    lineStyle: {
+        check: () => (v) => typeof v === 'string' && (GROUP_LINE_STYLES.indexOf(v) >= 0 || DASH_ARRAY.test(v)),
+        desc: () => quoteAll(GROUP_LINE_STYLES) + ` or a dash array such as '6 4'`,
+    },
+}
+
+function kindOf(spec) {
+    const k = KINDS[spec.kind]
+    if (!k) throw new Error(`resolveOpt: unknown kind '${spec.kind}'`)
+    return k
+}
+
+/** 預設值之描述(告知訊息用; 預設為程式常數) */
+function defText(def) {
+    if (typeof def === 'string') return `'${def}'`
+    if (def === undefined || def === null) return 'null'
+    if (typeof def === 'object') return JSON.stringify(def)
+    return String(def)
+}
+
+/** 依 spec 自讀取函數 rd 取一個鍵之值: 未給或值域外取 spec.def; 通過檢測之值即所用之值(數字之字串寫法轉為數值) */
+function readSpec(rd, key, spec) {
+    const k = kindOf(spec)
+    const def = spec.def
     switch (spec.kind) {
-    case 'num': return spec.gt ? `a number greater than ${spec.min}` : `a number of at least ${spec.min}`
-    case 'numOrAuto': return `'auto' or a positive number`
-    case 'color': return 'a color string'
-    case 'lineStyle': return GROUP_LINE_STYLES.map(v => `'${v}'`).join(', ') + ` or a dash array such as '6 4'`
-    default: return ''
+    case 'padding': return resolvePadding(rd.read(key), def)
+    case 'borderRadius': return parseBorderRadius(rd.read(key)) || def
+    case 'notFalse': return rd(key, true, isbol, k.desc(spec), 'true')
+    case 'num': return rd.num(key, def, numSpec(spec), k.desc(spec))
+    case 'numOrAuto': {
+        const v = rd(key, undefined, k.check(spec), k.desc(spec), defText(def))
+        return v === undefined ? def : (v === 'auto' ? v : Number(v))
+    }
+    case 'point':
+    case 'extent': {
+        const conv = spec.kind === 'point' ? toPoint : toExtent
+        let out = null
+        rd(key, undefined, (v) => {
+            out = conv(v)
+            return out !== null
+        }, k.desc(spec), defText(def))
+        //預設為新陣列(呼叫端改動回傳值不汙染規格之預設)
+        return out !== null ? out : (def === undefined || def === null ? null : conv(def))
+    }
+    case 'fn': return rd(key, null, isfun, k.desc(spec), 'null')
+    default: return rd(key, def, k.check(spec), k.desc(spec), defText(def))
     }
 }
 
@@ -161,27 +293,7 @@ function kindDesc(spec) {
 export function resolveOptValue(opt, name) {
     const spec = OPT_SPEC[name]
     if (!spec) throw new Error(`resolveOpt: unknown opt name '${name}'`)
-    const v = (opt || {})[spec.key || name]
-    switch (spec.kind) {
-    case 'defined': return v !== undefined ? v : spec.def
-    case 'truthy': return v || spec.def
-    case 'enum': return spec.values.indexOf(v) >= 0 ? v : spec.def
-    case 'nonneg': return (typeof v === 'number' && isFinite(v) && v >= 0) ? v : spec.def
-    case 'padding': return resolvePadding(v, spec.def)
-    case 'notFalse': return v !== false
-    case 'nullable': return v || null
-    case 'fn': return typeof v === 'function' ? v : null
-    case 'text': return (typeof v === 'string' && v !== '') ? v : spec.def
-    case 'num': return (v !== undefined && v !== null && isValidValue(spec, v)) ? toFiniteNumber(v) : spec.def
-    case 'numOrAuto':
-        if (v === 'auto') return v
-        return (v !== undefined && v !== null && isValidValue(spec, v)) ? toFiniteNumber(v) : spec.def
-    case 'color':
-    case 'lineStyle':
-        return (v !== undefined && v !== null && isValidValue(spec, v)) ? v : spec.def
-    case 'bool': return typeof v === 'boolean' ? v : spec.def
-    default: throw new Error(`resolveOpt: unknown kind '${spec.kind}'`)
-    }
+    return readSpec(getOptReader(TAG, opt), spec.key || name, spec)
 }
 
 /** 已移除之 opt 鍵 → 取代之鍵(墓碑: 只用於點名新鍵, 不讀其值、不生效, 故非相容層) */
@@ -200,21 +312,8 @@ function invalidValueMsg(name, desc, using) {
     return `invalid ${name}: must be ${desc}, using ${using}`
 }
 
-const ANCHOR_DESC = 'one of ' + NODE_OUTER_CORNER_ANCHORS.map(v => `'${v}'`).join(', ')
+const ANCHOR_DESC = 'one of ' + quoteAll(NODE_OUTER_CORNER_ANCHORS)
 const BOOLEAN_DESC = 'a boolean'
-
-//群組解析(resolveDefNode / resolveDefConn)之值域鍵: 給了而不在值域內即告知(值仍視為未給、取預設); 鍵 → [值域判定, 種類描述, 預設]
-const GROUP_VALUE_CHECKS = {
-    defNodeOuterCornerAnchor: [isOuterCornerAnchor, ANCHOR_DESC, `'${NODE_DEFAULTS.outerCornerAnchor}'`],
-    defConnMarkerStraight: [(v) => typeof v === 'boolean', BOOLEAN_DESC, String(CONN_DEFAULTS.markerStraight)],
-    //子流程之角(§14.2、§6): 值域外視為未給(解析見 OPT_SPEC enum)
-    nodesExpandCorner: [(v) => NODE_CORNERS.indexOf(v) >= 0, 'one of ' + NODE_CORNERS.map(v => `'${v}'`).join(', '), `'top-left'`],
-    nodesSettingsCorner: [(v) => v === 'auto' || NODE_CORNERS.indexOf(v) >= 0, 'one of ' + ['auto', ...NODE_CORNERS].map(v => `'${v}'`).join(', '), `'auto'`],
-    //框身遮住較低層之連線(§17.12): 非布林視為未給(解析見 OPT_SPEC bool)
-    nodesSubflowFrameCoversConns: [(v) => typeof v === 'boolean', BOOLEAN_DESC, 'false'],
-    //群組頁籤之位置(§15.4)
-    groupsTitlePosition: [(v) => GROUP_TITLE_POSITIONS.indexOf(v) >= 0, 'one of ' + GROUP_TITLE_POSITIONS.map(v => `'${v}'`).join(', '), `'auto'`],
-}
 
 /** 資料欄位(node.* / conn.*)值域不符之訊息: 由 Node / EdgeWrapper 經 reportOptIssue 告知(每實例同一則一次) */
 export const FIELD_ISSUES = Object.freeze({
@@ -222,14 +321,19 @@ export const FIELD_ISSUES = Object.freeze({
     connMarkerStraight: invalidValueMsg('conn.markerStraight', BOOLEAN_DESC, 'opt.defConnMarkerStraight'),
 })
 
+//opt 鍵 → 規格(OPT_SPEC 與兩個 def 表); 鍵名取 spec.key || name
+const SPEC_BY_KEY = {}
+for (const name of Object.keys(OPT_SPEC)) SPEC_BY_KEY[OPT_SPEC[name].key || name] = OPT_SPEC[name]
+for (const name of Object.keys(DEF_NODE_SPEC)) SPEC_BY_KEY[name] = DEF_NODE_SPEC[name]
+for (const name of Object.keys(DEF_CONN_SPEC)) SPEC_BY_KEY[name] = DEF_CONN_SPEC[name]
+
 /**
- * opt 之誤用(供 WFlowVue 逐則警告一次): 已移除之鍵、上列鍵族中之未知鍵、顯示文字鍵之值非字串、群組值域鍵之值不在值域內。
- * 只讀取需檢查之鍵之值(不碰 nodes / conns 等資料鍵), 避免警告之 computed 依賴到圖資料。
+ * opt 之誤用(供 WFlowVue 逐則警告一次): 已移除之鍵、上列鍵族中之未知鍵、顯示文字鍵之值非字串、
+ * 其餘有規格之鍵給了而不在值域內(值仍視為未給、取預設)。
+ * 只讀取需檢查之鍵之值(不碰 nodes / conns 等資料鍵), 避免警告之 computed 依賴到圖資料。opt 非一般物件時無可告知(各鍵視為未給)。
  */
 export function collectOptIssues(opt) {
-    const o = Object.prototype.toString.call(opt) === '[object Object]' ? opt : {}
-    const specByKey = {}
-    for (const name of Object.keys(OPT_SPEC)) specByKey[OPT_SPEC[name].key || name] = OPT_SPEC[name]
+    const o = isPlainObj(opt) ? opt : {}
     const msgs = []
     const unknown = []
     const notText = []
@@ -238,13 +342,7 @@ export function collectOptIssues(opt) {
             if (o[k] !== undefined) msgs.push(`opt.${k} has been removed and has no effect; use ${REMOVED_OPT_KEYS[k]} instead`)
             continue
         }
-        if (Object.prototype.hasOwnProperty.call(GROUP_VALUE_CHECKS, k)) {
-            const v = o[k]
-            const [isValid, desc, def] = GROUP_VALUE_CHECKS[k]
-            if (v !== undefined && v !== null && !isValid(v)) msgs.push(invalidValueMsg(`opt.${k}`, desc, `default ${def}`))
-            continue
-        }
-        const spec = Object.prototype.hasOwnProperty.call(specByKey, k) ? specByKey[k] : null
+        const spec = Object.prototype.hasOwnProperty.call(SPEC_BY_KEY, k) ? SPEC_BY_KEY[k] : null
         if (!spec) {
             if (DATA_KEYS_IN_PREFIXES.indexOf(k) >= 0) {
                 //opt.groups 給了而非陣列: 視為未給(§15.1); 只讀該鍵本身, 不走訪其內容
@@ -254,14 +352,15 @@ export function collectOptIssues(opt) {
             if (CHECKED_PREFIXES.some(p => k.indexOf(p) === 0)) unknown.push(k)
             continue
         }
+        const v = o[k]
+        if (v === undefined || v === null) continue
         if (spec.kind === 'text') {
-            const v = o[k]
-            if (v !== undefined && v !== null && typeof v !== 'string') notText.push(k)
+            if (typeof v !== 'string') notText.push(k)
+            continue
         }
-        else if (spec.kind === 'num' || spec.kind === 'numOrAuto' || spec.kind === 'color' || spec.kind === 'lineStyle') {
-            const v = o[k]
-            if (v !== undefined && v !== null && !isValidValue(spec, v)) msgs.push(invalidValueMsg(`opt.${k}`, kindDesc(spec), `default ${typeof spec.def === 'string' ? `'${spec.def}'` : spec.def}`))
-        }
+        const kd = kindOf(spec)
+        if (kd.check === null) continue
+        if (!kd.check(spec)(v)) msgs.push(invalidValueMsg(`opt.${k}`, kd.desc(spec), `default ${defText(spec.kind === 'notFalse' ? true : spec.def)}`)) //notFalse 之預設為 true(規格不寫 def)
     }
     if (unknown.length) msgs.push(`unknown opt keys ignored: ${unknown.join(', ')}`)
     if (notText.length) msgs.push(`opt texts must be strings, defaults used for: ${notText.join(', ')}`)
@@ -270,8 +369,9 @@ export function collectOptIssues(opt) {
 
 /** 全部純量鍵一次解析(測試/除錯用; 元件內以 optComputeds 逐鍵 computed, 避免整包失效) */
 export function resolveOpt(opt) {
+    const rd = getOptReader(TAG, opt)
     const r = {}
-    for (const name of Object.keys(OPT_SPEC)) r[name] = resolveOptValue(opt, name)
+    for (const name of Object.keys(OPT_SPEC)) r[name] = readSpec(rd, OPT_SPEC[name].key || name, OPT_SPEC[name])
     return r
 }
 
@@ -286,68 +386,28 @@ export function optComputeds() {
     return c
 }
 
-/** 節點預設(opt.defNode* / opt.defHandle* → NODE_DEFAULTS); 數值型以 !== undefined 判斷(0 為合法之框線寬) */
+//依逐欄規格表解析一組預設(defNode / defConn): 回傳物件之欄名為 spec.field
+function resolveDefs(opt, table) {
+    const rd = getOptReader(TAG, opt)
+    const r = {}
+    for (const key of Object.keys(table)) r[table[key].field] = readSpec(rd, key, table[key])
+    return r
+}
+
+/** 節點預設(opt.defNode* / opt.defHandle* → NODE_DEFAULTS); 數值型須為有效數字(框線寬 0 合法, 其餘須 > 0) */
 export function resolveDefNode(opt) {
-    const o = opt || {}
-    const d = NODE_DEFAULTS
-    return {
-        shape: o.defNodeShape || d.shape,
-        width: o.defNodeWidth || d.width,
-        height: o.defNodeHeight || d.height,
-        fontSize: o.defNodeFontSize || d.fontSize,
-        fontSizeMin: o.defNodeFontSizeMin || d.fontSizeMin,
-        fontSizeMax: o.defNodeFontSizeMax || d.fontSizeMax,
-        fontColor: o.defNodeFontColor || d.fontColor,
-        faceColor: o.defNodeFaceColor || d.faceColor,
-        edgeColor: o.defNodeEdgeColor || d.edgeColor,
-        edgeWidth: o.defNodeEdgeWidth !== undefined ? o.defNodeEdgeWidth : d.edgeWidth,
-        //圓角: 解析為四值陣列(單值/陣列; 0 為合法之直角), 未給或無效即 null(同 d.borderRadius), 解析見 nodeStyle.parseBorderRadius
-        borderRadius: parseBorderRadius(o.defNodeBorderRadius) || d.borderRadius,
-        //外圍四角區之錨點('box' | 'arc'): 無效視為未給(誤用之告知見 collectOptIssues)
-        outerCornerAnchor: isOuterCornerAnchor(o.defNodeOuterCornerAnchor) ? o.defNodeOuterCornerAnchor : d.outerCornerAnchor,
-        popupDirection: o.defNodePopupDirection || d.popupDirection,
-        //連接點(把手)樣式(四把手同一組)
-        handleFaceColor: o.defHandleFaceColor || d.handleFaceColor,
-        handleEdgeColor: o.defHandleEdgeColor || d.handleEdgeColor,
-        handleEdgeWidth: o.defHandleEdgeWidth !== undefined ? o.defHandleEdgeWidth : d.handleEdgeWidth,
-        handleSize: o.defHandleSize || d.handleSize,
-    }
+    return resolveDefs(opt, DEF_NODE_SPEC)
 }
 
 /** 連線預設(opt.defConn* → CONN_DEFAULTS): 兩端方位/箭頭/animated/step offset 皆在此 */
 export function resolveDefConn(opt) {
-    const o = opt || {}
-    const d = CONN_DEFAULTS
-    return {
-        type: o.defConnType || d.type,
-        fontSize: o.defConnFontSize || d.fontSize,
-        fontSizeMin: o.defConnFontSizeMin || d.fontSizeMin,
-        fontSizeMax: o.defConnFontSizeMax || d.fontSizeMax,
-        fontColor: o.defConnFontColor || d.fontColor,
-        edgeColor: o.defConnEdgeColor || d.edgeColor,
-        edgeWidth: o.defConnEdgeWidth !== undefined ? o.defConnEdgeWidth : d.edgeWidth,
-        edgeDasharray: o.defConnEdgeDasharray || '',
-        fromPosition: o.defConnFromPosition || d.fromPosition,
-        toPosition: o.defConnToPosition || d.toPosition,
-        markerFrom: o.defConnMarkerFrom || d.markerFrom,
-        markerFromSize: o.defConnMarkerFromSize || d.markerFromSize,
-        markerFromFaceColor: o.defConnMarkerFromFaceColor || d.markerFromFaceColor,
-        markerFromEdgeColor: o.defConnMarkerFromEdgeColor || d.markerFromEdgeColor,
-        markerTo: o.defConnMarkerTo || d.markerTo,
-        markerToSize: o.defConnMarkerToSize || d.markerToSize,
-        markerToFaceColor: o.defConnMarkerToFaceColor || d.markerToFaceColor,
-        markerToEdgeColor: o.defConnMarkerToEdgeColor || d.markerToEdgeColor,
-        //箭頭段取直: 只認布林, 其餘視為未給(誤用之告知見 collectOptIssues)
-        markerStraight: typeof o.defConnMarkerStraight === 'boolean' ? o.defConnMarkerStraight : d.markerStraight,
-        animated: o.defConnAnimated !== undefined ? o.defConnAnimated : d.animated,
-        defOffset: o.defOffset != null ? o.defOffset : d.defOffset,
-        popupDirection: o.defConnPopupDirection || d.popupDirection,
-    }
+    return resolveDefs(opt, DEF_CONN_SPEC)
 }
 
 /**
  * 垂直選單設定: 自 opt 原樣透傳(不套預設)——各項未給或型別不符由 Controls.vue 之 menuDef 回退,
  * 預設值單一來源在 Controls(icon 預設需 @mdi/js 常數), 本模組刻意不複製一份。
+ * 只讀 opt 之自有屬性(opt 非一般物件時全為 undefined)。
  */
 export const MENU_OPT_KEYS = [
     'useMenu', 'menuPosition', 'menuYShift', 'useSetting',
@@ -362,8 +422,16 @@ export const MENU_OPT_KEYS = [
     'menuTooltipTextColor', 'menuTooltipTextFontSize', 'menuTooltipBackgroundColor',
 ]
 export function pickMenuOpt(opt) {
-    const o = opt || {}
+    const rd = getOptReader(TAG, opt)
     const r = {}
-    for (const k of MENU_OPT_KEYS) r[k] = o[k]
+    for (const k of MENU_OPT_KEYS) r[k] = rd.read(k)
     return r
+}
+
+/**
+ * 資料鍵(opt.nodes / opt.conns / opt.groups)之讀取: 與純量鍵同一規則——opt 須為一般物件、只讀自有屬性、每次只取一次;
+ * 值原樣回傳(不複製、不轉換, 參照不變; null 亦原樣), 型別與內容之判定由資料模型負責; 未給或 opt 非一般物件回 undefined(呼叫端取空)。
+ */
+export function readDataKey(opt, key) {
+    return getOptReader(TAG, opt).read(key)
 }

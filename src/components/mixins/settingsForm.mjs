@@ -8,6 +8,7 @@
  *   computed textsKind(): 'node' | 'conn'(選用哪一組文字, 見 js/settingsTexts.mjs)
  *   props: ...settingsTextProps(textsKind)(每句顯示文字一個 String prop)
  */
+import isenum from 'wsemi/src/isenum.mjs'
 import { EDGE_WIDTH_MAX } from '../../js/defaults.mjs'
 import { DEFAULT_OPEN_GROUPS, visibleGroups } from '../../js/settingsGroups.mjs'
 import { resolveSettingsTexts, groupTitleProp, fieldLabelProp, optionTextProp, defaultOptionText } from '../../js/settingsTexts.mjs'
@@ -26,6 +27,17 @@ export const FIELD_POLICY = {
     animated: 'defined',
     markerFrom: 'explicit-empty',
     markerTo: 'explicit-empty',
+}
+
+/**
+ * 表單數值輸入之解析(單一來源; 字級/線寬/箭頭大小/轉折點座標四處之輸入框共用):
+ * 以 wsemi isenum 檢測(有限數或十進位數字字串; '' / ' ' / 'abc' / '0x10' / Infinity 皆無效)並轉為 Number;
+ * 無效, 或低於 min 者回 null(呼叫端忽略此次輸入, 不 emit), 高於 max 者夾至 max。min / max 未給(或非有效數字)即不設該側界限。
+ */
+export function parseNumberInput(val, min, max) {
+    if (!isenum(val, { min })) return null
+    const n = Number(val)
+    return (isenum(max) && n > Number(max)) ? Number(max) : n
 }
 
 /**
@@ -174,16 +186,14 @@ export default {
             return values.map(v => ({ value: v, text: this.txt[optionTextProp(category, v)] || defaultOptionText(v) }))
         },
         onFontSizeInput(val) {
-            let n = Number(val)
             const d = this.defaults
-            if (!val || isNaN(n) || n < d.fontSizeMin) return
-            if (n > d.fontSizeMax) n = d.fontSizeMax
+            const n = parseNumberInput(val, d.fontSizeMin, d.fontSizeMax)
+            if (n === null) return
             this.$emit('update', 'fontSize', n)
         },
         onEdgeWidthInput(val) {
-            let n = Number(val)
-            if (!val || isNaN(n) || n < 1) return
-            if (n > EDGE_WIDTH_MAX) n = EDGE_WIDTH_MAX
+            const n = parseNumberInput(val, 1, EDGE_WIDTH_MAX)
+            if (n === null) return
             this.$emit('update', 'edgeWidth', n)
         },
     },

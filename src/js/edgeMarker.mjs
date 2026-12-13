@@ -13,6 +13,8 @@
  * type ∈ '' | 'arrow'(線式, 無填充) | 'arrowclosed'(實心)
  */
 
+import isenum from 'wsemi/src/isenum.mjs'
+
 export const MARKER_TYPES = ['', 'arrow', 'arrowclosed']
 export const MARKER_SIZE_DEFAULT = 10
 export const MARKER_SIZE_MIN = 4
@@ -23,13 +25,11 @@ export function resolveLineStyle(conn, defConn) {
     const c = conn || {}
     const d = defConn || {}
     const color = c.edgeColor || d.edgeColor || '#b1b1b1'
-    //線寬: 0 為合法(與 EdgeWrapper.connStyle 同一解析, 不正規化成 1); 非數值才回 1
+    //線寬: 0 為合法(與 EdgeWrapper.connStyle 同一解析, 不正規化成 1); 以 isenum 檢測(有限且 >= 0 之數字或十進位數字字串),
+    //conn 之值無效即落回 defConn, 兩者皆無效才回 1('' / ' ' / true / [] / '0x10' 皆無效)
     let width = 1
-    const num = (v) => {
-        const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null
-    }
-    if (c.edgeWidth !== undefined && c.edgeWidth !== null && num(c.edgeWidth) !== null) width = num(c.edgeWidth)
-    else if (d.edgeWidth !== undefined && d.edgeWidth !== null && num(d.edgeWidth) !== null) width = num(d.edgeWidth)
+    if (isenum(c.edgeWidth, { min: 0 })) width = Number(c.edgeWidth)
+    else if (isenum(d.edgeWidth, { min: 0 })) width = Number(d.edgeWidth)
     return { color, width }
 }
 
@@ -47,10 +47,10 @@ export function darkenColor(color, ratio = 0.2) {
     return '#' + out.join('')
 }
 
+//箭頭大小: isenum 檢測(有限數或十進位數字字串; true / ' ' / [] / '0x10' 皆無效回預設), 有效者夾在 MIN..MAX
 function clampSize(v) {
-    const n = Number(v)
-    if (!Number.isFinite(n)) return MARKER_SIZE_DEFAULT
-    return Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, n))
+    if (!isenum(v)) return MARKER_SIZE_DEFAULT
+    return Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, Number(v)))
 }
 
 function pick(c, d, key) {

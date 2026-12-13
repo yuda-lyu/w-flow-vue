@@ -103,8 +103,9 @@
 </template>
 
 <script>
+import isenum from 'wsemi/src/isenum.mjs'
 import WColorSelect from 'w-component-vue/src/components/WColorSelect.vue'
-import settingsForm from '../mixins/settingsForm.mjs'
+import settingsForm, { parseNumberInput } from '../mixins/settingsForm.mjs'
 import SettingsGroup from './SettingsGroup.vue'
 import SettingsSelect from './SettingsSelect.vue'
 import SettingsText from './SettingsText.vue'
@@ -194,18 +195,18 @@ export default {
             return t === 'arrow' || t === 'arrowclosed'
         },
         onMarkerSizeInput(key, val) {
-            let n = Number(val)
-            if (!val || isNaN(n) || n < MARKER_SIZE_MIN) return
-            if (n > MARKER_SIZE_MAX) n = MARKER_SIZE_MAX
+            const n = parseNumberInput(val, MARKER_SIZE_MIN, MARKER_SIZE_MAX)
+            if (n === null) return
             this.$emit('update', key, n)
         },
         //表單草稿解析(容錯: 非數值視為 0、缺欄略過), 與 runtime 之 edgePath.parseWaypoints(嚴格, 任一無效即整批無效)語義不同, 刻意不共用
         draftWaypoints(pts) {
             if (!Array.isArray(pts)) return []
             const r = []
+            const c = (v) => isenum(v) ? Number(v) : 0 //座標無效(空 / 非數值 / 非十進位)視為 0, 與 parseWaypoints 同一個「有效數字」判準(isenum)
             for (const p of pts) {
-                if (Array.isArray(p) && p.length >= 2) r.push([Number(p[0]) || 0, Number(p[1]) || 0])
-                else if (p && typeof p === 'object') r.push([Number(p.x) || 0, Number(p.y) || 0])
+                if (Array.isArray(p) && p.length >= 2) r.push([c(p[0]), c(p[1])])
+                else if (p && typeof p === 'object') r.push([c(p.x), c(p.y)])
             }
             return r
         },
@@ -237,8 +238,8 @@ export default {
             this.emitWaypoints()
         },
         onWaypointInput(i, axis, val) {
-            const n = Number(val)
-            if (val === '' || isNaN(n)) return
+            const n = parseNumberInput(val) //座標不設界限; 無效(空白 / 非數值 / 非十進位)忽略此次輸入
+            if (n === null) return
             this.$set(this.ptsLocal[i], axis, n)
             this.emitWaypoints()
         },
