@@ -212,6 +212,14 @@ describe('P7 預設路徑之 DOM 與本功能前相同(§14.8)', () => {
     })
     //比對前去除註解與純空白文字節點: 單元測試之 vue2-jest 以 whitespace 'preserve' 編譯, 框身空位之後多一個純空白文字節點;
     //建置(vue-cli 之 vue-loader 設 whitespace 'condense')刪除含換行之純空白文字節點, 不產生之
+    //另去除 w-component-vue 提示窗觸發層(`div[changevalue] > div`)之 class 與 style: 其標記屬元件庫之內部(2.5.108 由 inline `outline: none` 改為 class `WTooltipTrigger`),
+    //非本套件之 DOM; 本案只比本套件所產生之元素、屬性與文字, 夾具與實際 DOM 經同一正規化後再比
+    const normTrigger = (c) => {
+        for (const t of c.querySelectorAll('div[changevalue] > div')) {
+            t.removeAttribute('class')
+            t.removeAttribute('style')
+        }
+    }
     const normHtml = (el) => {
         const c = el.cloneNode(true)
         const walk = (n) => {
@@ -221,7 +229,14 @@ describe('P7 預設路徑之 DOM 與本功能前相同(§14.8)', () => {
             }
         }
         walk(c)
+        normTrigger(c)
         return c.outerHTML
+    }
+    //夾具之 html 字串以同一正規化處理(svg 根經 template 解析仍為 svg 命名空間)
+    const normRef = (html) => {
+        const tpl = document.createElement('template')
+        tpl.innerHTML = html
+        return normHtml(tpl.content.firstElementChild)
     }
     const countComments = (el) => {
         let k = 0
@@ -238,11 +253,11 @@ describe('P7 預設路徑之 DOM 與本功能前相同(§14.8)', () => {
         expect(nodes.length).toBe(domRef.nodes.length)
         expect(edges.length).toBe(domRef.edges.length)
         nodes.forEach((el, i) => {
-            expect(normHtml(el)).toBe(domRef.nodes[i].html)
+            expect(normHtml(el)).toBe(normRef(domRef.nodes[i].html))
             expect(countComments(el)).toBe(domRef.nodes[i].comments + 2)
         })
         edges.forEach((el, i) => {
-            expect(normHtml(el)).toBe(domRef.edges[i].html)
+            expect(normHtml(el)).toBe(normRef(domRef.edges[i].html))
             expect(countComments(el)).toBe(domRef.edges[i].comments)
         })
         w.destroy()
