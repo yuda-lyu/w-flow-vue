@@ -1,12 +1,12 @@
 {
   "name": "w-flow-vue",
-  "version": "1.1.88",
+  "version": "1.1.89",
   "description": "可拖曳連線與編輯節點之互動式流程圖Vue2元件",
   "main": "dist/w-flow-vue.umd.js",
   "dependencies": {
-    "w-component-vue": "^2.5.105",
+    "w-component-vue": "^2.5.106",
     "w-jsonview-tree": "^1.0.55",
-    "wsemi": "^1.9.113"
+    "wsemi": "^1.9.116"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -25,10 +25,10 @@
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "vue": "^2.7.16",
-    "w-package-tools": "^1.1.40",
-    "w-package-tools-e2e": "^1.0.89",
+    "w-package-tools": "^1.1.41",
+    "w-package-tools-e2e": "^1.0.90",
     "w-playwright": "^1.0.15",
-    "w-screenctl": "^1.0.100"
+    "w-screenctl": "^1.0.101"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
