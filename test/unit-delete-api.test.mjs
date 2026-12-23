@@ -19,10 +19,12 @@
  * A12 await 期間新增相鄰邊 → stale, 不刪、不發事件。
  * A13 重複 id 於載入時 console.warn(同組只一次)。
  */
+/* eslint-env jest */
 import { mount } from '@vue/test-utils'
 import WFlowVue from '../src/components/WFlowVue.vue'
 import NodeSettingsForm from '../src/components/ui/NodeSettingsForm.vue'
 import ConnSettingsForm from '../src/components/ui/ConnSettingsForm.vue'
+import getOptReader from 'wsemi/src/getOptReader.mjs'
 
 const mkOpt = (extra = {}) => ({
     nodes: [
@@ -40,7 +42,9 @@ const mkOpt = (extra = {}) => ({
 const mountFlow = (opt) => mount(WFlowVue, { propsData: { opt }, attachTo: document.body })
 const deferred = () => {
     let resolve
-    const promise = new Promise(r => { resolve = r })
+    const promise = new Promise((_resolve) => {
+        resolve = _resolve
+    })
     return { promise, resolve }
 }
 //§4.4: elements-deleted 之欄位(excluded 已移除; descendants 新增)
@@ -178,6 +182,16 @@ describe('A5 回傳 reason', () => {
         expect(w.vm.nodes.map(n => n.id)).toEqual(['2', '3'])
         w.destroy()
     })
+    test('opt.from 給了而無效且 opt.debug 為 true: 經 opt.funLog 警告一次, 寫明改用之預設 \'api\'', async () => {
+        getOptReader.resetWarned()
+        const msgs = []
+        const w = mountFlow(mkOpt())
+        await w.vm.deleteElements({ nodeIds: ['3'] }, { from: 5, debug: true, funLog: (m) => msgs.push(m) })
+        //契約: opt.from 須為非空字串, 預設 'api'(檔頭 Deleting 節); 警告之預設值描述須為 'api'
+        expect(msgs).toEqual(['[w-flow-vue deleteElements] invalid opt.from: must be a non-empty string, using default \'api\''])
+        expect(w.emitted('elements-deleted')[0][0].from).toBe('api')
+        w.destroy()
+    })
     test('部分存在: ok:true 且同時帶 notFound', async () => {
         const w = mountFlow(mkOpt())
         const r = await w.vm.deleteNodes(['3', 'nope'])
@@ -193,7 +207,11 @@ describe('A5 回傳 reason', () => {
         w.destroy()
 
         const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
-        const w2 = mountFlow(mkOpt({ funConfirmDeleting: async () => { throw new Error('boom') } }))
+        const w2 = mountFlow(mkOpt({
+            funConfirmDeleting: async () => {
+                throw new Error('boom')
+            }
+        }))
         expect(await w2.vm.deleteNodes(['1'])).toEqual({ ok: false, reason: 'confirm-error' })
         spy.mockRestore()
         w2.destroy()
@@ -230,7 +248,11 @@ describe('A5 回傳 reason', () => {
 describe('A6 deletable 已移除(資料仍帶 deletable:false 者照常可刪)', () => {
     test('表單入口與 API 照常刪除, 經確認閘門; 回傳無 excluded', async () => {
         let calls = 0
-        const opt = mkOpt({ funConfirmDeleting: async () => { calls++; return true } })
+        const opt = mkOpt({
+            funConfirmDeleting: async () => {
+                calls++; return true
+            }
+        })
         opt.nodes[0].deletable = false
         opt.conns[1].deletable = false
         const w = mountFlow(opt)
@@ -284,7 +306,11 @@ describe('A7/A8 locked 不擋 API; confirm:false 靜默; from 自訂', () => {
     })
     test('confirm:false 不呼叫閘門; from 透傳', async () => {
         const seen = []
-        const w = mountFlow(mkOpt({ funConfirmDeleting: async (p) => { seen.push(p); return true } }))
+        const w = mountFlow(mkOpt({
+            funConfirmDeleting: async (p) => {
+                seen.push(p); return true
+            }
+        }))
         const r = await w.vm.deleteNodes(['1'], { confirm: false, from: 'my-batch' })
         expect(seen).toHaveLength(0)
         expect(r.from).toBe('my-batch')

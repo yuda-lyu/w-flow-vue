@@ -224,7 +224,7 @@ import { previewDelete, applyDelete, snapshotDeep, cleanGroupNodeIds } from '../
 import { IdMap, IdSet, idKey, isElementId, sameId, hasId, includesId, indexOfId, uniqIds, effectiveElements, indexById, idTable } from '../js/elementId.mjs'
 import { hasSubflow, buildSubflowTree, ancestorIds, descendantIds } from '../js/subflowTree.mjs'
 import { buildSubflowScene, toDataPoints, subflowLayerZ, frameClipLayers, clipBoundOf, frameClipExtent, frameClipCurvePad, frameCtlKey } from '../js/subflowScene.mjs'
-import { hasGroups, buildGroupModel, buildGroupLayout, groupIssueMessages, modeWidth } from '../js/groupModel.mjs'
+import { hasGroups, buildGroupModel, buildGroupLayout, groupLevelExtent, groupIssueMessages, modeWidth } from '../js/groupModel.mjs'
 import { groupLineDash } from '../js/groupStyle.mjs'
 import GroupLayer from './canvas/GroupLayer.vue'
 import { rectContains, bboxOf } from '../js/rect.mjs'
@@ -1141,7 +1141,24 @@ export default {
             const titleFn = this.funGetSubflowTitle
             const dp = this.dragPositions
             const declared = (v) => typeof v === 'number' && isFinite(v) && v > 0
+            //框內之層有群組者, 其外框、頁籤、收合框併入該框之子內容(§14.3); 群組之模型不讀場景, 故無循環.
+            //只有最上層之群組時不注入, 場景亦不讀群組之幾何鍵(§14.8)
+            const gm = this.groupModel
+            const framed = !!gm && gm.list.some((gid) => {
+                const level = gm.byId.get(gid).level
+                return level !== null && level !== undefined
+            })
             return buildSubflowScene(t, this.conns, this.subflowExpanded, {
+                //只讀幾何鍵(字級、頁籤位置、收合框寬高), 不讀收合狀態(收合不改框之大小)與色、線樣式(改色不重算, R12.2)
+                levelExtentOf: framed
+                    ? (pid, rectOf) => groupLevelExtent(gm, pid, {
+                        rectOf,
+                        fontSize: this.groupsTitleFontSize,
+                        titlePosition: this.groupsTitlePosition,
+                        boxWidth: this.groupBoxWidth,
+                        boxHeight: this.groupsBoxHeight,
+                    })
+                    : null,
                 //展開之框不量測 DOM(NodeWrapper.reportDimensions 略過框), 收合時之量測於展開期間不再更新(宿主改寬高、縮放取消前之預覽):
                 //框以宣告之寬高優先, 未宣告之軸才沿用收合時之量測(§14.3 W/H 之「節點寬/高」)
                 sizeOf: (n, asFrame) => {
@@ -2856,7 +2873,7 @@ export default {
                 nodeIds: rt('nodeIds', [], Array.isArray, 'an array of node ids', 'an empty array'),
                 connIds: rt('connIds', [], Array.isArray, 'an array of conn ids', 'an empty array'),
             }, {
-                from: rd('from', 'api', isestr, 'a non-empty string', "'api'"),
+                from: rd('from', 'api', isestr, 'a non-empty string', '\'api\''),
                 confirm: rd('confirm', true, isbol, 'a boolean', 'true'),
                 selection: 'ids',
             })

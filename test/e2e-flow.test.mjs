@@ -1,5 +1,5 @@
 /**
- * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-079(待審圖之機制見 PENDING_REVIEW; 目前待審: E2E-074 展開後、E2E-075、E2E-078、E2E-079)。
+ * E2E 圖台互動測試(Playwright)—— 單檔雙模式,對應 spec/流程_圖台互動.md 之 E2E-001 ~ E2E-081(待審圖之機制見 PENDING_REVIEW; 目前無待審圖)。
  *
  * 前置: 無需手動起 dev server(排程第 309 項起)——本檔自行起停前端 dev server(vue-cli-service serve),
  *   基準埠 8650(test/tools/e2ePorts.mjs); 基準埠被占用(別的套件正在跑, 或開發者手動起的 dev server)時整組換到空閒埠(8750…),
@@ -72,6 +72,8 @@ function expectOk(name, ok, msg) {
  *  E2E-074~077 之繞線與圖層圖〔4 張, 076 與 075 共用〕於 2026-12-10 經主控審圖認可入 test/pics, 照常比對。)
  * 2026-12-10 fv1052(Gitea #325、#326): E2E-078、E2E-079 之新圖與 E2E-074 展開後、E2E-075(076 共用)之更新圖(上移之 cXYb
  *  經過框頭〔y 140, 框頭下緣 143.5〕之段不再繪製, §17.6)經主控審圖認可, 以現行 src 重產〔pixelmatch 0〕後入 test/pics, 照常比對。
+ * 2026-12-22 fv1462(Gitea #388): E2E-080(展開之框含群組, 2 張)、E2E-081(含巢狀群組, 1 張)為新案, E2E-072(展開之框含群組
+ *  GA)因框加大而版面改變(舊圖之 GA 頁籤蓋住框頭); 三者之新圖同日經主控審圖認可入 test/pics, 照常比對。
  */
 const PENDING_REVIEW = null
 
@@ -437,10 +439,12 @@ function settingsGroupState(page) {
             headBg: head0 ? getComputedStyle(head0).backgroundColor : null,
             labelHeight: label0 ? label0.getBoundingClientRect().height : null,
             //full-bleed: 每一個標題底色都須貼齊 popup 左右邊緣(只量第一個會漏掉其餘群)
-            headInsets: P ? [...form.querySelectorAll('.vue-flow__settings-group-head')].map((h) => {
-                const r = h.getBoundingClientRect()
-                return [+(r.left - P.left).toFixed(1), +(P.right - r.right).toFixed(1)]
-            }) : [],
+            headInsets: P
+                ? [...form.querySelectorAll('.vue-flow__settings-group-head')].map((h) => {
+                    const r = h.getBoundingClientRect()
+                    return [+(r.left - P.left).toFixed(1), +(P.right - r.right).toFixed(1)]
+                })
+                : [],
             headRadius: head0 ? getComputedStyle(head0).borderTopLeftRadius : null,
             headMinHeight: head0 ? getComputedStyle(head0).minHeight : null,
             //標題文字與欄位標籤須落在同一條垂直線
@@ -465,10 +469,12 @@ function settingsGroupState(page) {
             deleteInGroup: !!(del && del.closest('.vue-flow__settings-group')),
             deleteIsLast: !!del && form.lastElementChild === del,
             //同一表單內的分隔語彙須一致: 刪除區之分隔線亦須 full-bleed(與群標題底色同一條邊界)
-            deleteInset: (P && del) ? (() => {
-                const r = del.getBoundingClientRect()
-                return [+(r.left - P.left).toFixed(1), +(P.right - r.right).toFixed(1)]
-            })() : null,
+            deleteInset: (P && del)
+                ? (() => {
+                    const r = del.getBoundingClientRect()
+                    return [+(r.left - P.left).toFixed(1), +(P.right - r.right).toFixed(1)]
+                })()
+                : null,
             //刪除鈕右緣須與輸入控制項右緣落在同一條線(full-bleed 後以同值 padding 推回基準線之目的)
             deleteBtnRightInset: (() => {
                 const btn = form.querySelector('.vue-flow__delete-btn')
@@ -591,7 +597,9 @@ async function touchPinch(cdp, page, center, r0, r1, steps = 12) {
 const startMouseEventCounter = (page) => page.evaluate(() => {
     window.__mouseEv = { mousedown: 0, mousemove: 0, mouseup: 0 }
     for (const t of ['mousedown', 'mousemove', 'mouseup']) {
-        window.addEventListener(t, () => { window.__mouseEv[t] += 1 }, { capture: true, passive: true })
+        window.addEventListener(t, () => {
+            window.__mouseEv[t] += 1
+        }, { capture: true, passive: true })
     }
 })
 const readMouseEventCounter = (page) => page.evaluate(() => ({ ...window.__mouseEv }))
@@ -787,6 +795,59 @@ async function clickGroupTab(page, id, boxesAfter) {
 }
 /** 宿主 flow 內節點或連線之元素是否存在 */
 const hostHas = (page, sel) => page.evaluate((sel) => !!document.querySelector('#host-box ' + sel), sel)
+
+// ─────────────────────────── 子流程框內之群組(E2E-080~081, 契約 §14.3、§15.4; Gitea #388) ───────────────────────────
+
+/**
+ * 框內群組之宿主資料(setup, 非 act; spec/流程_圖台互動.md E2E-080~081): 最上層 A(子節點 A1、A2 各 100×40, x 0 / 200)、B;
+ * 群組 G1 = [A1, A2](name 'Group 1'), nested 時另有外層 G0(name 'Outer', 只含子群組)。
+ */
+function frameGroupOpt(nested) {
+    return {
+        width: 900,
+        height: 560,
+        fitViewOnInit: false,
+        nodes: [
+            { id: 'A', name: 'A', position: { x: 80, y: 100 }, width: 120, height: 50 },
+            { id: 'A1', name: 'A1', parent: 'A', position: { x: 0, y: 0 }, width: 100, height: 40 },
+            { id: 'A2', name: 'A2', parent: 'A', position: { x: 200, y: 0 }, width: 100, height: 40 },
+            { id: 'B', name: 'B', position: { x: 620, y: 100 }, width: 120, height: 50 },
+        ],
+        conns: [],
+        groups: nested
+            ? [{ id: 'G0', name: 'Outer' }, { id: 'G1', name: 'Group 1', nodeIds: ['A1', 'A2'], parent: 'G0' }]
+            : [{ id: 'G1', name: 'Group 1', nodeIds: ['A1', 'A2'] }],
+    }
+}
+/**
+ * 框頭之取樣點(標題文字中列, 與框頭下緣上 3px 之一列, 各沿寬度 5%~95% 共 19 點)之 elementsFromPoint:
+ * 最上層在框頭內、整疊無任何群組頁籤(頁籤不得蓋住框頭與其標題)
+ * @returns {Array<{ x: number, y: number, head: boolean, tab: boolean }>} 只回不符者
+ */
+const badHeaderHits = (page) => page.evaluate(() => {
+    const node = '#host-box .vue-flow__node[data-id="A"] '
+    const h = document.querySelector(node + '.vue-flow__subflow-head').getBoundingClientRect()
+    const t = document.querySelector(node + '.vue-flow__subflow-title-line').getBoundingClientRect()
+    const bad = []
+    for (const y of [t.top + t.height / 2, h.bottom - 3]) {
+        for (let i = 1; i <= 19; i++) {
+            const x = h.left + h.width * i / 20
+            const els = document.elementsFromPoint(x, y)
+            const head = !!(els[0] && els[0].closest('.vue-flow__subflow-head'))
+            const tab = els.some(e => !!e.closest('.vue-flow__group-tab'))
+            if (!head || tab) bad.push({ x: Math.round(x), y: Math.round(y), head, tab })
+        }
+    }
+    return bad
+})
+/** 頁籤中心之 elementFromPoint 是否為該群組之頁籤 */
+const tabHit = (page, id, t) => page.evaluate(({ id, x, y }) => {
+    const el = document.elementFromPoint(x, y)
+    const tab = el && el.closest('.vue-flow__group-tab')
+    return !!tab && tab.getAttribute('data-group-id') === id
+}, { id, x: t.cx, y: t.cy })
+/** 某群組之外框(或收合框)與頁籤皆在框 F 內且在框頭之下緣 headBottom 之下 */
+const insideFrame = (r, F, headBottom) => !!r && r.top >= headBottom - 0.5 && r.left >= F.left - 0.5 && r.right <= F.right + 0.5 && r.bottom <= F.bottom + 0.5
 
 // ─────────────────────────── 繞線與圖層(E2E-074~077) ───────────────────────────
 
@@ -2066,7 +2127,7 @@ const CASES = [
         const measure = () => page.evaluate(() => {
             const c = document.querySelector('.vue-flow').getBoundingClientRect()
             const p = document.querySelector('.vue-flow__panel').getBoundingClientRect()
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+            let minX = Infinity; let minY = Infinity; let maxX = -Infinity; let maxY = -Infinity
             let hit = 0
             for (const n of document.querySelectorAll('.vue-flow__node')) {
                 const b = n.getBoundingClientRect()
@@ -4189,6 +4250,66 @@ const CASES = [
         await page.mouse.click(exC.x, exC.y)
         const collapsed = await waitSubflowOk(page, false)
         expectOk('E2E-079 真實點擊收合鈕後框收合(框頭消失)', collapsed === true, JSON.stringify({ collapsed }))
+    }),
+
+    mkCase('E2E-080', 'frame-group', async (page) => {
+        //①宿主頁: A 有子節點 A1、A2, 其上有群組 G1 → ②真實點擊 A 之展開鈕 → ③框 388×182, 頁籤在框頭之下、框頭標題不被蓋住 →
+        //④真實點擊 G1 之頁籤(收合)→ ⑤框之矩形與最上層節點不動, 收合框在框內
+        await mountGroupHost(page, frameGroupOpt(false))
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const head = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const B0 = await hostRect(page, nodeSel('B'))
+        const tab = await groupTabRect(page, 'G1')
+        const outline = await groupOutlineRect(page, 'G1')
+        if (!F || !head || !tab || !outline) throw new Error('找不到框、框頭、頁籤或外框')
+        //§14.3: 子內容 = 外框 -16..316 × -16..56 與頁籤(上緣 -38) → W 388、H 62 + 94 + 26 = 182
+        expectOk('E2E-080 框之尺寸依 §14.3(388×182)', Math.abs(F.width - 388) <= 0.5 && Math.abs(F.height - 182) <= 0.5, JSON.stringify(F))
+        expectOk('E2E-080 頁籤上緣距框頂 62', Math.abs(tab.top - F.top - 62) <= 0.5, JSON.stringify({ tab, F }))
+        expectOk('E2E-080 外框與頁籤皆在框內且在框頭下緣之下', insideFrame(tab, F, head.bottom) && insideFrame(outline, F, head.bottom), JSON.stringify({ tab, outline, F, head }))
+        const bad = await badHeaderHits(page)
+        expectOk('E2E-080 框頭取樣點(標題列與下緣列)皆命中框頭且整疊無群組頁籤', bad.length === 0, JSON.stringify(bad))
+        expectOk('E2E-080 頁籤中心可點(elementFromPoint 為該頁籤)', await tabHit(page, 'G1', tab), JSON.stringify(tab))
+        await shot(page, 'flow-E2E-080-frame-group-expanded', { clip: await hostClip(page) })
+        await clickGroupTab(page, 'G1', 1)
+        const F1 = await hostRect(page, nodeSel('A'))
+        const B1 = await hostRect(page, nodeSel('B'))
+        const box = await groupBoxRect(page, 'G1')
+        const tab1 = await groupTabRect(page, 'G1')
+        const evs = await grpEvents(page, 'group-expand-change')
+        expectOk('E2E-080 點頁籤收合: 發 group-expand-change 一次(G1)', evs.length === 1 && JSON.stringify(evs[0].collapsedIds) === '["G1"]', JSON.stringify(evs))
+        expectOk('E2E-080 收合前後框之矩形與 B 逐值相同', sameRect(F, F1, 0.01) && sameRect(B0, B1, 0.01), JSON.stringify({ F, F1, B0, B1 }))
+        expectOk('E2E-080 收合框與其頁籤在框內', insideFrame(box, F1, head.bottom) && insideFrame(tab1, F1, head.bottom), JSON.stringify({ box, tab1, F1 }))
+        await shot(page, 'flow-E2E-080-frame-group-collapsed', { clip: await hostClip(page) })
+    }),
+
+    mkCase('E2E-081', 'frame-nested-groups', async (page) => {
+        //①宿主頁: A 內有巢狀群組 G0(Outer)⊃ G1 → ②真實點擊 A 之展開鈕 → ③框 420×236, 兩層頁籤皆在框頭之下 →
+        //④真實點擊內層頁籤、再點外層頁籤(收合)→ ⑤框之矩形不動
+        await mountGroupHost(page, frameGroupOpt(true))
+        await clickExpandA(page)
+        const F = await hostRect(page, nodeSel('A'))
+        const head = await hostRect(page, `${nodeSel('A')} .vue-flow__subflow-head`)
+        const t0 = await groupTabRect(page, 'G0')
+        const t1 = await groupTabRect(page, 'G1')
+        const o0 = await groupOutlineRect(page, 'G0')
+        if (!F || !head || !t0 || !t1 || !o0) throw new Error('找不到框、框頭、頁籤或外框')
+        //§14.3: 內層外框 -16..316(頁籤 -38)→ 外層外框 -32..332 × -54..72(頁籤 -76) → W 420、H 62 + 148 + 26 = 236
+        expectOk('E2E-081 框之尺寸依 §14.3(420×236)', Math.abs(F.width - 420) <= 0.5 && Math.abs(F.height - 236) <= 0.5, JSON.stringify(F))
+        expectOk('E2E-081 兩層頁籤與外層外框皆在框內且在框頭下緣之下', [t0, t1, o0].every(r => insideFrame(r, F, head.bottom)), JSON.stringify({ t0, t1, o0, F, head }))
+        const bad = await badHeaderHits(page)
+        expectOk('E2E-081 框頭取樣點(標題列與下緣列)皆命中框頭且整疊無群組頁籤', bad.length === 0, JSON.stringify(bad))
+        expectOk('E2E-081 兩頁籤中心皆可點', (await tabHit(page, 'G0', t0)) && (await tabHit(page, 'G1', t1)), JSON.stringify({ t0, t1 }))
+        await shot(page, 'flow-E2E-081-frame-nested-groups', { clip: await hostClip(page) })
+        await clickGroupTab(page, 'G1', 1)
+        const F1 = await hostRect(page, nodeSel('A'))
+        const boxInner = await groupBoxRect(page, 'G1')
+        expectOk('E2E-081 收合內層: 框不動, 內層收合框在框內', sameRect(F, F1, 0.01) && insideFrame(boxInner, F1, head.bottom), JSON.stringify({ F, F1, boxInner }))
+        await clickGroupTab(page, 'G0', 1)
+        const F2 = await hostRect(page, nodeSel('A'))
+        const boxOuter = await groupBoxRect(page, 'G0')
+        const tabOuter = await groupTabRect(page, 'G0')
+        expectOk('E2E-081 收合外層: 框不動, 外層收合框與其頁籤在框內', sameRect(F, F2, 0.01) && insideFrame(boxOuter, F2, head.bottom) && insideFrame(tabOuter, F2, head.bottom), JSON.stringify({ F, F2, boxOuter, tabOuter }))
     }),
 
 ]

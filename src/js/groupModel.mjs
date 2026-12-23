@@ -305,6 +305,20 @@ export function modeWidth(widths, fallback) {
 
 const unionOf = (a, b) => bboxOf([a, b])
 
+//外框、收合框與頁籤之幾何: buildGroupLayout(繪製)與 groupLevelExtent(子流程之框之範圍)共用(§15.4)
+//外框: 各部分(子群組之繪製範圍、直屬節點)之聯集外擴; 無部分時 null
+const outlineRectOf = (parts) => {
+    const bb = bboxOf(parts)
+    return bb ? growRect(bb, GROUP_LAYOUT.pad) : null
+}
+//收合框: 置中於全部成員之可見矩形之聯集
+const boxRectOf = (leafBb, w, h) => ({ x: leafBb.x + leafBb.w / 2 - w / 2, y: leafBb.y + leafBb.h / 2 - h / 2, w, h })
+//框(外框或收合框)與其頁籤: all 為兩者之聯集
+const withTab = (rect, name, env) => {
+    const tab = groupTabRect(rect, name, env.fontSize, env.titlePosition)
+    return { rect, tab, all: unionOf(rect, tab) }
+}
+
 /**
  * 群組之版面(§15.4、§15.5).
  * @param {Object} model buildGroupModel 之結果
@@ -316,7 +330,6 @@ const unionOf = (a, b) => bboxOf([a, b])
  * @returns {{ outlines, boxes, boxNodes, hiddenNodes, hiddenConns, connsByLayer, proxies, repOfNode, decor }}
  */
 export function buildGroupLayout(model, collapsedIds, env) {
-    const L = GROUP_LAYOUT
     const collapsed = new IdSet(collapsedIds || [])
     const outlines = []
     const boxes = []
@@ -376,13 +389,11 @@ export function buildGroupLayout(model, collapsedIds, env) {
             if (!lb) return
             const w = env.boxWidth
             const h = env.boxHeight
-            const rect = { x: lb.x + lb.w / 2 - w / 2, y: lb.y + lb.h / 2 - h / 2, w, h }
-            const tab = groupTabRect(rect, e.name, env.fontSize, env.titlePosition)
+            const { rect, tab, all } = withTab(boxRectOf(lb, w, h), e.name, env)
             const layer = layerOfGroup(e)
             const members = e.leaves.map(id => env.nodeById(id)).filter(Boolean)
             boxes.push({ id: gid, boxId, layer, rect, tab, name: e.name, count: e.leaves.length, members })
             boxNodes.push({ id: boxId, position: { x: rect.x, y: rect.y }, width: w, height: h, shape: 'rectangle', groupBox: true })
-            const all = unionOf(rect, tab)
             drawRect.set(gid, all)
             decor.push({ id: gid, kind: 'box', boxId, rect: all, leaves: e.leaves })
             return
@@ -396,13 +407,11 @@ export function buildGroupLayout(model, collapsedIds, env) {
             const r = rectOf(id)
             if (r) parts.push(r)
         }
-        const bb = bboxOf(parts)
-        if (!bb) return
-        const rect = growRect(bb, L.pad)
-        const tab = groupTabRect(rect, e.name, env.fontSize, env.titlePosition)
+        const outline = outlineRectOf(parts)
+        if (!outline) return
+        const { rect, tab, all } = withTab(outline, e.name, env)
         const layer = layerOfGroup(e)
         outlines.push({ id: gid, layer, rect, tab, name: e.name, depth: e.depth })
-        const all = unionOf(rect, tab)
         drawRect.set(gid, all)
         decor.push({ id: gid, kind: 'outline', rect: all, leaves: e.leaves })
     }
@@ -458,4 +467,84 @@ export function buildGroupLayout(model, collapsedIds, env) {
         connsByLayer.push(out)
     }
     return { outlines, boxes, boxNodes, hiddenNodes, hiddenConns, connsByLayer, proxies, repOfNode, decor }
+}
+
+//左右緣之前沿(Pareto): 只留不被他點支配者. dir 1 取左右緣皆小者, -1 取皆大者
+const frontOf = (pts, dir) => {
+    const s = pts.slice().sort((p, q) => dir * (p[0] - q[0]) || dir * (p[1] - q[1]))
+    const out = []
+    let best = Infinity
+    for (const p of s) {
+        const v = dir * p[1]
+        if (v < best) {
+            out.push(p)
+            best = v
+        }
+    }
+    return out
+}
+//兩部分併為一群時之左右緣(左取小、右取大), 並只留前沿
+const joinFronts = (a, b, dir) => {
+    const pts = []
+    for (const p of a) for (const q of b) pts.push([Math.min(p[0], q[0]), Math.max(p[1], q[1])])
+    return frontOf(pts, dir)
+}
+const intervalOf = (r) => [r.x, r.x + r.w]
+
+/**
+ * 某層之群組所佔之範圍(子流程之框之子內容, §14.3): 該層各有效群組「於任一收合或展開狀態下」之外框、頁籤、收合框之聯集.
+ * 不讀收合狀態(框之大小與框內節點之位置不隨收合改變). 幾何與 buildGroupLayout 同一份; 版面之幾何隨座標平移,
+ * 故 env.rectOf 之座標系即結果之座標系(子流程之場景以該層之資料座標呼叫).
+ * 外框之左右緣可不同時取到極值(置中與靠右之頁籤寬於外框時, 左右緣隨外框之寬窄此消彼長): 故每群組之各狀態以
+ * 左右緣之前沿表之(左緣最小、右緣最大者各一); 上下緣與左右緣無關, 各取極值即可.
+ * @param {Object} model buildGroupModel 之結果
+ * @param {*} level 層(子流程之父節點 id)
+ * @param {Object} env rectOf(id) → 該層之節點矩形或 null(不存在或宿主隱藏); fontSize, titlePosition, boxWidth, boxHeight
+ * @returns {Object|null} 矩形 { x, y, w, h }; 該層無群組或成員皆不在畫面上時 null
+ */
+export function groupLevelExtent(model, level, env) {
+    //後序: 回該群組(含子群組)各狀態之 { lo, hi, top, bottom }; 成員皆不可見時 null(任一狀態皆不繪製)
+    const solve = (gid) => {
+        const e = model.byId.get(gid)
+        const lb = bboxOf(e.leaves.map(env.rectOf).filter(Boolean))
+        if (!lb) return null
+        const parts = []
+        for (const c of e.kids) {
+            const s = solve(c)
+            if (s) parts.push(s)
+        }
+        for (const id of e.direct) {
+            const r = env.rectOf(id)
+            if (r) parts.push({ lo: [intervalOf(r)], hi: [intervalOf(r)], top: r.y, bottom: r.y + r.h })
+        }
+        const lo = parts.map(p => p.lo).reduce((a, b) => joinFronts(a, b, 1))
+        const hi = parts.map(p => p.hi).reduce((a, b) => joinFronts(a, b, -1))
+        let top = Infinity
+        let bottom = -Infinity
+        for (const p of parts) {
+            top = Math.min(top, p.top)
+            bottom = Math.max(bottom, p.bottom)
+        }
+        //展開: 各部分於某狀態之聯集 [左緣, 右緣] → 外框與頁籤之聯集
+        const drawn = ([a, b]) => withTab(outlineRectOf([{ x: a, y: top, w: b - a, h: bottom - top }]), e.name, env).all
+        //收合: 收合框與其頁籤(與子群組之狀態無關)
+        const shut = withTab(boxRectOf(lb, env.boxWidth, env.boxHeight), e.name, env).all
+        const open = drawn(lo[0])
+        return {
+            lo: frontOf(lo.map(p => intervalOf(drawn(p))).concat([intervalOf(shut)]), 1),
+            hi: frontOf(hi.map(p => intervalOf(drawn(p))).concat([intervalOf(shut)]), -1),
+            top: Math.min(open.y, shut.y),
+            bottom: Math.max(open.y + open.h, shut.y + shut.h),
+        }
+    }
+    const rects = []
+    for (const gid of model.roots) {
+        if (!sameId(model.byId.get(gid).level, level)) continue
+        const s = solve(gid)
+        if (!s) continue
+        const x = Math.min(...s.lo.map(p => p[0]))
+        const right = Math.max(...s.hi.map(p => p[1]))
+        rects.push({ x, y: s.top, w: right - x, h: s.bottom - s.top })
+    }
+    return bboxOf(rects)
 }

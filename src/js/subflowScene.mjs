@@ -395,6 +395,8 @@ export function toDataPoints(points, offset) {
  * @param {Function} [opt.sizeOf] (node, asFrame) => { width, height }(佈局尺寸; asFrame 為 true 表該節點畫成框——框不量測 DOM, 呼叫端宜以宣告尺寸優先)
  * @param {Function} [opt.frameTitle] (node) => 框頭標題(字串)
  * @param {Function} [opt.viewPosOf] (id) => { x, y } | null: 框之畫面位置之暫時覆寫(拖曳中之 ghost; 其子孫隨之)
+ * @param {Function} [opt.levelExtentOf] (parentId, rectOf) => { x, y, w, h } | null: 框內之層除節點外另須納入子內容之矩形(該層之資料座標;
+ *   §14.3 之群組範圍), 併入子內容之包絡; rectOf(id) 回該層之節點矩形(宿主隱藏或非該層者 null; 展開之子框為其框之尺寸). 只對框內之層呼叫
  * @returns {Object} 場景
  *   nodes: 畫面上之節點(依層之走訪順序); viewById: id → 畫面節點; hostById: id → 宿主原物件(只列場景副本)
  *   offsets: id → 其所在層之內容原點(只列框內者); frames: id → { layer, x, y, width, height, headHeight, lines, title, count }
@@ -412,6 +414,7 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
         return (t === undefined || t === null) ? '' : String(t)
     }
     const viewPosOf = typeof opt.viewPosOf === 'function' ? opt.viewPosOf : () => null
+    const levelExtentOf = typeof opt.levelExtentOf === 'function' ? opt.levelExtentOf : null
     //宿主明示隱藏(node.hidden)之節點不展開(其子孫隨之不顯示)
     const expanded = new IdSet((Array.isArray(expandedIds) ? expandedIds : []).filter(id => {
         const n = byId.get(id)
@@ -419,15 +422,22 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     }))
 
     //各層之版面(資料座標): 框之寬高與子內容之偏移
-    const layoutLevel = (list) => {
+    const layoutLevel = (list, pid) => {
         const ents = []
         const rs = []
+        //框內之層有注入之範圍時, 另記各節點矩形供其查詢(最上層無框, 不呼叫)
+        const rectById = levelExtentOf && pid !== null ? new IdMap() : null
+        const occupy = (n, rect) => {
+            if (n.hidden) return
+            rs.push(rect)
+            if (rectById) rectById.set(n.id, rect)
+        }
         for (const n of list) {
             const sz = sizeOf(n, expanded.has(n.id))
             const ox = num(n.position && n.position.x)
             const oy = num(n.position && n.position.y)
             if (expanded.has(n.id)) {
-                const sub = layoutLevel(children.get(n.id))
+                const sub = layoutLevel(children.get(n.id), n.id)
                 const bb = sub.bb || { x: 0, y: 0, w: 0, h: 0 }
                 const title = titleOf(n)
                 const lines = titleLines(title)
@@ -436,15 +446,19 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
                 const W = Math.max(sz.width, bb.w + L.padX * 2, L.minFrameWidth)
                 const H = Math.max(sz.height, padTop + bb.h + L.padBottom)
                 ents.push({ n, frame: true, ox, oy, W, H, sub, kx: (W - bb.w) / 2 - bb.x, ky: padTop - bb.y, title, lines, headH })
-                if (!n.hidden) rs.push({ x: ox, y: oy, w: W, h: H })
+                occupy(n, { x: ox, y: oy, w: W, h: H })
                 continue
             }
             ents.push({ n, frame: false, ox, oy, W: sz.width, H: sz.height })
-            if (!n.hidden) rs.push({ x: ox, y: oy, w: sz.width, h: sz.height })
+            occupy(n, { x: ox, y: oy, w: sz.width, h: sz.height })
+        }
+        if (rectById) {
+            const extent = levelExtentOf(pid, (id) => rectById.get(id) || null)
+            if (extent) rs.push(extent)
         }
         return { ents, bb: bboxOf(rs) }
     }
-    const top = layoutLevel(roots)
+    const top = layoutLevel(roots, null)
 
     const nodes = []
     //以 id 為鍵之表一律以比對鍵為鍵(§16; 1 與 '1' 同), 鍵之原值為節點之 id
