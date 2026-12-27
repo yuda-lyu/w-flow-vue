@@ -1,13 +1,14 @@
 // --- Step path routing using draw.io OrthConnector algorithm ---
-import { resolveNodeSize, internalsOf } from './geometry.mjs'
+import { nodeRectOf, internalsOf } from './geometry.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
+import { connOffsetOf } from './dataFields.mjs'
 
 export function calculateStepPoints(
     sourceX, sourceY, sourcePosition,
     targetX, targetY, targetPosition,
     offset, allNodes, nodeInternals
 ) {
-    let hOff = offset || 24
+    let hOff = connOffsetOf(offset)
 
     // Collect obstacles (bbox for all visible nodes)
     let obs = []
@@ -15,8 +16,8 @@ export function calculateStepPoints(
         for (let i = 0; i < allNodes.length; i++) {
             let n = allNodes[i]
             if (n.hidden) continue
-            let { width: w, height: h } = resolveNodeSize(n, internalsOf(nodeInternals, n.id))
-            obs.push({ l: n.position.x, t: n.position.y, r: n.position.x + w, b: n.position.y + h })
+            let { x, y, w, h } = nodeRectOf(n, internalsOf(nodeInternals, n.id))
+            obs.push({ l: x, t: y, r: x + w, b: y + h })
         }
     }
 
@@ -31,7 +32,20 @@ export function calculateStepPoints(
             : segmentFallback(sourceX, sourceY, targetX, targetY, sObs, tObs)
     }
 
-    return result
+    return hOff === 0 ? endAtTarget(result, targetX, targetY) : result
+}
+
+/**
+ * 點列收於迄點(出入段長為 0 時用, 契約 §4.1): 此時最後一個轉折點即迄點, 而去重之容差為 0.5px, 留下者可為四捨五入至 0.1 之轉折點,
+ * 或兩端相距在容差內而只剩起點. 前者以迄點取代末點, 後者補上迄點(點列恆有兩點以上).
+ * @param {Array<{x:number,y:number}>} pts
+ * @param {number} x 迄點
+ * @param {number} y
+ * @returns {Array<{x:number,y:number}>}
+ */
+export function endAtTarget(pts, x, y) {
+    const head = pts.length > 1 ? pts.slice(0, -1) : pts
+    return [...head, { x, y }]
 }
 
 // ==================== Helpers ====================

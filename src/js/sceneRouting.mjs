@@ -16,7 +16,7 @@ import { sideNormal } from './anchorPolicy.mjs'
 import { avoidRoute, AVOID_ROUTE, unavoidableObstacle } from './avoidRouting.mjs'
 import { bboxOf, bboxOfPoints, growRect, rectsIntersect, polylineCrossesRect } from './rect.mjs'
 import { IdMap, sameId } from './elementId.mjs'
-import { CONN_DEFAULTS } from './defaults.mjs'
+import { connOffsetOf } from './dataFields.mjs'
 
 /** 會避障之邊型(§17.1) */
 export const ROUTED_EDGE_TYPES = Object.freeze(['step', 'smoothstep'])
@@ -30,11 +30,8 @@ function rectIndex(items, cell, maxSpan) {
     const big = [] //跨格逾上限之項(不入格)
     const keyOf = (cx, cy) => cx + ',' + cy
     const span = (r) => [Math.floor(r.x / cell), Math.floor((r.x + r.w) / cell), Math.floor(r.y / cell), Math.floor((r.y + r.h) / cell)]
-    //格數; 非有限(含 NaN)者視為無限大
-    const count = (s) => {
-        const n = (s[1] - s[0] + 1) * (s[3] - s[2] + 1)
-        return n === n ? n : Infinity
-    }
+    //格數; 格號有任一不是安全整數(含非有限)者視為無限大: 其上加 1 可能仍為原值, 逐格走訪不會結束
+    const count = (s) => (s.every(Number.isSafeInteger) ? (s[1] - s[0] + 1) * (s[3] - s[2] + 1) : Infinity)
     items.forEach((it, idx) => {
         const s = span(it.full)
         if (count(s) > maxSpan) {
@@ -108,13 +105,12 @@ export function routeScene(input) {
     const defNode = inp.defNode || {}
     const dc = inp.defConn || {}
     const layerOfNode = typeof inp.layerOfNode === 'function' ? inp.layerOfNode : () => 0
-    //與 EdgeWrapper 同一 offset(未給時路徑函式之預設)
-    const offset = dc.defOffset === undefined ? CONN_DEFAULTS.defOffset : dc.defOffset
-    const stub = offset > 0 ? offset : CONN_DEFAULTS.defOffset
+    //出入段長: 預設路徑(同 EdgeWrapper)、障礙判定與避障路徑同取此值; 0 即不走出入段、障礙不外擴
+    const stub = connOffsetOf(dc.defOffset)
 
     const nodeById = new IdMap()
     for (const n of (Array.isArray(inp.nodes) ? inp.nodes : [])) {
-        if (n && n.position) nodeById.set(n.id, n)
+        if (n) nodeById.set(n.id, n)
     }
     const rectOfNode = (n) => nodeRectOf(n, internalsOf(internals, n.id), defNode)
 
@@ -171,7 +167,7 @@ export function routeScene(input) {
             let poly
             if (!wps && ROUTED_EDGE_TYPES.indexOf(type) >= 0) {
                 //預設路徑: 與 EdgeWrapper 之 routingNodes(兩端節點)同一計算
-                const base = calculateStepPoints(ep.sourceX, ep.sourceY, ep.sourcePosition, ep.targetX, ep.targetY, ep.targetPosition, offset, [src, tgt], internals)
+                const base = calculateStepPoints(ep.sourceX, ep.sourceY, ep.sourcePosition, ep.targetX, ep.targetY, ep.targetPosition, stub, [src, tgt], internals)
                 poly = base
                 const srcRect = rectOfNode(src)
                 const tgtRect = rectOfNode(tgt)
@@ -220,7 +216,7 @@ export function routeScene(input) {
             if (!frameList.length) continue
             if (!poly) {
                 const lens = connStraightLens(c, dc)
-                poly = getPathPolyline(type, { ...ep, curvature: c.curvature, points: c.points, sourceStraight: lens.from, targetStraight: lens.to, allNodes: [src, tgt], nodeInternals: internals, offset })
+                poly = getPathPolyline(type, { ...ep, curvature: c.curvature, points: c.points, sourceStraight: lens.from, targetStraight: lens.to, allNodes: [src, tgt], nodeInternals: internals, offset: stub })
             }
             else if (type === 'smoothstep') {
                 //smoothstep 以圓角後之幾何判定上移(圓角可切入框之角, §17.6); 半徑同 EdgeWrapper(路徑函式之預設)

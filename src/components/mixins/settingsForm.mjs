@@ -10,23 +10,45 @@
  */
 import isenum from 'wsemi/src/isenum.mjs'
 import { EDGE_WIDTH_MAX } from '../../js/defaults.mjs'
+import { fontSizeOf, edgeWidthOf } from '../../js/dataFields.mjs'
+import { resolveMarkerSize } from '../../js/edgeMarker.mjs'
+import { effectiveEdgeType } from '../../js/edgeStyle.mjs'
 import { DEFAULT_OPEN_GROUPS, visibleGroups } from '../../js/settingsGroups.mjs'
 import { resolveSettingsTexts, groupTitleProp, fieldLabelProp, optionTextProp, defaultOptionText } from '../../js/settingsTexts.mjs'
 
 /**
  * 每欄位之有效值(item → defaults)回退政策(不同欄位之「空值」語義不同, 不用通用規則抹平):
  *   raw            : 只取 item 自身(name/description 之空字串為有效值, 不繼承)
- *   defined        : item 非 undefined/null 即採用(edgeWidth 0、animated false 皆為明確值)
+ *   defined        : item 非 undefined/null 即採用(animated false 為明確值)
  *   explicit-empty : item 非 undefined/null 即採用, 含 ''(markerFrom/End 之 '' 為明確「無」, 不落回 defaults——與 edgeMarker 同一規則)
+ *   number         : 逐層以該欄之讀法(js/dataFields.mjs, 與繪製同一函式)檢測, 無效即取 defaults(edgeWidth 之 0 為明確值)
+ *   drawn          : 實際繪出之值(箭頭大小含 4~40 之夾限; 邊型非邊型名者為 bezier), 與繪製同一函式
  *   truthy(預設)   : item 為 truthy 才採用, '' 視為未給 → defaults
  */
 export const FIELD_POLICY = {
     name: 'raw',
     description: 'raw',
-    edgeWidth: 'defined',
+    fontSize: 'number',
+    edgeWidth: 'number',
+    markerFromSize: 'drawn',
+    markerToSize: 'drawn',
+    type: 'drawn',
     animated: 'defined',
     markerFrom: 'explicit-empty',
     markerTo: 'explicit-empty',
+}
+
+//政策為 number 之欄位之讀法
+const NUMBER_READERS = {
+    fontSize: fontSizeOf,
+    edgeWidth: edgeWidthOf,
+}
+
+//政策為 drawn 之欄位之解析(與繪製同一函式)
+const DRAWN_RESOLVERS = {
+    markerFromSize: resolveMarkerSize,
+    markerToSize: resolveMarkerSize,
+    type: effectiveEdgeType,
 }
 
 /**
@@ -76,6 +98,8 @@ export function effectiveField(key, item, defaults) {
     const has = v !== undefined && v !== null
     switch (policy) {
     case 'raw': return has ? v : ''
+    case 'number': return NUMBER_READERS[key](v, NUMBER_READERS[key](d, ''))
+    case 'drawn': return DRAWN_RESOLVERS[key](item, defaults, key)
     case 'defined':
     case 'explicit-empty': return has ? v : (d !== undefined && d !== null ? d : '')
     default: return (has && v !== '') ? v : (d !== undefined && d !== null ? d : '')

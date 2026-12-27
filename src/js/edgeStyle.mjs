@@ -4,12 +4,14 @@
  */
 import { resolveLineStyle, resolveMarker, markerLength } from './edgeMarker.mjs'
 import { CONN_DEFAULTS } from './defaults.mjs'
+import { fontSizeOf } from './dataFields.mjs'
+import { edgeTypeOf } from './edgePath.mjs'
 
-/** 有效邊型: conn.type → defConn.type → CONN_DEFAULTS.type */
+/** 有效邊型: conn.type → defConn.type → CONN_DEFAULTS.type, 再以 edgeTypeOf 正規化(繪製、類別、場景避障、設定表單皆取此) */
 export function effectiveEdgeType(conn, defConn) {
     const c = conn || {}
     const d = defConn || {}
-    return c.type || d.type || CONN_DEFAULTS.type
+    return edgeTypeOf(c.type || d.type || CONN_DEFAULTS.type)
 }
 
 /**
@@ -27,14 +29,14 @@ export function computeConnStyle(conn, defConn, selected) {
     return base
 }
 
-/** label 之字級/字色 */
+/** label 之字級/字色(字級: conn → defConn, 各層以 fontSizeOf 檢測; 兩層皆無效則不寫) */
 export function computeLabelStyle(conn, defConn) {
     const c = conn || {}
     const d = defConn || {}
     const s = {}
-    const fontSize = c.fontSize || d.fontSize
+    const fontSize = fontSizeOf(c.fontSize, fontSizeOf(d.fontSize))
     const fontColor = c.fontColor || d.fontColor
-    if (fontSize) s.fontSize = fontSize + 'px'
+    if (fontSize !== undefined) s.fontSize = fontSize + 'px'
     if (fontColor) s.color = fontColor
     return s
 }

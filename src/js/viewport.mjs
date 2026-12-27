@@ -3,7 +3,7 @@
  * viewport = { x, y, zoom }: 畫布座標 → 螢幕座標為 screen = flow * zoom + (x, y)。
  * WFlowVue 之 fitView / zoomAtCenter / 滾輪縮放 / panToNode / 框選 / 建線落點皆以此為單一公式來源。
  */
-import { resolveNodeSize, internalsOf } from './geometry.mjs'
+import { nodeRectOf, internalsOf } from './geometry.mjs'
 
 /**
  * 可見節點之包絡矩形(hidden 節點不計)。
@@ -15,12 +15,12 @@ export function nodesBounds(nodes, nodeInternals, defNode) {
     let maxX = -Infinity
     let maxY = -Infinity
     for (const n of (nodes || [])) {
-        if (!n || n.hidden || !n.position) continue
-        const { width, height } = resolveNodeSize(n, internalsOf(nodeInternals, n.id), defNode)
-        minX = Math.min(minX, n.position.x)
-        minY = Math.min(minY, n.position.y)
-        maxX = Math.max(maxX, n.position.x + width)
-        maxY = Math.max(maxY, n.position.y + height)
+        if (!n || n.hidden) continue
+        const r = nodeRectOf(n, internalsOf(nodeInternals, n.id), defNode)
+        minX = Math.min(minX, r.x)
+        minY = Math.min(minY, r.y)
+        maxX = Math.max(maxX, r.x + r.w)
+        maxY = Math.max(maxY, r.y + r.h)
     }
     if (!isFinite(minX) || !isFinite(minY) || !isFinite(maxX) || !isFinite(maxY)) return null
     return { minX, minY, maxX, maxY }
@@ -61,7 +61,7 @@ export function resolvePadding(padding, fallback) {
  * 使包絡矩形置中於「容器扣除 padding 後之可視區」之 viewport。
  * padding 為**CSS 像素**(不隨 zoom 縮放; 零人為留白 = 貼邊——受限軸邊距恰為該邊 padding,
  * 但小圖被 maxZoom 夾住時仍居中而留有更大邊距, 屬 zoomMax 行為非 padding 行為)。
- * zoom 上限 maxZoom(不設下限: 大圖可低於 zoomMin, 滾輪縮放再以當前值為下界——既有契約)。
+ * zoom 上限 maxZoom(不受 zoomMin 限制: 大圖可低於 zoomMin, 滾輪縮放再以當前值為下界——既有契約; 只以 floorZoom 不低於 1e-100)。
  * 不可行 padding(單軸兩側和 > 軸長-1)依 clampInsets 等比縮限, 保底 1px 可視區於容器內。
  * @param {{minX,minY,maxX,maxY}} bounds
  * @param {{width,height}} container
@@ -83,8 +83,9 @@ export function computeFitView(bounds, container, opt) {
     const ah = Math.max(ch - pad.top - pad.bottom, 1)
     const gw = Math.max(bounds.maxX - bounds.minX, 1)
     const gh = Math.max(bounds.maxY - bounds.minY, 1)
-    const zoom = Math.min(aw / gw, ah / gh, maxZoom)
-    if (!isFinite(zoom) || zoom <= 0) return null
+    const fit = Math.min(aw / gw, ah / gh, maxZoom)
+    if (!isFinite(fit) || fit <= 0) return null
+    const zoom = floorZoom(fit)
     //包絡中心對齊可視區中心
     return {
         x: pad.left + aw / 2 - (bounds.minX + bounds.maxX) / 2 * zoom,
@@ -138,11 +139,38 @@ export function zoomAroundPoint(viewport, focal, newZoom) {
 }
 
 /**
- * 縮放夾限: 上界 zoomMax; 下界取 zoomMin 與當前值之較小者(fitView 可低於 zoomMin, 之後滾輪縮放不得跳回)。
+ * 倍率之下限: 倍率須恆為正(為 0 時縮放之比值與畫面座標皆為 NaN, 之後無法復原). opt.zoomMin 為 0(不設下限)時以此代之.
+ * 此倍率下 100 萬 px 之圖為 1px, 不影響實際使用; 圖更大者 fitView 可低於此值.
+ */
+export const ZOOM_FLOOR = 1e-6
+
+/**
+ * 倍率之絕對下限: 不受 ZOOM_FLOOR 限制之入口(fitView、opt.zoom、setViewport)亦不低於此值.
+ * 更小者(如 5e-324)乘以 1.2 仍為原值而無法放大, 螢幕座標反算為畫布座標亦溢位.
+ */
+export const ZOOM_HARD_FLOOR = 1e-100
+
+/** 倍率不低於 ZOOM_HARD_FLOOR(其餘原樣); 視口倍率之寫入皆經此 */
+export function floorZoom(zoom) {
+    return zoom < ZOOM_HARD_FLOOR ? ZOOM_HARD_FLOOR : zoom
+}
+
+/**
+ * 縮放夾限: 上界 zoomMax; 下界取 zoomMin(不低於 ZOOM_FLOOR, 故恆為正)與當前值之較小者
+ * (fitView 可低於 zoomMin 與 ZOOM_FLOOR, 之後滾輪縮放不得跳回)。
  */
 export function clampZoom(zoom, zoomMin, zoomMax, current) {
-    const lower = Math.min(zoomMin, current)
+    const floor = Math.max(zoomMin, Math.min(ZOOM_FLOOR, zoomMax))
+    const lower = current > 0 ? Math.min(floor, current) : floor
     return Math.max(lower, Math.min(zoomMax, zoom))
+}
+
+/**
+ * 兩倍率間之內插(視口動畫): 兩端相差懸殊時, 近終點處之浮點誤差可使結果為 0, 此時取兩端之較小者.
+ */
+export function lerpZoom(from, to, k) {
+    const z = from + (to - from) * k
+    return z > 0 ? z : Math.min(from, to)
 }
 
 /** 使畫布點 center 落在容器中央之 viewport */

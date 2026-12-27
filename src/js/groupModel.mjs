@@ -6,9 +6,9 @@
  * 矩形一律 { x, y, w, h }, 經 rect.mjs.
  * 群組 id、nodeIds、parent 與節點 id 一律以比對鍵(§16, elementId.mjs)比對; 結果中之 id 皆為元素之原值.
  */
-import isenum from 'wsemi/src/isenum.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { bboxOf, growRect } from './rect.mjs'
+import { fontSizeOf } from './dataFields.mjs'
 import { IdMap, IdSet, isElementId, sameId, indexOfId } from './elementId.mjs'
 
 /** 版面常數(契約 §15.4) */
@@ -246,9 +246,6 @@ export function groupIssueMessages(model) {
     if (!model) return []
     return Object.keys(GROUP_ISSUE_MESSAGES).filter(k => model.issues[k]).map(k => GROUP_ISSUE_MESSAGES[k])
 }
-
-//字級: 須為 > 0 之有效數字(wsemi isenum: 有限數或十進位數字字串, 轉為 Number); 未給 / 0 / 負數 / 非數值 / '0x10' 皆取預設 def
-const fontSizeOf = (fontSize, def) => isenum(fontSize, { gt: 0 }) ? Number(fontSize) : def
 
 /** 標題之估算寬(無 DOM 量測; ASCII 以字級 0.56 倍、其餘以字級計) */
 export function estimateTextWidth(s, fontSize) {

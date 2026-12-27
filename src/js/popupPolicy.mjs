@@ -3,6 +3,7 @@
  * NodeWrapper 與 EdgeWrapper 經 mixins/elementPopups 共用同一份判準, 兩者不再各自手寫。
  */
 import { NODE_CORNERS } from './defaults.mjs'
+import { isSide } from './anchorPolicy.mjs'
 
 /** 齒輪 icon 是否顯示: 只有 hover 模式於移入時顯示(click/dblclick 模式不顯示齒輪, 直接開設定 popup) */
 export function gearVisible(settingsTrigger, hovered) {
@@ -57,8 +58,11 @@ export const SETTINGS_POPUP_LAYOUTS = Object.freeze({
     bottom: Object.freeze({ corner: 'bottom-right', placement: 'bottom-end' }),
 })
 
+//開啟方向之正規化: 恰為四方位之字串者原樣, 其餘(陣列、物件等; 不轉為字串再比對)為 right
+const popupSideOf = (direction) => (isSide(direction) ? direction : 'right')
+
 export function settingsPopupLayout(direction) {
-    return Object.prototype.hasOwnProperty.call(SETTINGS_POPUP_LAYOUTS, direction) ? SETTINGS_POPUP_LAYOUTS[direction] : SETTINGS_POPUP_LAYOUTS.right
+    return SETTINGS_POPUP_LAYOUTS[popupSideOf(direction)]
 }
 
 /** 是否為節點之四角之一(defaults.NODE_CORNERS) */
@@ -77,7 +81,7 @@ export function isNodeCorner(v) {
  */
 export function settingsPopupLayoutAt(direction, corner) {
     if (!isNodeCorner(corner)) return settingsPopupLayout(direction)
-    const dir = Object.prototype.hasOwnProperty.call(SETTINGS_POPUP_LAYOUTS, direction) ? direction : 'right'
+    const dir = popupSideOf(direction)
     const top = corner.indexOf('top') === 0
     const left = corner.slice(-4) === 'left'
     const horizontal = dir === 'left' || dir === 'right'

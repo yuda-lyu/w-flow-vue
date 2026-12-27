@@ -9,6 +9,7 @@
  */
 import { sideNormal } from './anchorPolicy.mjs'
 import { bboxOf, growRect, rectsIntersect, pointInRect, segmentCrossesRect } from './rect.mjs'
+import { connOffsetOf } from './dataFields.mjs'
 
 /** 預設參數: 格數上限、轉折懲罰、搜尋範圍之外擴(契約 §17.5) */
 export const AVOID_ROUTE = Object.freeze({ maxCells: 40000, bend: 30, regionPad: 160 })
@@ -98,7 +99,7 @@ function upperBound(a, v) {
  * @param {string} s2 迄點方位
  * @param {Array<{x:number,y:number,w:number,h:number}>} obstacles 障礙矩形(含兩端節點)
  * @param {Object} [opt]
- * @param {number} [opt.stub=24] 兩端沿法向之出入段長(同預設路徑之 defOffset)
+ * @param {number} [opt.stub=24] 兩端沿法向之出入段長(同預設路徑之 defOffset; 可為 0, 起訖點即連接點, 障礙不外擴)
  * @param {number} [opt.clearance] 障礙之外擴(預設 stub / 2)
  * @param {number} [opt.bend] 每次轉折之懲罰(預設 AVOID_ROUTE.bend)
  * @param {number} [opt.maxCells] 格數上限(預設 AVOID_ROUTE.maxCells)
@@ -107,7 +108,7 @@ function upperBound(a, v) {
  */
 export function avoidRoute(p1, s1, p2, s2, obstacles, opt = {}) {
     avoidRouteStats.calls++
-    const stub = opt.stub > 0 ? opt.stub : 24
+    const stub = connOffsetOf(opt.stub)
     const clear = opt.clearance >= 0 ? opt.clearance : stub / 2
     const bend = opt.bend >= 0 ? opt.bend : AVOID_ROUTE.bend
     const maxCells = opt.maxCells > 0 ? opt.maxCells : AVOID_ROUTE.maxCells

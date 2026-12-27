@@ -3,9 +3,9 @@
  */
 
 import isenum from 'wsemi/src/isenum.mjs'
-import { calculateStepPoints } from './stepRouting.mjs'
-import { CONN_DEFAULTS } from './defaults.mjs'
+import { calculateStepPoints, endAtTarget } from './stepRouting.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
+import { connOffsetOf, curvatureOf } from './dataFields.mjs'
 
 /**
  * 轉折點嚴格解析(runtime domain parser, 全專案唯一實作): [[x,y],...] 或 [{x,y},...] → [{x,y},...];
@@ -41,8 +41,9 @@ export function parseWaypoints(points) {
 function orthogonalizeThroughPoints(
     sourceX, sourceY, sourcePosition,
     targetX, targetY, targetPosition,
-    waypoints, stub = CONN_DEFAULTS.defOffset
+    waypoints, offset
 ) {
+    const stub = connOffsetOf(offset)
     const pts = [{ x: sourceX, y: sourceY }]
     const push = (p) => {
         const last = pts[pts.length - 1]
@@ -81,7 +82,7 @@ function orthogonalizeThroughPoints(
     }
     push(targetStub)
     push({ x: targetX, y: targetY })
-    return pts
+    return stub === 0 ? endAtTarget(pts, targetX, targetY) : pts
 }
 
 /**
@@ -221,14 +222,18 @@ export function getBezierPath(params) {
     return { path, labelX: g.labelX, labelY: g.labelY }
 }
 
+/** bezier 之預設彎度(conn.curvature 未給或無效時) */
+export const BEZIER_CURVATURE = 0.25
+
 /**
  * bezier 之幾何(getBezierPath 與 getPathPolyline 共用, 路徑字串與既有逐字相同):
  * start 為起點, segs 依序為直線段 { x, y } 或三次曲線段 { c: [c1x, c1y, c2x, c2y], x, y }.
+ * curvature 於此解讀(dataFields.curvatureOf; 無效即預設), 呼叫端原樣傳入 conn.curvature.
  */
 function bezierGeometry({
     sourceX, sourceY, sourcePosition = 'bottom',
     targetX, targetY, targetPosition = 'top',
-    curvature = 0.25,
+    curvature,
     points,
     sourceStraight = 0,
     targetStraight = 0,
@@ -279,7 +284,7 @@ function bezierGeometry({
     }
 
     const dist = Math.sqrt(Math.pow(ct.x - cs.x, 2) + Math.pow(ct.y - cs.y, 2))
-    const offset = Math.max(dist * curvature, 25)
+    const offset = Math.max(dist * curvatureOf(curvature, BEZIER_CURVATURE), 25)
 
     const s = getControlOffset(offset, sourcePosition)
     const t = getControlOffset(offset, targetPosition)
@@ -335,7 +340,7 @@ export function getStepPath(params) {
 function orthogonalPoints({
     sourceX, sourceY, sourcePosition = 'bottom',
     targetX, targetY, targetPosition = 'top',
-    offset = CONN_DEFAULTS.defOffset,
+    offset,
     allNodes, nodeInternals,
     points,
     route,
@@ -436,7 +441,12 @@ const PATH_FUNCTIONS = {
  */
 export const EDGE_TYPES = Object.keys(PATH_FUNCTIONS)
 
-/** 邊型 → 路徑函式(未知邊型回 bezier); EdgeWrapper 與 ConnectionLine 共用同一對照表 */
+/** 邊型之正規化(單一來源): 恰為 EDGE_TYPES 之字串者原樣, 其餘(未知名稱、陣列、物件等; 不轉為字串再比對)為 bezier */
+export function edgeTypeOf(type) {
+    return EDGE_TYPES.indexOf(type) >= 0 ? type : 'bezier'
+}
+
+/** 邊型 → 路徑函式(以 edgeTypeOf 正規化); EdgeWrapper 與 ConnectionLine 共用同一對照表 */
 export function getPathFunction(type) {
-    return PATH_FUNCTIONS[type] || PATH_FUNCTIONS.bezier
+    return PATH_FUNCTIONS[edgeTypeOf(type)]
 }

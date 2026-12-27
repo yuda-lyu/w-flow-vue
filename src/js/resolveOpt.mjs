@@ -38,6 +38,7 @@ import { resolvePadding } from './viewport.mjs'
 import { GROUP_ISSUE_MESSAGES } from './groupModel.mjs'
 import { settingsTextOptSpec } from './settingsTexts.mjs'
 import { parseBorderRadius } from './nodeStyle.mjs'
+import { invalidPositions } from './dataFields.mjs'
 
 //getOptReader 之警告前綴(opt.debug 為 true 時: '[w-flow-vue opt] invalid opt.<key>: must be ..., using default ...')
 const TAG = 'w-flow-vue opt'
@@ -73,7 +74,7 @@ export const OPT_SPEC = {
     //捏合縮放(觸控雙指): 與 zoomOnScroll 各自獨立, 不想要觸控縮放者設 false
     zoomOnPinch: { kind: 'bool', def: true },
     panOnDrag: { kind: 'bool', def: true },
-    //zoomMin 0 合法(滾輪縮小無下界); zoomMax / zoom 須 > 0(0 使整個畫布塌縮)
+    //zoomMin 0 合法(不另設下限; 倍率仍恆為正, 見 viewport.ZOOM_FLOOR); zoomMax / zoom 須 > 0(0 使整個畫布塌縮)
     zoomMin: { kind: 'num', def: 0.5, min: 0 },
     zoomMax: { kind: 'num', def: 2, min: 0, gt: true },
     zoom: { kind: 'num', def: 1, min: 0, gt: true },
@@ -434,4 +435,40 @@ export function pickMenuOpt(opt) {
  */
 export function readDataKey(opt, key) {
     return getOptReader(TAG, opt).read(key)
+}
+
+/**
+ * 節點位置缺漏或無效(dataFields.nodePosition 以 0 代之)之告知訊息: 只在 opt.debug 恰為 true 時走訪節點;
+ * 非 debug 或無此情形回 ''. 只含欄名與節點數, 不含 id 與值
+ * @param {Object} opt
+ * @param {Array<Object>} nodes
+ * @returns {string}
+ */
+export function positionIssue(opt, nodes) {
+    if (readDataKey(opt, 'debug') !== true) return ''
+    const { count, fields } = invalidPositions(nodes)
+    if (count === 0) return ''
+    return invalidValueMsg(fields.map(f => 'node.' + f).join(', '), 'a number', `default 0 (nodes: ${count})`)
+}
+
+/**
+ * opt.debug 之告知之出口: opt.funLog(msg, { fn, reason, key }), 未給則 console.warn(與 getOptReader 之警告同格式與出口;
+ * 其去重以整個行程計, 每實例告知一次者由呼叫端自記並經此輸出). funLog 之拋錯與 rejection 不影響呼叫端
+ * @param {Object} opt
+ * @param {string} key opt 鍵
+ * @param {string} msg
+ */
+export function debugWarn(opt, key, msg) {
+    const text = `[${TAG}] ${msg}`
+    const funLog = readDataKey(opt, 'funLog')
+    if (!isfun(funLog)) {
+        console.warn(text)
+        return
+    }
+    try {
+        Promise.resolve(funLog(text, { fn: TAG, reason: 'invalid', key })).catch(() => {})
+    }
+    catch (err) {
+        //funLog 為宿主之函式: 拋錯不得中斷渲染
+    }
 }

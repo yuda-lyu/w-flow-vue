@@ -3,6 +3,7 @@ import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { NODE_DEFAULTS } from './defaults.mjs'
 import { IdMap, idKey } from './elementId.mjs'
 import { connSourceSide, connTargetSide } from './anchorPolicy.mjs'
+import { nodePosition, pxSize } from './dataFields.mjs'
 
 /**
  * 節點某邊連接點之畫布絕對座標(邊端點與把手圓心同一基準)。
@@ -14,7 +15,8 @@ import { connSourceSide, connTargetSide } from './anchorPolicy.mjs'
 export function getHandlePosition(node, side, nodeInternals, defNode) {
     const { width: w, height: h } = resolveNodeSize(node, nodeInternals, defNode)
     const f = sideAnchorFraction(nodeShape(node, defNode), side)
-    return { x: node.position.x + w * f.fx, y: node.position.y + h * f.fy }
+    const p = nodePosition(node)
+    return { x: p.x + w * f.fx, y: p.y + h * f.fy }
 }
 
 /**
@@ -30,14 +32,13 @@ export function resolveNodeSize(node, live, defNode) {
     const n = node || {}
     const l = live || {}
     const d = defNode || {}
-    const pos = (v) => (typeof v === 'number' && isFinite(v) && v > 0) ? v : null
-    const width = pos(l.width) || pos(n.width) || pos(d.width) || NODE_DEFAULTS.width
-    const height = pos(l.height) || pos(n.height) || pos(d.height) || NODE_DEFAULTS.height
+    const width = pxSize(l.width) || pxSize(n.width) || pxSize(d.width) || NODE_DEFAULTS.width
+    const height = pxSize(l.height) || pxSize(n.height) || pxSize(d.height) || NODE_DEFAULTS.height
     return { width, height }
 }
 
 /**
- * 節點之矩形 —— 單一事實來源(繞線之障礙、群組之成員矩形共用; 契約 §17.4): position + resolveNodeSize.
+ * 節點之矩形 —— 單一事實來源(範圍、框選、繞線之障礙、群組之成員矩形共用; 契約 §17.4): nodePosition + resolveNodeSize.
  * @param {Object} node
  * @param {Object|null} [live] 量測尺寸 { width, height }(展開之框即框之尺寸, 見 WFlowVue.viewInternals)
  * @param {Object} [defNode]
@@ -45,7 +46,8 @@ export function resolveNodeSize(node, live, defNode) {
  */
 export function nodeRectOf(node, live, defNode) {
     const { width, height } = resolveNodeSize(node, live, defNode)
-    return { x: node.position.x, y: node.position.y, w: width, h: height }
+    const { x, y } = nodePosition(node)
+    return { x, y, w: width, h: height }
 }
 
 /**
@@ -97,14 +99,8 @@ export function internalsOf(nodeInternals, id) {
  */
 export function getOverlappingNodes(rect, nodes, nodeInternals, defNode) {
     return nodes.filter(node => {
-        const { width: w, height: h } = resolveNodeSize(node, internalsOf(nodeInternals, node.id), defNode)
-        const nodeRect = {
-            x: node.position.x,
-            y: node.position.y,
-            width: w,
-            height: h,
-        }
-        return rectsOverlap(rect, nodeRect)
+        const r = nodeRectOf(node, internalsOf(nodeInternals, node.id), defNode)
+        return rectsOverlap(rect, { x: r.x, y: r.y, width: r.w, height: r.h })
     })
 }
 

@@ -5,6 +5,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 import { sideAnchorFraction } from './shapeAnchor.mjs'
 import { resolveNodeSize } from './geometry.mjs'
 import { NODE_DEFAULTS, NODE_OUTER_CORNER_ANCHORS } from './defaults.mjs'
+import { edgeWidthOf } from './dataFields.mjs'
 
 export const SHAPES = ['rectangle', 'diamond', 'ellipse', 'triangle-up', 'triangle-right', 'triangle-down', 'triangle-left']
 
@@ -208,16 +209,14 @@ export function nodeBorderWidth(node, defNode) {
 }
 
 /**
- * 節點外框寬之有效值(單一來源): node.edgeWidth → defNode.edgeWidth, 各層以 isenum 檢測(有限且 >= 0 之數字或十進位數字字串, 轉為 Number;
- * null / '' / true / 'abc' / '0x10' / 負數皆視為未給, 落回下一層); 兩層皆未給回 undefined(呼叫端自訂, nodeBorderWidth 回 1, 容器 CSS 不寫 borderWidth)。
+ * 節點外框寬之有效值(單一來源): node.edgeWidth → defNode.edgeWidth, 各層以 edgeWidthOf 檢測(無效視為未給, 落回下一層);
+ * 兩層皆未給回 undefined(呼叫端自訂, nodeBorderWidth 回 1, 容器 CSS 不寫 borderWidth)。
  * NodeWrapper 之 CSS borderWidth 與把手外推(nodeBorderWidth)同取此值, 兩者不會因無效值分家。
  */
 export function nodeEdgeWidth(node, defNode) {
     const n = node || {}
     const d = defNode || {}
-    if (isenum(n.edgeWidth, { min: 0 })) return Number(n.edgeWidth)
-    if (isenum(d.edgeWidth, { min: 0 })) return Number(d.edgeWidth)
-    return undefined
+    return edgeWidthOf(n.edgeWidth, edgeWidthOf(d.edgeWidth))
 }
 
 /**

@@ -7,7 +7,9 @@
       width="100%" height="100%"
       :fill="bgColor"
     />
+    <!-- 背景圖樣: 格距為 0(opt.platformBackgroundPatternGap)即不畫(圖樣之格寬為 0 時偏移為 NaN) -->
     <pattern
+      v-if="hasPattern"
       :id="patternId"
       :x="transformedX"
       :y="transformedY"
@@ -33,6 +35,7 @@
       </template>
     </pattern>
     <rect
+      v-if="hasPattern"
       x="0" y="0"
       width="100%" height="100%"
       :fill="`url(#${patternId})`"
@@ -68,6 +71,9 @@ export default {
         },
         scaledGap() {
             return this.gap * this.vpZoom
+        },
+        hasPattern() {
+            return this.scaledGap > 0
         },
         scaledSize() {
             return this.size * this.vpZoom

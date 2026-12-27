@@ -151,6 +151,7 @@ import SlotOutlet from '../ui/SlotOutlet.vue'
 import WPopup from 'w-component-vue/src/components/WPopup.vue'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
 import { resolveNodeSize, computeResize } from '../../js/geometry.mjs'
+import { nodePosition, pxSize, fontSizeOf } from '../../js/dataFields.mjs'
 import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
@@ -361,8 +362,7 @@ export default {
             const n = this.node
             //拖曳/縮放ghost(細粒度): 進行中之暫時幾何優先(per-key反應式, 只有本節點被拖/縮放時才觸發重渲染)
             const g = this.getDragGhost(n.id)
-            const px = g ? g.x : n.position.x
-            const py = g ? g.y : n.position.y
+            const { x: px, y: py } = g || nodePosition(n)
             //佈局尺寸: ghost > 節點明確尺寸 > defNode(opt.defNodeWidth/Height); 實測值不回寫為佈局來源(resolveNodeSize live=null)
             const declared = resolveNodeSize(n, null, d)
             const w = (g && g.width !== undefined) ? g.width : (n.width || declared.width)
@@ -406,8 +406,8 @@ export default {
                 if (eColor) style.borderColor = eColor
                 if (eWidth !== undefined) style.borderWidth = eWidth + 'px'
             }
-            let fs = n.fontSize || d.fontSize
-            if (fs) style.fontSize = fs + 'px'
+            let fs = fontSizeOf(n.fontSize, fontSizeOf(d.fontSize)) //無效值落回下一層, 兩層皆無效則不寫
+            if (fs !== undefined) style.fontSize = fs + 'px'
             let fc = n.fontColor || d.fontColor
             if (fc) style.color = fc
             //子流程之框(§14.3): 圓角框、框線取節點外框色(透明者灰)、框身白底; 選取環同框線色
@@ -503,6 +503,10 @@ export default {
             if (!g) return false
             this._resizeGesture = null
             g.dispose()
+            //縮放結束後重新回報一次實際尺寸: 取消時 WFlowVue 之量測值回復為開始前者, 而期間宿主換入之尺寸恰與預覽相同時,
+            //快取與實際相等即不回報, 量測值會停在舊值
+            this.cachedW = null
+            this.cachedH = null
             if (restorePopup) {
                 setTimeout(() => {
                     this.infoPopupEditable = true
@@ -693,21 +697,23 @@ export default {
             }
             const startX = event.clientX
             const startY = event.clientY
+            //起始尺寸: 只有正的有限數值才是 px 尺寸(與 resolveNodeSize 同一 pxSize), 其餘(CSS 長度字串等)取量測值
             const start = {
-                x: this.node.position.x,
-                y: this.node.position.y,
-                width: this.node.width || this.$el.offsetWidth,
-                height: this.node.height || this.$el.offsetHeight,
+                ...nodePosition(this.node),
+                width: pxSize(this.node.width) || this.$el.offsetWidth,
+                height: pxSize(this.node.height) || this.$el.offsetHeight,
             }
             const snap = this.snapGridSize
             const zoom = this.getViewportZoom() || 1
             //closure追蹤縮放最終值供resize-end發送
             //why: 縮放中node本體不變動(ghost僅作用於視覺), this.node.*是原值, 不可作為結果
-            let last = { ...start }
+            //null = 指標尚未移動(同座標之 mousemove 不算): 按一下角把手不是縮放, 放開時走取消路徑
+            let last = null
             //document 層手勢(domGesture): 期間鎖定整頁游標; mouseup / blur / buttons-lost 皆以最後 ghost 提交(同一收尾)
             this._resizeGesture = startDocumentGesture({
                 cursor: cursorMap[edge] || 'default',
                 onMove: (e) => {
+                    if (last === null && e.clientX === startX && e.clientY === startY) return
                     last = computeResize(edge, start, { dx: (e.clientX - startX) / zoom, dy: (e.clientY - startY) / zoom }, { snap, minSize: snap || 10 })
                     this.$emit('node-resize', { nodeId: this.node.id, ...last })
                 },
@@ -718,6 +724,11 @@ export default {
                         return
                     }
                     if (!this.endResizeGesture()) return
+                    //沒有移動過即沒有縮放: 不改寬高與位置, 不發 update:nodes(寬高為未給、0、'50%' 等者維持原樣)
+                    if (last === null) {
+                        this.$emit('node-resize-cancel', { nodeId: this.node.id })
+                        return
+                    }
                     this.$emit('node-resize-end', { nodeId: this.node.id, ...last })
                 },
             })

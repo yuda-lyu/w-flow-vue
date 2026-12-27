@@ -580,13 +580,29 @@ async function touchDrag(cdp, page, from, dx, dy, steps = 14) {
 
 /** 雙指捏合: 以 center 為中心, 兩指相距 2*r0 張開(或收合)至 2*r1 */
 async function touchPinch(cdp, page, center, r0, r1, steps = 12) {
-    const pair = (r) => [touchPoint(center.x - r, center.y, 1), touchPoint(center.x + r, center.y, 2)]
+    const pair = (a, b = a) => [touchPoint(center.x - a, center.y, 1), touchPoint(center.x + b, center.y, 2)]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pair(r0)[0]] })
     await page.waitForTimeout(20)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pair(r0) })
+    //逐指送出, 頁面收到一指之移動後才送下一指: 一次送兩指時, 頁面收到之先後平常為第二指在前, 機器忙時偶有一步對調,
+    //而捏合逐指累乘, 平移之終值因此差 0.16px, 足使節點之文字偏 1px 而與標準圖不符(每步各指皆須移動 1px 以上, 否則不發 pointermove)
+    await page.evaluate(() => {
+        window.__pinchMoves = 0
+        if (window.__pinchMovesOn) return
+        window.__pinchMovesOn = true
+        window.addEventListener('pointermove', () => {
+            window.__pinchMoves += 1
+        }, { capture: true, passive: true })
+    })
+    const radius = (i) => r0 + (r1 - r0) * i / steps
+    const moveTo = async (points, nth) => {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points })
+        await page.waitForFunction((n) => window.__pinchMoves >= n, nth, { timeout: 5000 })
+    }
     for (let i = 1; i <= steps; i++) {
         await page.waitForTimeout(16)
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pair(r0 + (r1 - r0) * i / steps) })
+        await moveTo(pair(radius(i - 1), radius(i)), i * 2 - 1)
+        await moveTo(pair(radius(i)), i * 2)
     }
     await page.waitForTimeout(16)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

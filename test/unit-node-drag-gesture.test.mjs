@@ -243,12 +243,26 @@ describe('resize 手勢收尾: 全域游標樣式不得殘留', () => {
         const w = createWrapper()
         const n0 = cursorStyles().length
         const nw = startResize(w)
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 20, clientY: 10 }))
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, buttons: 0 }))
         expect(cursorStyles()).toHaveLength(n0)
         expect(nw.emitted('node-resize-end')).toHaveLength(1)
         //收尾後再來一次 mouseup 不得重複發出
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, buttons: 0 }))
         expect(nw.emitted('node-resize-end')).toHaveLength(1)
+        expect(nw.emitted('node-resize-cancel')).toBeFalsy()
+        w.destroy()
+    })
+
+    //指標未移動即放開者視為沒有縮放(契約 §5、§18.4): 走取消路徑
+    test('未移動即 mouseup: 樣式移除, 發出 node-resize-cancel 恰一次而不發 node-resize-end', () => {
+        const w = createWrapper()
+        const n0 = cursorStyles().length
+        const nw = startResize(w)
+        for (let i = 0; i < 2; i++) document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, buttons: 0 }))
+        expect(cursorStyles()).toHaveLength(n0)
+        expect(nw.emitted('node-resize-end')).toBeFalsy()
+        expect(nw.emitted('node-resize-cancel')).toHaveLength(1)
         w.destroy()
     })
 })

@@ -102,6 +102,15 @@ describe('Q6 節點設定 popup 之開啟方向 → 錨點所在角 + placement'
     ])('非四方位(%s)→ right', (name, v) => {
         expect(settingsPopupLayout(v)).toBe(SETTINGS_POPUP_LAYOUTS.right)
     })
+
+    //只收字串: 轉為字串後恰為方位名者與無法轉為字串者皆為非四方位, 不拋錯
+    test.each([
+        ['陣列 [left]', ['left']], ['toString 回 left 之物件', { toString: () => 'left' }], ['toString 為 null 之物件', { toString: null }], ['無原型之物件', Object.create(null)], ['Symbol', Symbol('left')],
+    ])('非字串(%s)→ right, 指定角時亦同', (name, v) => {
+        expect(settingsPopupLayout(v)).toBe(SETTINGS_POPUP_LAYOUTS.right)
+        expect(settingsPopupLayoutAt(v, 'bottom-left')).toEqual({ corner: 'bottom-left', placement: 'left-end' })
+        expect(settingsPopupLayoutAt(v, 'auto')).toBe(SETTINGS_POPUP_LAYOUTS.right)
+    })
 })
 
 describe('Q7 齒輪之指定角(opt.nodesSettingsCorner)→ 錨點角 + placement(契約 §6〈節點齒輪之角〉)', () => {

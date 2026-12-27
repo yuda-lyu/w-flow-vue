@@ -11,6 +11,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 import { bboxOf, rectContains } from './rect.mjs'
 import { IdMap, IdSet, sameId, idKey } from './elementId.mjs'
 import { NODE_CORNERS } from './defaults.mjs'
+import { curvatureOf, nodePosition, pxSize } from './dataFields.mjs'
 
 /**
  * 框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
@@ -274,7 +275,7 @@ export function frameClipExtent(frames, connsByLayer, rects) {
 /**
  * 第 k ≥ 1 層之曲線之控制點伸出兩端之外之最大距離(供 frameClipExtent 之範圍外加): edgePath 之曲線之控制點距其端點
  * max(兩端距 × curvature, 25), 曲線與其標籤皆在端點與控制點之凸包內; 兩端距以兩端節點矩形之最遠角距為上界。
- * curvature 未給(預設 0.25)時伸出不逾兩端距之四分之一, 已在 clipBoundOf 之兩倍餘裕內, 不計。
+ * curvature 未給或無效(同 edgePath 經 dataFields.curvatureOf 判定; 路徑取預設 0.25)時伸出不逾兩端距之四分之一, 已在 clipBoundOf 之兩倍餘裕內, 不計。
  * @param {Array<Array>} connsByLayer
  * @param {Function} rectOf (id) => 節點矩形 {x,y,w,h}(查無為 null)
  * @returns {number}
@@ -285,8 +286,8 @@ export function frameClipCurvePad(connsByLayer, rectOf) {
     if (typeof rectOf !== 'function') return m
     for (let k = 1; k < layers.length; k++) {
         for (const c of (layers[k] || [])) {
-            const cv = c ? Number(c.curvature) : NaN
-            if (!(cv > 0) || !isFinite(cv)) continue
+            const cv = c ? curvatureOf(c.curvature) : undefined
+            if (!(cv > 0)) continue
             const a = rectOf(c.from)
             const b = rectOf(c.to)
             if (!a || !b) continue
@@ -331,8 +332,6 @@ export function subflowHeadHeight(lineCount) {
     const n = Math.max(1, Math.floor(lineCount) || 1)
     return L.headHeight + (n - 1) * L.headLineHeight
 }
-
-const num = (v) => (typeof v === 'number' && isFinite(v)) ? v : 0
 
 //場景副本之 style 去掉 zIndex(圖層之 z-index 由 zIndex 欄位決定, 宿主 style 之 zIndex 只在同層內比較)
 function styleWithoutZ(style) {
@@ -408,7 +407,7 @@ export function toDataPoints(points, offset) {
 export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
     const L = SUBFLOW_LAYOUT
     const { byId, parentOf, children, roots, counts } = tree
-    const sizeOf = typeof opt.sizeOf === 'function' ? opt.sizeOf : (n) => ({ width: num(n.width) || 150, height: num(n.height) || 40 })
+    const sizeOf = typeof opt.sizeOf === 'function' ? opt.sizeOf : (n) => ({ width: pxSize(n.width) || 150, height: pxSize(n.height) || 40 })
     const titleOf = (n) => {
         const t = typeof opt.frameTitle === 'function' ? opt.frameTitle(n) : n.name
         return (t === undefined || t === null) ? '' : String(t)
@@ -434,8 +433,7 @@ export function buildSubflowScene(tree, conns, expandedIds, opt = {}) {
         }
         for (const n of list) {
             const sz = sizeOf(n, expanded.has(n.id))
-            const ox = num(n.position && n.position.x)
-            const oy = num(n.position && n.position.y)
+            const { x: ox, y: oy } = nodePosition(n)
             if (expanded.has(n.id)) {
                 const sub = layoutLevel(children.get(n.id), n.id)
                 const bb = sub.bb || { x: 0, y: 0, w: 0, h: 0 }

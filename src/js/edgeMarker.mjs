@@ -13,7 +13,7 @@
  * type ∈ '' | 'arrow'(線式, 無填充) | 'arrowclosed'(實心)
  */
 
-import isenum from 'wsemi/src/isenum.mjs'
+import { edgeWidthOf, markerSizeOf } from './dataFields.mjs'
 
 export const MARKER_TYPES = ['', 'arrow', 'arrowclosed']
 export const MARKER_SIZE_DEFAULT = 10
@@ -25,12 +25,8 @@ export function resolveLineStyle(conn, defConn) {
     const c = conn || {}
     const d = defConn || {}
     const color = c.edgeColor || d.edgeColor || '#b1b1b1'
-    //線寬: 0 為合法(與 EdgeWrapper.connStyle 同一解析, 不正規化成 1); 以 isenum 檢測(有限且 >= 0 之數字或十進位數字字串),
-    //conn 之值無效即落回 defConn, 兩者皆無效才回 1('' / ' ' / true / [] / '0x10' 皆無效)
-    let width = 1
-    if (isenum(c.edgeWidth, { min: 0 })) width = Number(c.edgeWidth)
-    else if (isenum(d.edgeWidth, { min: 0 })) width = Number(d.edgeWidth)
-    return { color, width }
+    //線寬: 0 為合法(與 EdgeWrapper.connStyle 同一解析, 不正規化成 1); 各層以 edgeWidthOf 檢測, conn 之值無效即落回 defConn, 兩者皆無效才回 1
+    return { color, width: edgeWidthOf(c.edgeWidth, edgeWidthOf(d.edgeWidth, 1)) }
 }
 
 /** 顏色加深(僅處理 #rgb/#rrggbb; 其他格式原樣回傳): 各通道乘以 (1 - ratio) */
@@ -47,10 +43,18 @@ export function darkenColor(color, ratio = 0.2) {
     return '#' + out.join('')
 }
 
-//箭頭大小: isenum 檢測(有限數或十進位數字字串; true / ' ' / [] / '0x10' 皆無效回預設), 有效者夾在 MIN..MAX
-function clampSize(v) {
-    if (!isenum(v)) return MARKER_SIZE_DEFAULT
-    return Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, Number(v)))
+/**
+ * 實際繪出之箭頭大小(resolveMarker 與設定表單共用): conn → defConn → 預設, 各層以 markerSizeOf 檢測(無效即取下一層), 取得者夾在 MIN..MAX
+ * @param {Object} conn
+ * @param {Object} defConn
+ * @param {'markerFromSize'|'markerToSize'} key
+ * @returns {number}
+ */
+export function resolveMarkerSize(conn, defConn, key) {
+    const c = conn || {}
+    const d = defConn || {}
+    const v = markerSizeOf(c[key], markerSizeOf(d[key], MARKER_SIZE_DEFAULT))
+    return Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, v))
 }
 
 function pick(c, d, key) {
@@ -74,7 +78,7 @@ export function resolveMarker(conn, defConn, end) {
     const type = (c[k] !== undefined && c[k] !== null) ? c[k] : d[k]
     if (type !== 'arrow' && type !== 'arrowclosed') return null
     const line = resolveLineStyle(c, d)
-    const size = clampSize(pick(c, d, k + 'Size'))
+    const size = resolveMarkerSize(c, d, k + 'Size')
     const fill = type === 'arrowclosed' ? (pick(c, d, k + 'FaceColor') || darkenColor(line.color)) : 'none'
     //外框色: 未給即跟隨線色(既有行為), 給了才獨立於線色
     const stroke = pick(c, d, k + 'EdgeColor') || line.color

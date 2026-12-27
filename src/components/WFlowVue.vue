@@ -210,15 +210,16 @@ import EdgeRenderer from './edges/EdgeRenderer.vue'
 import ConnectionLine from './edges/ConnectionLine.vue'
 import Controls from './ui/Controls.vue'
 import { getHandlePosition, getOverlappingNodes, snapPosition, clampPosition, resolveNodeSize, nodeRectOf } from '../js/geometry.mjs'
+import { nodePosition, pxSize } from '../js/dataFields.mjs'
 import { routeScene } from '../js/sceneRouting.mjs'
 import { generateId } from '../js/graph.mjs'
 import { crossedThreshold, isFromMouse } from '../js/domGesture.mjs'
-import { nodesBounds, resolveContainerSize, computeFitView, resolvePadding, screenToFlow, clientToLocal, zoomAroundPoint, clampZoom, computeCenterView, recenterForResize, easeInOutCubic } from '../js/viewport.mjs'
+import { nodesBounds, resolveContainerSize, computeFitView, resolvePadding, screenToFlow, clientToLocal, zoomAroundPoint, clampZoom, floorZoom, ZOOM_FLOOR, lerpZoom, computeCenterView, recenterForResize, easeInOutCubic } from '../js/viewport.mjs'
 import { assessConnection } from '../js/connectPolicy.mjs'
 import { findHandleElAt, describeHandleEndpoint, setHandleConnectStatus, setHandleConnectRole, setDomFlag } from '../js/handleDom.mjs'
 import { isSide, oppositeSide, SOURCE_FALLBACK, TARGET_FALLBACK } from '../js/anchorPolicy.mjs'
 import { NODE_SETTING_KEYS, CONN_SETTING_KEYS, NODE_SLOT_KEYS } from '../js/defaults.mjs'
-import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues, readDataKey } from '../js/resolveOpt.mjs'
+import { optComputeds, pickMenuOpt, resolveDefNode, resolveDefConn, collectOptIssues, readDataKey, positionIssue, debugWarn } from '../js/resolveOpt.mjs'
 import { pickSettingsTexts } from '../js/settingsTexts.mjs'
 import { previewDelete, applyDelete, snapshotDeep, cleanGroupNodeIds } from '../js/graphMutation.mjs'
 import { IdMap, IdSet, idKey, isElementId, sameId, hasId, includesId, indexOfId, uniqIds, effectiveElements, indexById, idTable } from '../js/elementId.mjs'
@@ -297,7 +298,11 @@ function routeSceneOf(vm) {
  * @prop {number}   [opt.height=600]                      Canvas height (px, > 0). Same resize behavior as opt.width.
  * @prop {Array}    [opt.nodes=[]]                        Node data array. Appearance fields include node.borderRadius (px; see
  *   opt.defNodeBorderRadius), node.outerCornerAnchor (see opt.defNodeOuterCornerAnchor) and node.style (CSS object applied to the node root).
+ *   node.position.x / y: numbers or decimal numeric strings; a missing or invalid coordinate counts as 0 (with `opt.debug: true` reported
+ *   once per instance, without ids or values). Only a drag or a resize writes node.position (as numbers); node.width / height used in
+ *   calculations are numbers > 0, any string is CSS text and the measured size is used instead.
  * @prop {Array}    [opt.conns=[]]                        Connection data array. Path fields include conn.markerStraight (see opt.defConnMarkerStraight)
+ *   and conn.curvature (bezier; a number or decimal numeric string, anything else is 0.25).
  *   Element ids (node.id, conn.id, conn.from / conn.to, node.parent, group ids, group nodeIds / parent, and the ids passed to the methods)
  *   are strings or finite numbers, compared as strings: 1 and '1' are the same id. A node or conn whose id is neither, or whose id
  *   is shared with another item of the same array, is ignored (all such items; console.warn once per array); ids handed back in events
@@ -367,8 +372,8 @@ function routeSceneOf(vm) {
  *   e.g. `{ left: 60 }`. An object passed to fitView(padding) is a per-side patch on top of the resolved opt value. On the
  *   constrained axis the margin equals the padding exactly, unless zoomMax caps the zoom (small graphs stay centered with
  *   larger margins). Infeasible padding (opposite sides summing past the container axis) is scaled down proportionally.
- * @prop {number}   [opt.zoom=1]                  Initial viewport zoom level (> 0; only when fitViewOnInit is false)
- * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (>= 0; fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back)
+ * @prop {number}   [opt.zoom=1]                  Initial viewport zoom level (> 0; below 1e-100 means 1e-100; only when fitViewOnInit is false)
+ * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (>= 0; 0 or anything below 0.000001 means 0.000001, so the zoom is always above zero; fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back)
  * @prop {number}   [opt.zoomMax=2]                       Maximum zoom level (> 0)
  * @prop {Array}    [opt.center=[0,0]]            Initial viewport offset [x, y] (two numbers or numeric strings; only when fitViewOnInit is false)
  * @prop {boolean}  [opt.panOnDrag=true]                  Pan canvas by dragging background
@@ -391,7 +396,7 @@ function routeSceneOf(vm) {
  *
  * ─── Platform ────────────────────────────────────────────────────────
  * @prop {string}   [opt.platformBackgroundPatternType='dots']        Background pattern: 'dots' | 'lines' | 'cross'
- * @prop {number}   [opt.platformBackgroundPatternGap=20]                Pattern spacing (px, >= 0)
+ * @prop {number}   [opt.platformBackgroundPatternGap=20]                Pattern spacing (px, >= 0; 0 draws no pattern)
  * @prop {number}   [opt.platformBackgroundPatternSize=1]                Pattern element size (>= 0)
  * @prop {string}   [opt.platformBackgroundPatternColor='#81818a'] Pattern color
  * @prop {string}   [opt.platformBackgroundColor='#fff']          Canvas background color
@@ -692,13 +697,14 @@ function routeSceneOf(vm) {
  *   opt.maxZoom(正數): 本次之 zoom 上限, 再與 opt.zoomMax 取小。
  *   opt.duration(毫秒, 正數): 動畫移至目標(與 panToNode 同一緩動), 結束時發 viewport-change; 未給或 0 即刻。
  *   數字可為數字字串; 無效之鍵視為未給(opt.debug 為 true 時另出警告)。
- * @method panToNode(nodeId, opt={}) → boolean
- *   將節點移至圖台中心。opt.zoom(> 0 之數值或數字字串; 未給或無效取目前視口之 zoom); opt.duration(毫秒, 0~2147483647 之數值或
- *   數字字串, 0 即刻; 未給或無效取 400); opt.openPopup(布林 true 時於移動後開啟該節點之資訊彈窗)。opt 須為一般物件, 只讀自有屬性;
- *   opt.debug 為 true 時無效之鍵另出警告(不含傳入之值)。節點不存在回 false。
  *   回傳是否已套用(或開始套用)新視口; 沒有任何可用節點(含 nodeIds 全數無效、空陣列)時回 false, 視口與進行中之動畫皆不變。
  *   動畫期間圖台尺寸改變(opt.width / opt.height)時, 於下一 tick 以新尺寸重算目標並以剩餘時間續行; 其後之手勢、
  *   fitView、panToNode 使續行作罷(setViewport 不取消動畫, 同既有行為)。padding 沿用既有規則(僅數值)。
+ * @method panToNode(nodeId, opt={}) → boolean
+ *   將節點移至圖台中心。opt.zoom(> 0 之數值或數字字串, 小於 0.000001 者以 0.000001 計, 不受 opt.zoomMin 與 opt.zoomMax 限制;
+ *   未給或無效取目前視口之 zoom); opt.duration(毫秒, 0~2147483647 之數值或數字字串, 0 即刻; 未給或無效取 400);
+ *   opt.openPopup(布林 true 時於移動後開啟該節點之資訊彈窗)。opt 須為一般物件, 只讀自有屬性;
+ *   opt.debug 為 true 時無效之鍵另出警告(不含傳入之值)。節點不存在回 false。
  *
  * @event resize 圖台尺寸(opt.width / opt.height)變更時發出(於視口補正後), payload { width, height, oldWidth, oldHeight, viewport }.
  *   視口補正: 舊圖台中心之內容於新圖台仍居中(zoom 不變; 地圖庫慣例, 同 Leaflet invalidateSize 之 pan).
@@ -746,7 +752,7 @@ function routeSceneOf(vm) {
  *   treated as not given and is reported once with console.warn ('[w-flow-vue] invalid opt.… / conn.…'). Not editable in the connection
  *   settings popup.
  * @prop {boolean}  [opt.defConnAnimated=false]           Default conn animation (dashed flow)
- * @prop {number}   [opt.defOffset=24]                    Step/smoothstep routing buffer (px, >= 0)
+ * @prop {number}   [opt.defOffset=24]                    Step/smoothstep routing buffer (px, >= 0; 0 turns right at the connection point)
  * @prop {string}   [opt.defConnPopupDirection='right']   Side of the conn label where its settings popup opens: 'top' | 'right' | 'bottom' | 'left'
  *   (per-conn override: conn.popupDirection, also editable in the popup's Advanced group; any other value means 'right').
  *   Same rule as opt.defNodePopupDirection, relative to the label instead of the node box: the settings anchor (the gear
@@ -985,6 +991,15 @@ export default {
                 this.warnOptIssues(msgs)
             },
         },
+        //節點位置缺漏或無效(以 0 代之): 每實例告知一次(節點數改變而訊息不同者不再告知)
+        nodePositionIssue: {
+            immediate: true,
+            handler(msg) {
+                if (!msg || this._positionIssueWarned) return
+                this._positionIssueWarned = true
+                debugWarn(this.opt, 'nodes', msg)
+            },
+        },
         opt: {
             handler() {
                 if (!this.inited) {
@@ -994,7 +1009,7 @@ export default {
                         let vc = this.center
                         this.viewport.x = (vc && vc[0]) || 0
                         this.viewport.y = (vc && vc[1]) || 0
-                        this.viewport.zoom = this.zoom
+                        this.viewport.zoom = floorZoom(this.zoom)
                     }
                     this.viewPending = true
                 }
@@ -1075,6 +1090,10 @@ export default {
         optIssues() {
             return collectOptIssues(this.opt)
         },
+        //節點位置缺漏或無效之訊息(只在 opt.debug 為 true 時走訪節點, 否則恆為 '')
+        nodePositionIssue() {
+            return positionIssue(this.opt, this.nodes)
+        },
         //設定表單之顯示文字(內部傳遞): 由各文字 opt 鍵之 computed(OPT_SPEC 之 text kind, 已回退)組成
         //「表單文字 prop 名 → 文字」, 經 Renderer / Wrapper 展開為表單之各文字 prop。對外仍是一句一鍵之 opt
         nodeFormTexts() {
@@ -1140,7 +1159,6 @@ export default {
             const dn = this.defNode
             const titleFn = this.funGetSubflowTitle
             const dp = this.dragPositions
-            const declared = (v) => typeof v === 'number' && isFinite(v) && v > 0
             //框內之層有群組者, 其外框、頁籤、收合框併入該框之子內容(§14.3); 群組之模型不讀場景, 故無循環.
             //只有最上層之群組時不注入, 場景亦不讀群組之幾何鍵(§14.8)
             const gm = this.groupModel
@@ -1164,7 +1182,7 @@ export default {
                 sizeOf: (n, asFrame) => {
                     const live = ni.get(n.id)
                     if (!asFrame || !live) return resolveNodeSize(n, live, dn)
-                    return resolveNodeSize(n, { width: declared(n.width) ? null : live.width, height: declared(n.height) ? null : live.height }, dn)
+                    return resolveNodeSize(n, { width: pxSize(n.width) || live.width, height: pxSize(n.height) || live.height }, dn)
                 },
                 //框頭標題: opt.funGetSubflowTitle(node) 回字串者, 否則 node.name(§14.3)
                 frameTitle: (n) => {
@@ -1226,7 +1244,7 @@ export default {
             const rects = []
             const rectById = new IdMap()
             for (const n of this.edgeNodes) {
-                if (!n || !n.position) continue
+                if (!n) continue
                 const r = nodeRectOf(n, ni.get(n.id), dn)
                 rects.push(r)
                 rectById.set(n.id, r)
@@ -1328,7 +1346,6 @@ export default {
                 const n = byId.get(id)
                 if (!n || n.hidden) return null
                 if (s) return s.visible.has(id) ? (s.rects.get(id) || null) : null
-                if (!n.position) return null
                 //節點矩形之單一來源(§17.4; 繞線之障礙同此)
                 return nodeRectOf(n, ni.get(id), dn)
             }
@@ -1457,6 +1474,37 @@ export default {
             if (!off) return { x: p.x, y: p.y }
             return { x: p.x - off.x, y: p.y - off.y }
         },
+        //節點所在之層: 有效之父節點(最上層為 null)與是否在展開之框內; 節點已不存在者為 null
+        nodeLayer(id) {
+            if (!this.nodeById(id)) return null
+            const t = this.subflowTree
+            const s = this.subflowScene
+            const p = t ? t.parentOf.get(id) : null
+            return [p === null ? null : idKey(p), !!(s && s.offsets.has(id))]
+        },
+        //拖曳、縮放、轉折點拖曳開始時記下所涉節點之層(一次一手勢, 共用 this._gestureLayers), 放開時比對:
+        //期間宿主換入之節點換層或已不存在者, 預覽之座標屬原來之層, 一律取消不寫回(§5)
+        //idsOf: 回傳所涉節點之 id(開始與放開各呼叫一次; 轉折點拖曳者為連線當下之兩端)
+        holdGestureLayers(idsOf) {
+            const read = () => JSON.stringify(idsOf().map(id => this.nodeLayer(id)))
+            this._gestureLayers = { read, was: read() }
+        },
+        gestureLayersChanged() {
+            const g = this._gestureLayers
+            return !!g && g.read() !== g.was
+        },
+        //拖曳、縮放之位置寫回宿主之節點: position 為物件者就地改 x、y(參照不變), 缺欄者補為反應式之欄; 其餘(未給、非物件)換為新物件
+        writeNodePosition(node, p) {
+            const o = node.position
+            if (o === null || typeof o !== 'object' || Array.isArray(o)) {
+                this.$set(node, 'position', { x: p.x, y: p.y })
+                return
+            }
+            for (const k of ['x', 'y']) {
+                if (k in o) o[k] = p[k]
+                else this.$set(o, k, p[k])
+            }
+        },
         connById(id) {
             return this.conns.find(c => sameId(c.id, id)) || null
         },
@@ -1511,10 +1559,11 @@ export default {
             const c = this.nodeInternals.get(id)
             return c && (c.width !== null || c.height !== null) ? { width: c.width, height: c.height } : null
         },
+        //倍率之寫入只有此處與初始之 opt.zoom, 皆經 floorZoom(極小之倍率使放大不前進、座標反算為無限大)
         setViewport({ x, y, zoom }) {
             if (x !== undefined) this.viewport.x = x
             if (y !== undefined) this.viewport.y = y
-            if (zoom !== undefined) this.viewport.zoom = zoom
+            if (zoom !== undefined) this.viewport.zoom = floorZoom(zoom)
         },
 
         // --- Initial view(init = 初始 viewport 已定案且可互動) ---
@@ -1829,10 +1878,12 @@ export default {
             this.draggingNodeId = null
             this.dragStartPos = null
             this.dragNodeStartPositions = null
+            this._gestureLayers = null
             this.endGesture('drag')
         },
         onNodeResizeStart({ node, el }) {
             this.beginGesture('resize', el)
+            this.holdGestureLayers(() => (node ? [node.id] : []))
             //子流程內之節點: 記下縮放開始時其層之內容原點(寫回換算用, 見 onNodeResizeEnd); 無子流程時為 null
             const s = this.subflowScene
             this._resizeOffset = (s && node) ? (s.offsets.get(node.id) || null) : null
@@ -1841,9 +1892,11 @@ export default {
         },
         onNodeResizeCancel({ nodeId }) {
             this._resizeOffset = null
+            this._gestureLayers = null
             const ri = this._resizeInternals
             this._resizeInternals = null
-            if (ri && sameId(ri.id, nodeId)) {
+            //沒有預覽者(按下而未移動)量測值未被預覽改寫, 不還原: 按住期間節點之實際尺寸改變者已是新值
+            if (ri && sameId(ri.id, nodeId) && this.dragPositions[nodeId]) {
                 //開始前未量測者回復為未量測(格保留, 欄位為 null: 尺寸回到宣告值)
                 if (ri.prev) this.updateNodeInternals(nodeId, ri.prev)
                 else if (this.nodeInternals.has(nodeId)) this.updateNodeInternals(nodeId, { width: null, height: null })
@@ -1851,10 +1904,15 @@ export default {
             if (nodeId in this.dragPositions) this.dragPositions[nodeId] = null
             this.endGesture('resize')
         },
-        onConnWaypointStart({ el }) {
+        onConnWaypointStart({ conn, el }) {
             this.beginGesture('waypoint', el)
+            this.holdGestureLayers(() => {
+                const c = this.connById(conn.id)
+                return c ? [c.from, c.to] : []
+            })
         },
         onConnWaypointEnd() {
+            this._gestureLayers = null
             this.endGesture('waypoint')
         },
 
@@ -1921,11 +1979,11 @@ export default {
             const starts = idTable()
             this.selectedNodes.forEach(id => {
                 const n = this.viewNodeById(id)
-                if (canMove(n)) starts[id] = { x: n.position.x, y: n.position.y }
+                if (canMove(n)) starts[id] = nodePosition(n)
             })
             if (!starts[node.id]) {
                 const n = this.viewNodeById(node.id)
-                if (canMove(n)) starts[node.id] = { x: n.position.x, y: n.position.y }
+                if (canMove(n)) starts[node.id] = nodePosition(n)
             }
             if (!starts[node.id]) return
             //一次一手勢(縱深第二層: NodeWrapper.onMouseDown 已擋): 先取得手勢再建立狀態
@@ -1937,6 +1995,7 @@ export default {
             this.draggingNodeId = node.id
             this.dragStartPos = { x: event.clientX, y: event.clientY }
             this.dragNodeStartPositions = starts
+            this.holdGestureLayers(() => Object.keys(starts))
 
             //啟用被拖節點之ghost(per-key賦值, 僅通知讀該鍵之元件), 之後每步僅原地改x/y
             for (let id in starts) {
@@ -1977,8 +2036,8 @@ export default {
             }
         },
         endDrag(event) {
-            //上鎖中之拖曳取消提交(§5): ghost 復原, 不寫回不發 update:nodes
-            if (this.locked) {
+            //上鎖中之拖曳取消提交(§5): ghost 復原, 不寫回不發 update:nodes; 任一成員已換層或不存在者亦整個取消
+            if (this.locked || this.gestureLayersChanged()) {
                 this.cancelDrag()
                 return
             }
@@ -1992,10 +2051,7 @@ export default {
                     let node = this.nodeById(id)
                     if (node && pos) writes.push([node, this.toDataPosition(id, pos)])
                 }
-                for (const [node, p] of writes) {
-                    node.position.x = p.x
-                    node.position.y = p.y
-                }
+                for (const [node, p] of writes) this.writeNodePosition(node, p)
                 for (let id in this.dragNodeStartPositions) {
                     this.dragPositions[id] = null
                 }
@@ -2005,6 +2061,7 @@ export default {
             this.draggingNodeId = null
             this.dragStartPos = null
             this.dragNodeStartPositions = null
+            this._gestureLayers = null
             this.endGesture('drag')
             if (dragNode) {
                 this.$emit('node-drag-stop', { node: dragNode, event })
@@ -2294,8 +2351,8 @@ export default {
             this.$emit('conn-settings-click', payload)
         },
         onConnSettingsUpdate({ conn, key, value }) {
-            //上鎖中之轉折點拖曳取消提交(§5): 拖曳中上鎖後放開, 不寫回 points
-            if (key === 'points' && this.locked && this.activeGesture === 'waypoint') return
+            //上鎖中之轉折點拖曳取消提交(§5): 拖曳中上鎖後放開, 不寫回 points; 連線於拖曳中換層者亦同
+            if (key === 'points' && this.activeGesture === 'waypoint' && (this.locked || this.gestureLayersChanged())) return
             const c = this.connById(conn.id)
             if (!c) return
             //子流程內之連線(§14.4): 表單與轉折點拖曳之座標為畫面座標, 寫回時換算為資料座標
@@ -2615,13 +2672,14 @@ export default {
             this.updateNodeInternals(nodeId, { width, height })
         },
         onNodeResizeEnd({ nodeId, width, height, x, y }) {
-            //上鎖中之縮放取消提交(§5; 與 onNodeResize 之 locked 守衛對稱——預覽已被擋, 不得提交使用者未見之尺寸)
-            if (this.locked) {
+            //上鎖中之縮放取消提交(§5; 與 onNodeResize 之 locked 守衛對稱——預覽已被擋, 不得提交使用者未見之尺寸); 節點已換層或不存在者亦同
+            if (this.locked || this.gestureLayersChanged()) {
                 this.onNodeResizeCancel({ nodeId })
                 return
             }
             this.endGesture('resize')
             this._resizeInternals = null
+            this._gestureLayers = null
             let node = this.nodeById(nodeId)
             //子流程內之節點(§14.4): 縮放之位置為畫面座標, 寫回減去縮放開始時其層之內容原點
             //(縮放中框身隨尺寸即時重排, 內容原點可能已變; 以開始時者換算, 同層其他節點之相對位置不變)
@@ -2629,10 +2687,10 @@ export default {
             this._resizeOffset = null
             if (node) {
                 const p = off ? { x: x - off.x, y: y - off.y } : { x, y }
-                node.width = width
-                node.height = height
-                node.position.x = p.x
-                node.position.y = p.y
+                //原無此鍵者補為反應式之欄(與 writeNodePosition 同一做法)
+                this.$set(node, 'width', width)
+                this.$set(node, 'height', height)
+                this.writeNodePosition(node, p)
             }
             this.dragPositions[nodeId] = null
             this.emitNodesUpdate()
@@ -2767,7 +2825,7 @@ export default {
                 this.setViewport({
                     x: from.x + (target.x - from.x) * k,
                     y: from.y + (target.y - from.y) * k,
-                    zoom: from.zoom + (target.zoom - from.zoom) * k,
+                    zoom: lerpZoom(from.zoom, target.zoom, k),
                 })
                 if (t < 1) {
                     this._panAnimId = requestAnimationFrame(stepFrame)
@@ -2827,10 +2885,13 @@ export default {
                 if (bn) node = bn
             }
             let { width: w, height: h } = resolveNodeSize(node, this.viewInternals.get(node.id), this.defNode)
-            const zoom = rd.num('zoom', this.viewport.zoom, { use: 'positive' }, 'a positive number')
+            //明給之倍率小於 ZOOM_FLOOR 者以其計(不看目前之倍率; opt.zoomMin 與 opt.zoomMax 不適用); 未給或無效者維持目前之倍率
+            const z = rd('zoom', null, (v) => isenum(v, { use: 'positive' }), 'a positive number', 'the current zoom')
+            const zoom = z === null ? this.viewport.zoom : Math.max(ZOOM_FLOOR, Number(z))
             const duration = rd.num('duration', 400, { use: 'timer' }, 'a number of milliseconds from 0 to 2147483647')
             const openPopup = rd('openPopup', false, isbol, 'a boolean', 'false')
-            let target = computeCenterView({ x: node.position.x + w / 2, y: node.position.y + h / 2 }, this.containerSize(), zoom)
+            const p = nodePosition(node)
+            let target = computeCenterView({ x: p.x + w / 2, y: p.y + h / 2 }, this.containerSize(), zoom)
             this.animateViewportTo(target, duration, () => {
                 if (openPopup === true) {
                     this.$nextTick(() => this.openNodeInfoPopup(nodeId))
