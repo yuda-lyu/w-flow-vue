@@ -72,8 +72,27 @@ export default {
     },
     beforeDestroy() {
         this.cancelPendingInfo()
+        //銷毀後不再排程還原(mixin 之鉤子先於元件自身之鉤子執行, 後者收尾手勢時即不再起計時器)
+        this._popupReleaseOff = true
+        clearTimeout(this._popupReleaseTimer)
     },
     methods: {
+        //本元素之手勢(拖曳、縮放、標籤位移)期間暫停資訊 popup 之開關(放開後之 click 不得開 popup); 重複呼叫無妨
+        holdInfoPopup() {
+            this._popupHeld = true
+            this.infoPopupEditable = false
+        },
+        //手勢結束後還原: 不論以何種方式結束(放開、失焦、取消、上鎖、場景改變、被新手勢取代)一律呼叫, 否則資訊 popup 自此開不了也關不掉。
+        //延後一個計時器: 放開隨後之 click 仍屬該次手勢; 到期時已有新手勢暫停者不還原(由該手勢自己之結束還原)
+        releaseInfoPopup() {
+            if (!this._popupHeld) return
+            this._popupHeld = false
+            if (this._popupReleaseOff) return
+            clearTimeout(this._popupReleaseTimer)
+            this._popupReleaseTimer = setTimeout(() => {
+                if (!this._popupHeld) this.infoPopupEditable = true
+            }, 0)
+        },
         canOpenPopup() {
             return canOpenPopup({ multiSelectActive: this.getMultiSelectActive(), hostCanOpen: this.getCanOpenPopup() })
         },

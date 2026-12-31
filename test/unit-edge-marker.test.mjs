@@ -9,7 +9,7 @@
  * K5 兩端獨立: start/end 各自解析; EdgeMarkerDefs 去重; EdgeWrapper 之 marker-start/marker-end 引用同 id。
  */
 import { mount } from '@vue/test-utils'
-import { resolveMarker, markerDef, markerUrl, markerId, resolveLineStyle, darkenColor, MARKER_SIZE_MIN, MARKER_SIZE_MAX } from '../src/js/edgeMarker.mjs'
+import { resolveMarker, markerDef, markerUrl, markerId, markerDomId, resolveLineStyle, darkenColor, MARKER_SIZE_MIN, MARKER_SIZE_MAX } from '../src/js/edgeMarker.mjs'
 import EdgeMarkerDefs from '../src/components/edges/EdgeMarkerDefs.vue'
 import WFlowVue from '../src/components/WFlowVue.vue'
 
@@ -128,12 +128,13 @@ describe('K5 兩端獨立與 Defs/Wrapper 一致', () => {
         })
         await w.vm.$nextTick()
         const path = w.find('.vue-flow__edge[data-id="e1"] path[marker-end]')
-        const startSpec = resolveMarker(conns[0], w.vm.defConn, 'from')
-        const endSpec = resolveMarker(conns[0], w.vm.defConn, 'to')
-        expect(path.attributes('marker-start')).toBe(`url(#${startSpec.id})`)
-        expect(path.attributes('marker-end')).toBe(`url(#${endSpec.id})`)
-        expect(w.find(`marker[id="${endSpec.id}"]`).exists()).toBe(true)
-        expect(w.find(`marker[id="${startSpec.id}"]`).exists()).toBe(true)
+        //DOM id 帶所在連線圖層之區分(R5.5): 定義與引用須為同一字串
+        const idOf = (end) => markerDomId(resolveMarker(conns[0], w.vm.defConn, end), w.vm.$refs.edgeRenderer.markerScope)
+        const [startId, endId] = [idOf('from'), idOf('to')]
+        expect(path.attributes('marker-start')).toBe(`url(#${startId})`)
+        expect(path.attributes('marker-end')).toBe(`url(#${endId})`)
+        expect(w.find(`marker[id="${endId}"]`).exists()).toBe(true)
+        expect(w.find(`marker[id="${startId}"]`).exists()).toBe(true)
         //無箭頭之邊不帶 marker 屬性
         const e2 = w.find('.vue-flow__edge[data-id="e2"] path[marker-end]')
         expect(e2.attributes('marker-start')).toBeUndefined()

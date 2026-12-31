@@ -210,7 +210,7 @@ import EdgeRenderer from './edges/EdgeRenderer.vue'
 import ConnectionLine from './edges/ConnectionLine.vue'
 import Controls from './ui/Controls.vue'
 import { getHandlePosition, getOverlappingNodes, snapPosition, clampPosition, resolveNodeSize, nodeRectOf } from '../js/geometry.mjs'
-import { nodePosition, pxSize } from '../js/dataFields.mjs'
+import { nodePosition, pxSize, flagOf, needsRemeasure } from '../js/dataFields.mjs'
 import { routeScene } from '../js/sceneRouting.mjs'
 import { generateId } from '../js/graph.mjs'
 import { crossedThreshold, isFromMouse } from '../js/domGesture.mjs'
@@ -373,8 +373,9 @@ function routeSceneOf(vm) {
  *   constrained axis the margin equals the padding exactly, unless zoomMax caps the zoom (small graphs stay centered with
  *   larger margins). Infeasible padding (opposite sides summing past the container axis) is scaled down proportionally.
  * @prop {number}   [opt.zoom=1]                  Initial viewport zoom level (> 0; below 1e-100 means 1e-100; only when fitViewOnInit is false)
- * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (>= 0; 0 or anything below 0.000001 means 0.000001, so the zoom is always above zero; fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back)
- * @prop {number}   [opt.zoomMax=2]                       Maximum zoom level (> 0)
+ * @prop {number}   [opt.zoomMin=0.5]                     Minimum zoom level (>= 0; 0 or anything below 0.000001 means 0.000001, so the zoom is always above zero; fitView may go below it; wheel zoom then keeps the current level as its lower bound instead of jumping back).
+ *   When it is greater than zoomMax (also when only one of the two is given and the default of the other conflicts), zoomMax is used as the lower limit too, reported once with console.warn
+ * @prop {number}   [opt.zoomMax=2]                       Maximum zoom level (> 0); the wheel, pinch and the zoom buttons never go above it
  * @prop {Array}    [opt.center=[0,0]]            Initial viewport offset [x, y] (two numbers or numeric strings; only when fitViewOnInit is false)
  * @prop {boolean}  [opt.panOnDrag=true]                  Pan canvas by dragging background
  * @prop {Array}    [opt.panLimits=null]                  Pan limits [[minX,minY],[maxX,maxY]] (four numbers or numeric strings; any invalid one disables the limits)
@@ -940,6 +941,8 @@ export default {
                 //id 無效或重複之節點已略過(§16.2), 每實例告知一次
                 if (this.nodesEff.skipped) this.warnOptIssues(['invalid opt.nodes: node ids must be unique strings or numbers, ignoring those nodes'])
                 this.maybeDeferredInitialFit()
+                this._pruneNodeTables()
+                this._trackReplacedNodes()
             },
         },
         conns: {
@@ -1559,6 +1562,49 @@ export default {
             const c = this.nodeInternals.get(id)
             return c && (c.width !== null || c.height !== null) ? { width: c.width, height: c.height } : null
         },
+        //節點清單改變、或拖曳與縮放結束後: ghost 表與量測表剪除清單內已無之 id(宿主自行換掉節點者不經 cleanupAfterDelete), 否則兩表只增不減,
+        //且日後同 id 之節點會沿用前者之量測。進行中手勢之節點保留, 由該手勢結束時剪除(手勢不因此中斷)。
+        //兩表恆含現有之全部節點(watch.nodes 預建), 故筆數相同即無可剪除; 就地刪鍵(不以 $delete 或換 Map 通知: 沒有節點在讀已移除者)
+        _pruneNodeTables() {
+            const ns = this.nodes || []
+            const dp = this.dragPositions
+            const ghostIds = Object.keys(dp)
+            if (ghostIds.length <= ns.length && this.nodeInternals.size <= ns.length) return
+            const keep = new IdSet(ns.map(n => n.id))
+            for (const id in this.dragNodeStartPositions) keep.add(id)
+            if (this._resizeInternals) keep.add(this._resizeInternals.id)
+            for (const id of ghostIds) {
+                if (!keep.has(id)) delete dp[id]
+            }
+            for (const id of [...this.nodeInternals.keys()]) {
+                if (!keep.has(id)) this.nodeInternals.delete(id)
+            }
+        },
+        //宿主以同一 id 直接換入另一節點(不同物件且內容不同)者, 前一節點之量測不作數。
+        //畫面上之節點於重繪後自行重新量測; 未渲染者(hidden、收合於框或群組內)與展開之框沒有元素可量, 回復為未量測, 尺寸回到宣告值
+        _trackReplacedNodes() {
+            const prev = this._nodesSeen
+            const seen = new IdMap()
+            const replaced = []
+            for (const n of (this.nodes || [])) {
+                seen.set(n.id, n)
+                const p = prev && prev.get(n.id)
+                if (p && p !== n && needsRemeasure(p, n)) replaced.push(n.id)
+            }
+            this._nodesSeen = seen
+            if (replaced.length) this.$nextTick(() => this._remeasureNodes(replaced))
+        },
+        _remeasureNodes(ids) {
+            if (this._isDestroyed) return
+            const byId = new IdMap(((this.$refs.nodeRenderer && this.$refs.nodeRenderer.$refs.wrappers) || []).map(w => [w.node.id, w]))
+            for (const id of ids) {
+                //縮放中者之量測為預覽值, 結束時另行回報
+                if (this._resizeInternals && sameId(this._resizeInternals.id, id)) continue
+                const w = byId.get(id)
+                if ((!w || w.frame) && this.nodeInternals.has(id)) this.updateNodeInternals(id, null)
+                if (w) w.remeasure()
+            }
+        },
         //倍率之寫入只有此處與初始之 opt.zoom, 皆經 floorZoom(極小之倍率使放大不前進、座標反算為無限大)
         setViewport({ x, y, zoom }) {
             if (x !== undefined) this.viewport.x = x
@@ -1699,20 +1745,29 @@ export default {
         //捏合(觸控雙指)之讓位: 第二指落下時單指平移之起點已無意義, 先取消平移再進入捏合
         onCanvasPinchStart() {
             if (this.isPanning) this.cancelPan()
+            this._pinch = { scale: 1, from: null }
         },
-        //捏合縮放: 以兩指距離比縮放, 錨點為兩指中點(與滾輪縮放同一 zoomAroundPoint, 故縮放語義一致)
+        //捏合縮放(只縮放不平移): scale 為兩指距離與捏合開始時之比, clientX/Y 為開始時兩指之中點, 兩者於整個手勢固定以開始時為準;
+        //每一步皆自開始時之視口算起(與滾輪縮放同一 zoomAroundPoint): 結果只由兩指之現況決定, 與中途之步數及兩指整體之移動無關
         onCanvasPinch({ scale, clientX, clientY }) {
-            if (!this.zoomOnPinch) return
-            //一次一手勢: 拖節點/建線/框選/縮放/轉折點進行中不介入(其座標換算以當下 zoom 為基準, 中途改 zoom 會錯位)
-            if (this.activeGesture) return
             if (!scale || !isFinite(scale)) return
+            const p = this._pinch || (this._pinch = { scale: 1, from: null })
+            const prevScale = p.scale
+            p.scale = scale
+            const rect = this.$refs.canvas.getContainerRect()
+            //一次一手勢: 拖節點/建線/框選/縮放/轉折點進行中不介入(其座標換算以當下 zoom 為基準, 中途改 zoom 會錯位); 之後再介入者自當下重新起算
+            if (!this.zoomOnPinch || this.activeGesture || !rect) {
+                p.from = null
+                return
+            }
             this.cancelViewportAnimation()
             const vp = this.viewport
-            const rect = this.$refs.canvas.getContainerRect()
-            if (!rect) return
-            //fitView 可低於 zoomMin: 以當前值為下界(與滾輪同一判準)
-            const newZoom = clampZoom(vp.zoom * scale, this.zoomMin, this.zoomMax, vp.zoom)
-            this.setViewport(zoomAroundPoint(vp, clientToLocal(clientX, clientY, rect), newZoom))
+            //首步, 或視口於手勢中被他途改寫(宿主之 setViewport 等): 以當下之視口起算, 不蓋掉該次改寫
+            if (!p.from || vp.x !== p.to.x || vp.y !== p.to.y || vp.zoom !== p.to.zoom) p.from = { x: vp.x, y: vp.y, zoom: vp.zoom, scale: prevScale }
+            //fitView 可低於 zoomMin: 以起算時之值為下界(與滾輪同一判準)
+            const newZoom = clampZoom(p.from.zoom * (scale / p.from.scale), this.zoomMin, this.zoomMax, p.from.zoom)
+            this.setViewport(zoomAroundPoint(p.from, clientToLocal(clientX, clientY, rect), newZoom))
+            p.to = { x: this.viewport.x, y: this.viewport.y, zoom: this.viewport.zoom }
             this.emitViewportChange()
         },
         onCanvasWheel(event) {
@@ -1815,6 +1870,8 @@ export default {
             if (this.gesturing) this.gesturing = false
             setDomFlag(this._gestureOwnerEl, 'data-gesture-owner', null)
             this._gestureOwnerEl = null
+            //手勢期間保留之節點(已不在清單內者)於此剪除
+            if (type === 'drag' || type === 'resize') this._pruneNodeTables()
         },
         //popup 開啟閘門(overlay 規則 §6): 供 Node/EdgeWrapper 經 inject 讀取, 含公開 API 與 panToNode 之延遲開啟
         canOpenPopup() {
@@ -1974,7 +2031,7 @@ export default {
             //拖曳成員過濾: hidden(未渲染)與draggable:false之節點不得被同組節點連帶搬走, 否則該旗標語義被破壞
             //(過濾與早退須在設isDraggingNode之前, 否則早退會留下isDraggingNode為真之黏住狀態)
             //起點取畫面上之位置(子流程內之節點為框內之畫面座標, ghost 同一座標系; 因祖先收合而不可見者不搬, §14.4)
-            const canMove = (n) => !!n && !n.hidden && n.draggable !== false
+            const canMove = (n) => !!n && !n.hidden && flagOf(n.draggable, this.nodesDraggable)
             //無原型之表(屬性名即 id 之比對鍵, §16): for...in 取回之鍵為字串, 查找一律經 nodeById / IdMap
             const starts = idTable()
             this.selectedNodes.forEach(id => {
@@ -2043,13 +2100,15 @@ export default {
             }
             // Write final positions back to opt.nodes, 並關閉ghost(per-key設回null)
             //子流程(§14.4): ghost 為畫面座標, 寫回減去其層之內容原點(取拖曳當下之場景: 框與其子孫同拖時相對位置不變);
-            //先算出全部寫回值再寫入(寫入會使場景重建而改變其他成員之內容原點)
+            //先算出全部寫回值再寫入(寫入會使場景重建而改變其他成員之內容原點);
+            //放開時回到起點之成員不寫回(position 之寫法維持原樣), 全部皆然即不發 update:nodes(宿主據此判定有未儲存之變更)
+            const writes = []
             if (this.dragNodeStartPositions) {
-                const writes = []
                 for (let id in this.dragNodeStartPositions) {
                     let pos = this.dragPositions[id]
                     let node = this.nodeById(id)
-                    if (node && pos) writes.push([node, this.toDataPosition(id, pos)])
+                    let start = this.dragNodeStartPositions[id]
+                    if (node && pos && (pos.x !== start.x || pos.y !== start.y)) writes.push([node, this.toDataPosition(id, pos)])
                 }
                 for (const [node, p] of writes) this.writeNodePosition(node, p)
                 for (let id in this.dragNodeStartPositions) {
@@ -2066,7 +2125,7 @@ export default {
             if (dragNode) {
                 this.$emit('node-drag-stop', { node: dragNode, event })
             }
-            this.emitNodesUpdate()
+            if (writes.length) this.emitNodesUpdate()
         },
 
         // --- Connection ---
@@ -2297,9 +2356,8 @@ export default {
             return true
         },
         //節點設定表單之刪除入口: 與其他入口共用 runDelete(確認閘門/連帶/政策/事件皆同一核心)
-        async onNodeSettingsDelete({ node }) {
-            const r = await this.runDelete({ nodeIds: [node.id] }, { from: 'node-settings', selection: 'ids' })
-            return r.ok
+        onNodeSettingsDelete({ node }) {
+            return this.runDeleteFromUi({ nodeIds: [node.id] }, { from: 'node-settings', selection: 'ids' })
         },
         onNodeMouseEnter({ node, event }) {
             this.$emit('node-mouseenter', { node, event })
@@ -2360,9 +2418,8 @@ export default {
             if (key === 'points' && s && s.connOffsets.has(conn.id)) value = toDataPoints(value, s.connOffsets.get(conn.id))
             this.applySettingUpdate(c, key, value, CONN_SETTING_KEYS, 'conn-settings-update', 'conn')
         },
-        async onConnSettingsDelete({ conn }) {
-            const r = await this.runDelete({ connIds: [conn.id] }, { from: 'conn-settings', selection: 'ids' })
-            return r.ok
+        onConnSettingsDelete({ conn }) {
+            return this.runDeleteFromUi({ connIds: [conn.id] }, { from: 'conn-settings', selection: 'ids' })
         },
 
         // --- Activate(單元素active轉移) ---
@@ -2495,12 +2552,23 @@ export default {
             }
         },
         //刪除鍵入口: 目標=目前選取(其子孫與相鄰連線由核心連帶); 刪除後清空全部選取
-        async deleteSelectedElements() {
-            const r = await this.runDelete({ nodeIds: this.selectedNodes.slice(), connIds: this.selectedConns.slice() }, {
+        deleteSelectedElements() {
+            return this.runDeleteFromUi({ nodeIds: this.selectedNodes.slice(), connIds: this.selectedConns.slice() }, {
                 from: 'delete-key',
                 selection: 'clear',
             })
-            return r.ok
+        },
+        //畫面上之刪除入口(刪除鍵、兩個設定表單)共用: 沒有呼叫端可接 runDelete 之拒絕(資料無法複製而未刪除),
+        //於此告知, 不成為未處理之拒絕; 回傳是否已刪除
+        async runDeleteFromUi(target, opt) {
+            try {
+                const r = await this.runDelete(target, opt)
+                return r.ok
+            }
+            catch (e) {
+                console.error('[w-flow-vue] deletion aborted:', e)
+                return false
+            }
         },
 
         // --- Delete transaction coordinator ---
@@ -2568,6 +2636,12 @@ export default {
                 plan = plan2
             }
 
+            //elements-deleted 所帶之內容先複製, 再改任何資料: 資料無法複製(循環參照、BigInt)時於此拋出, 節點、連線、選取、群組皆未動, 不發任何事件
+            const copies = {
+                nodes: new IdMap(snapshotDeep(plan.nodes, 'elements-deleted').map((n, i) => [plan.nodes[i].id, n])),
+                conns: new IdMap(snapshotDeep(plan.conns, 'elements-deleted').map((c, i) => [plan.conns[i].id, c])),
+            }
+
             //提交(以 id 重新解析後 splice)
             const removed = applyDelete(hostGraph(), { nodeIds: plan.nodeIds, connIds: plan.connIds })
             //群組之 nodeIds 就地清理(§15.7, D3; 於 elements-deleted 之前): 未給 opt.groups(非陣列)時不清理、payload 不帶 groups
@@ -2582,7 +2656,7 @@ export default {
                 plan.requested = { nodeIds: [], connIds: [] }
                 plan.cascades = [{ nodeId: opt.cascadeNodeId, connIds: removed.conns.map(c => c.id) }]
             }
-            const payload = this.buildDeletedPayload(plan, removed, from)
+            const payload = this.buildDeletedPayload(plan, removed, copies, from)
             if (groupsCleaned) payload.groups = groupsCleaned
             //所有入口同一事件序列: 僅對實際變動之集合發 update:*, 最後發 elements-deleted
             if (removed.nodes.length > 0) this.emitNodesUpdate()
@@ -2631,16 +2705,16 @@ export default {
                 this.cancelConnect(null)
             }
         },
-        //elements-deleted payload: 以 change record 投影; 快照深複製與內部脫鉤
-        buildDeletedPayload(plan, removed, from) {
+        //elements-deleted payload: 以 change record 投影; copies 為刪除前所取之深複製(id → 副本), 與內部脫鉤
+        buildDeletedPayload(plan, removed, copies, from) {
             return {
                 from,
                 requested: { nodeIds: plan.requested.nodeIds.slice(), connIds: plan.requested.connIds.slice() },
                 deleted: {
                     nodeIds: removed.nodes.map(n => n.id),
                     connIds: removed.conns.map(c => c.id),
-                    nodes: snapshotDeep(removed.nodes, 'elements-deleted'),
-                    conns: snapshotDeep(removed.conns, 'elements-deleted'),
+                    nodes: removed.nodes.map(n => copies.nodes.get(n.id)),
+                    conns: removed.conns.map(c => copies.conns.get(c.id)),
                 },
                 cascades: plan.cascades.map(c => ({ nodeId: c.nodeId, connIds: c.connIds.slice() })),
                 descendants: (plan.descendants || []).map(d => ({ nodeId: d.nodeId, nodeIds: d.nodeIds.slice() })),
@@ -2677,9 +2751,9 @@ export default {
                 this.onNodeResizeCancel({ nodeId })
                 return
             }
-            this.endGesture('resize')
             this._resizeInternals = null
             this._gestureLayers = null
+            this.endGesture('resize')
             let node = this.nodeById(nodeId)
             //子流程內之節點(§14.4): 縮放之位置為畫面座標, 寫回減去縮放開始時其層之內容原點
             //(縮放中框身隨尺寸即時重排, 內容原點可能已變; 以開始時者換算, 同層其他節點之相對位置不變)
@@ -2692,7 +2766,7 @@ export default {
                 this.$set(node, 'height', height)
                 this.writeNodePosition(node, p)
             }
-            this.dragPositions[nodeId] = null
+            if (nodeId in this.dragPositions) this.dragPositions[nodeId] = null
             this.emitNodesUpdate()
         },
 

@@ -1,14 +1,19 @@
 // --- Step path routing using draw.io OrthConnector algorithm ---
 import { nodeRectOf, internalsOf } from './geometry.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
-import { connOffsetOf } from './dataFields.mjs'
+import { connOffsetOf, limitCoord } from './dataFields.mjs'
 
 export function calculateStepPoints(
     sourceX, sourceY, sourcePosition,
     targetX, targetY, targetPosition,
     offset, allNodes, nodeInternals
 ) {
-    let hOff = connOffsetOf(offset)
+    let hOff = limitCoord(connOffsetOf(offset))
+    //兩端與矩形之座標夾在可計算之範圍(dataFields.COORD_LIMIT), 使點列不含 Infinity 與 NaN; 一般座標原樣
+    sourceX = limitCoord(sourceX)
+    sourceY = limitCoord(sourceY)
+    targetX = limitCoord(targetX)
+    targetY = limitCoord(targetY)
 
     // Collect obstacles (bbox for all visible nodes)
     let obs = []
@@ -17,7 +22,7 @@ export function calculateStepPoints(
             let n = allNodes[i]
             if (n.hidden) continue
             let { x, y, w, h } = nodeRectOf(n, internalsOf(nodeInternals, n.id))
-            obs.push({ l: x, t: y, r: x + w, b: y + h })
+            obs.push({ l: limitCoord(x), t: limitCoord(y), r: limitCoord(x + w), b: limitCoord(y + h) })
         }
     }
 
@@ -25,7 +30,8 @@ export function calculateStepPoints(
     let tObs = findObstacleAt(obs, targetX, targetY)
 
     let result = lookupRoute(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, sObs, tObs, hOff)
-    if (!result) {
+    //端點相對於極小之矩形之比例可溢位: 視同查無路徑, 改走 fallback
+    if (!result || result.some(p => !isFinite(p.x) || !isFinite(p.y))) {
         //端點無節點矩形(建線預覽之游標端)時: 以兩端法線 stub 保證射出/射入方向; 兩矩形皆在但過近: 沿用 draw.io SegmentConnector
         result = (!sObs || !tObs)
             ? stubFallback(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, hOff)

@@ -80,7 +80,7 @@
             :paddingStyle="{v:8,h:12}"
           >
             <template v-slot:trigger>
-              <span v-if="conn.name" class="vue-flow__edge-label" :style="labelStyle" @mousedown="onLabelMouseDown" @pointerdown="onLabelPointerDown">{{ conn.name }}</span>
+              <span v-if="nameText" class="vue-flow__edge-label" :style="labelStyle" @mousedown="onLabelMouseDown" @pointerdown="onLabelPointerDown">{{ nameText }}</span>
               <!-- Zero-size anchor keeps the popup positioned at the label midpoint when the conn has no name -->
               <span v-else class="vue-flow__edge-popup-anchor"></span>
             </template>
@@ -88,9 +88,9 @@
               <!-- 宿主自訂popup內容以「普通函式prop」傳入(SlotOutlet), 取代條件式slot轉發鏈(見SlotOutlet之why) -->
               <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ conn: hostConn }" />
               <slot v-else name="conn-popup" :conn="hostConn">
-                <div v-if="conn.name || conn.description" style="min-width:120px">
-                  <div v-if="conn.name" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ conn.name }}</div>
-                  <div v-if="conn.description" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ conn.description }}</div>
+                <div v-if="nameText || descriptionText" style="min-width:120px">
+                  <div v-if="nameText" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ nameText }}</div>
+                  <div v-if="descriptionText" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ descriptionText }}</div>
                 </div>
               </slot>
             </template>
@@ -159,6 +159,7 @@
 import { getPathFunction, parseWaypoints } from '../../js/edgePath.mjs'
 import { effectiveEdgeType, effectiveAnimated, connStraightLens, computeConnStyle, computeLabelStyle, computeEdgeClasses } from '../../js/edgeStyle.mjs'
 import { resolveConnEndpoints } from '../../js/geometry.mjs'
+import { textOf } from '../../js/dataFields.mjs'
 import { resolveMarker, markerUrl } from '../../js/edgeMarker.mjs'
 import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
@@ -222,6 +223,8 @@ export default {
         host: { type: Object, default: null },
         //避障路徑 { sourceX, sourceY, targetX, targetY, points }(契約 §17.4): 兩端與本連線當下之兩端完全相等才採用; 無階層時為 null
         route: { type: Object, default: null },
+        //箭頭 marker 之 id 範圍(EdgeRenderer 給其實例之 uid; 與同一圖層之 EdgeMarkerDefs 相同): 同頁多個圖台之 marker 不同名。單獨掛載時不給
+        markerScope: { type: [String, Number], default: null },
     },
     data() {
         return {
@@ -282,7 +285,14 @@ export default {
             //缺此判斷時「無name/description但宿主有給conn-popup」之連線會整個不渲染WPopup(自訂popup無聲消失);
             //$scopedSlots保留供直接掛載本元件並帶slot之用法
             if (this.isProxy) return false
-            return !!(this.conn.name || this.conn.description || this.popupSlotFn || this.$scopedSlots['conn-popup'])
+            return !!(this.nameText || this.descriptionText || this.popupSlotFn || this.$scopedSlots['conn-popup'])
+        },
+        //標籤與資訊 popup 之文字(dataFields.textOf: 數字以其文字顯示, 0 不當作空白)
+        nameText() {
+            return textOf(this.conn.name)
+        },
+        descriptionText() {
+            return textOf(this.conn.description)
         },
         //(效能重構)錨點方位/座標自算(原由EdgeRenderer解析後以props傳入):
         //  含拖曳/縮放ghost(細粒度反應式), 僅本邊兩端節點變動時本元件才重渲染
@@ -398,12 +408,12 @@ export default {
         connStyle() {
             return computeConnStyle(this.conn, this.dc, this.selected)
         },
-        //兩端箭頭(edgeMarker 單一來源, 與 EdgeMarkerDefs 同一 id)
+        //兩端箭頭(edgeMarker 單一來源, 與 EdgeMarkerDefs 同一 id 與範圍)
         markerFromUrl() {
-            return markerUrl(resolveMarker(this.conn, this.dc, 'from'))
+            return markerUrl(resolveMarker(this.conn, this.dc, 'from'), this.markerScope)
         },
         markerToUrl() {
-            return markerUrl(resolveMarker(this.conn, this.dc, 'to'))
+            return markerUrl(resolveMarker(this.conn, this.dc, 'to'), this.markerScope)
         },
         labelStyle() {
             return computeLabelStyle(this.conn, this.dc)
@@ -504,23 +514,17 @@ export default {
             //label 位移追蹤(domGesture): 跨門檻即視為拖曳(資訊 popup 不因此次放開而開); mouseup / blur / buttons-lost 同一收尾
             this._labelGesture = startDocumentGesture({
                 onMove: (e) => {
-                    if (crossedThreshold(startX, startY, e.clientX, e.clientY)) this.infoPopupEditable = false
+                    if (crossedThreshold(startX, startY, e.clientX, e.clientY)) this.holdInfoPopup()
                 },
-                onEnd: () => {
-                    this._labelGesture = null
-                    if (!this.infoPopupEditable) {
-                        setTimeout(() => {
-                            this.infoPopupEditable = true
-                        }, 0)
-                    }
-                },
+                onEnd: () => this.endLabelGesture(),
             })
         },
-        //label 位移追蹤之收尾(mouseup / blur / destroy 共用): 卸 document/window 監聽
+        //label 位移追蹤之收尾(mouseup / blur / cancel / 上鎖 / destroy 共用): 卸 document/window 監聽並還原資訊 popup
         endLabelGesture() {
             const g = this._labelGesture
             if (!g) return false
             this._labelGesture = null
+            this.releaseInfoPopup()
             return g.dispose()
         },
         onSettingsUpdate(key, value) {
@@ -570,6 +574,11 @@ export default {
             this._waypointGesture = startDocumentGesture({
                 cursor: 'move',
                 onMove: (e) => {
+                    //指標回到按下處(或尚未移動)即沒有改動: 照連線自己之轉折點, 不取整
+                    if (e.clientX === startX && e.clientY === startY) {
+                        this.dragPts = null
+                        return
+                    }
                     const dx = (e.clientX - startX) / zoom
                     const dy = (e.clientY - startY) / zoom
                     const np = pts0.map(p => [p[0], p[1]])
@@ -578,16 +587,16 @@ export default {
                     this.dragPts = np
                 },
                 onEnd: (reason) => {
-                    //pointercancel(手勢被系統中斷)不提交路徑: 與上鎖/銷毀同走取消路徑, ghost 復原
-                    if (reason === 'cancel') {
-                        if (!this.endWaypointGesture()) return
+                    if (!this.endWaypointGesture()) return
+                    //pointercancel(手勢被系統中斷)不提交路徑; 沒有移動過, 或放開時與開始時相同者亦無可提交(不改寫 conn.points、不發更新事件):
+                    //皆與上鎖/銷毀同走取消路徑, ghost 復原
+                    const value = this.dragPts
+                    if (reason === 'cancel' || value === null || (value[i][0] === pts0[i][0] && value[i][1] === pts0[i][1])) {
                         this.dragPts = null
                         this.$emit('conn-waypoint-end', { conn: this.hostConn, cancelled: true })
                         return
                     }
-                    if (!this.endWaypointGesture()) return
                     //放開才發更新事件(與齒輪表單同一事件流, 由宿主持久化); 事件流為同步, 回來時conn.points已更新故可安全清ghost
-                    const value = this.waypointPts.map(p => [p.x, p.y])
                     this.$emit('conn-settings-update', { conn: this.hostConn, key: 'points', value })
                     this.dragPts = null
                     this.$emit('conn-waypoint-end', { conn: this.hostConn })

@@ -131,7 +131,7 @@ describe('F2 位置: 字串座標與數字座標', () => {
         platformBackgroundPattern: 'dots',
     })
     //畫面(HTML 含節點之 transform、路徑、框、群組外框、視口); 各實例之識別碼以固定字串代之
-    const dump = (w) => w.html().split(w.vm.flowId).join('FLOW').replace(/vf-clip-\d+/g, 'vf-clip')
+    const dump = (w) => w.html().split(w.vm.flowId).join('FLOW').replace(/vf-clip-\d+/g, 'vf-clip').replace(/vue-flow__mk-\d+--/g, 'vue-flow__mk-')
     const positions = (opt) => opt.nodes.map(n => [n.id, n.position.x, n.position.y])
 
     test('各步驟之畫面、範圍與選取逐值相同; 未拖曳前宿主之資料不被改寫', async () => {

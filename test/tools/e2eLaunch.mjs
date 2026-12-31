@@ -11,7 +11,7 @@
 //啟動(launchE2eBrowser)一律 autoInstall: false——缺檔即 E_BROWSER_MISSING, 不在每個 case 之啟動中隱式安裝(隱式安裝無明確時限, 且混在 case 之計時內)。
 //凡啟動瀏覽器之入口(e2e-flow 之 run、e2eLaunchChild 之真路徑、e2eCdnChild 之 page 模式)須先 await ensureE2eBrowser()。
 //
-//CDN(R-CDN-01; 排程第 651 項): 路由由 e2eCdn.mjs 載入時以 wpw.onBrowserCreated 註冊之啟動後鉤子於 wpw.launchChromium 回傳前掛上(頁面不連 CDN),
+//CDN(R-CDN-01): 路由由 e2eCdn.mjs 載入時以共用庫之 cdn.install 註冊之啟動後鉤子於 wpw.launchChromium 回傳前掛上(頁面不連 CDN),
 //本函式不自行掛路由、只斷言 cdn.isRouted(漏接即關閉並拋); 回傳之 browser 一律已掛路由。import e2eCdn.mjs 之 cdn 即確保鉤子已註冊。
 //
 //接線測試見 unit-e2eLaunch(替身接住, 不啟動瀏覽器)與 api-e2eLaunch(真路徑, 啟動 headless shell 一次); 配套子行程 e2eLaunchChild.mjs。

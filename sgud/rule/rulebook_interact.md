@@ -76,14 +76,30 @@
 - **盤點**:`git grep -nE "startDocumentGesture\(|endActiveGesture\(" -- src`;`git grep -n "reason === 'cancel'" -- src`
 - **站點全集**:`startDocumentGesture` 呼叫 4 處——NodeWrapper(拖曳門檻、縮放)、EdgeWrapper(label、轉折點).`'cancel'` 分支 2 處——NodeWrapper 縮放(發 `node-resize-cancel`)、EdgeWrapper 轉折點(發 `conn-waypoint-end{cancelled}`);label 與拖曳門檻無提交語義,刻意不分.
 - **按住期間宿主換入節點或連線**(契約 §5):放開時才判,涉及之任一節點換層(所在之框 id 改變,或其框由顯示變為隱藏)或已不存在者,整個手勢取消——預覽為原來之層之座標,寫回即錯位.判定只有一份:開始時 `WFlowVue.holdGestureLayers(ids)` 記下各節點之層,放開時 `gestureLayersChanged()` 比對.開始 3 處(`onNodeDragStart`、`onNodeResizeStart`、`onConnWaypointStart`〔連線之兩端〕),放開 3 處(`endDrag`、`onNodeResizeEnd`、`onConnSettingsUpdate` 之 `points`);新增寫回座標之手勢者一併接上.
-- **未移動即放開**:沒有位移者不提交、不發事件.縮放為 `NodeWrapper.onResizeStart` 之 `last === null`(同座標之 mousemove 不算),走 `node-resize-cancel`;拖曳由 5 px 門檻(R3.1)把關.
+- **未移動即放開**:見 R2.5(2026-12-31 起擴為「放開時與開始時相同」;原載只含縮放與拖曳門檻).
 - **測試**:`unit-gesture-lifecycle` G10(六手勢 × 五終止原因);`unit-pointer-gesture` P4、P5、P8;`unit-gesture-commit` C1(拖曳、多選、縮放 × 換層)、C2(未移動)、C4(轉折點).盤點另加 `git grep -nE "holdGestureLayers|gestureLayersChanged" -- src`.
 
 ### R2.3 雙指捏合
 
-- **規則**:FlowCanvas 以 Map 追蹤非滑鼠指標(新手勢第一指 `isPrimary` 時清空,避免殘影誤判為雙指);兩指時發 `canvas-pinch-start`(取消平移)與 `canvas-pinch`(距離比 + 中點);WFlowVue `onCanvasPinch` 以滾輪同一套 `zoomAroundPoint` + `clampZoom` 縮放;`opt.zoomOnPinch=false` 不縮放;有其他進行中手勢時不介入;三指以上不定義.
-- **盤點**:`git grep -nE "canvas-pinch|zoomOnPinch" -- src`
+- **規則**:FlowCanvas 以 Map 追蹤非滑鼠指標(新手勢第一指 `isPrimary` 時清空,避免殘影誤判為雙指);兩指時記下開始時之距離與中點(`startPinch`),發 `canvas-pinch-start`(取消平移),其後每次移動發 `canvas-pinch`(當下距離 ÷ **開始時**之距離、**開始時**之中點);WFlowVue `onCanvasPinch` 自開始時之視口(`_pinch.from`)以滾輪同一套 `zoomAroundPoint` + `clampZoom` 算出結果.結果只由開始時與當下之兩指決定,與中途之步數、兩指整體之移動無關(2026-12-31 改,2026-12-27 裁定;原載逐步累乘、錨點為當下之中點,同樣之起訖位置因步數不同而得不同之視口).
+- **續算之邊界**:①視口於手勢中被他途改寫(宿主之 `setViewport` 等)或 `zoomOnPinch` 關後再開、其他手勢介入後結束者,自當下之視口與倍率重新起算,不蓋掉該次改寫;②三指回到兩指者以留下之兩指重新開始;③兩指同處(距離 0)者不啟動;④`opt.zoomOnPinch=false` 不縮放,有其他進行中手勢時不介入;三指以上不縮放.
+- **盤點**:`git grep -nE "canvas-pinch|zoomOnPinch|startPinch|_pinch\b" -- src`(`canvas-pinch` 之發出只在 `FlowCanvas.vue`;`_pinch` 於 `FlowCanvas.vue` 為兩指之開始值,於 `WFlowVue.vue` 為視口之開始值)
 - **測試**:`unit-pointer-gesture` P6、P7;E2E-049.
+
+### R2.4 手勢之每一種結束都還原資訊 popup 之開關(2026-12-31)
+
+- **規則**:元素自身之手勢(節點拖曳、四角縮放、連線標籤位移)期間暫停該元素資訊 popup 之開關,一律經 mixin `elementPopups` 之 `holdInfoPopup()`;結束時一律經 `releaseInfoPopup()`,且只寫在各手勢唯一之收尾函式內(`NodeWrapper.endMouseGesture`、`endResizeGesture`,`EdgeWrapper.endLabelGesture`),不寫在個別終止原因之分支——放開、失焦、按鍵已放開、`pointercancel`、上鎖、場景改變、被新手勢取代、銷毀皆經同一處.還原延後一個計時器(放開隨後之 `click` 仍屬該次手勢),到期時已有新手勢暫停者不還原;元件銷毀後不排程.元件不得直接寫 `infoPopupEditable`.
+- **單一擁有者**:`src/components/mixins/elementPopups.mjs`.
+- **盤點**:`git grep -nE "infoPopupEditable|holdInfoPopup|releaseInfoPopup" -- src`(`infoPopupEditable` 之賦值只在 `elementPopups.mjs`:`data` 初值 1、`holdInfoPopup` 1、`releaseInfoPopup` 1;`holdInfoPopup()` 呼叫 3 處〔拖曳、縮放、標籤〕,`releaseInfoPopup()` 呼叫 3 處〔同上之收尾函式〕)
+- **站點全集與判準**:已套 3 種手勢;不涉——轉折點拖曳(不碰資訊 popup)、平移與框選與建線(由 WFlowVue 持有,開始時 `closeAllPopups()`).
+- **測試**:`unit-popup-restore` I1～I5(手勢種類 × 結束方式).
+
+### R2.5 放開時與開始時相同者不改資料、不發更新事件(2026-12-31)
+
+- **規則**:會改宿主資料之手勢,放開時以「開始時之值」逐項比較,全同者不寫回、不發更新事件(`update:nodes`、`update:conns`、`conn-settings-update`),宿主據更新事件判定有未儲存之變更;資料之寫法(字串座標、`{x, y}` 物件、未給之寬高)亦維持原樣.手勢自身之起訖事件(`node-drag-stop`、`node-resize-cancel`、`conn-waypoint-end`)照發.有格線者以吸附後之結果比較;指標回到按下處即回到開始時之幾何,不因取整而算作有改動.
+- **站點全集**(會寫回之手勢 3 種,已套):節點拖曳 `WFlowVue.endDrag`(多選逐一比較,只寫有變者,全無則不發);四角縮放 `NodeWrapper.onResizeStart` 之 `onEnd`(`RESIZE_KEYS` 四項);轉折點 `EdgeWrapper.onWaypointMouseDown` 之 `onEnd`.**不涉**:標籤位移(只判斷是否為點擊,不改資料)、平移(發 `viewport-change`,不是宿主之元素資料)、建線(落點成立才新增).
+- **盤點**:`git grep -nE "emitNodesUpdate\(|emitConnsUpdate\(|'conn-settings-update'" -- src/components`(手勢之發出點 3 處:`endDrag`、`onNodeResizeEnd`、`EdgeWrapper` 之轉折點;其餘為新增、刪除、設定表單)
+- **測試**:`unit-no-change-gesture` N1～N5;`unit-gesture-commit` C2(縮放未移動).
 
 ---
 
@@ -173,6 +189,16 @@
 - **盤點**:`git grep -nE "markerStraight|markerLength|sourceStraight|targetStraight|straightLens" -- src`(取直參數寫入 1 處:`EdgeWrapper.pathData`;取直實作 1 處:`getBezierPath`)
 - **測試**:`unit-marker-straight` S1~S7、`connStraightLens`(EdgeWrapper 與繞線之上移判定共用之取直長度:開啟時各端 = 箭頭長度、無箭頭之端 0、關閉時兩端 0;2026-12-10 變異檢查補案);E2E-059.
 - **已知限制**:①兩端相距小於箭頭長度兩倍時直線段與曲線段重疊(外觀仍為直線);②`step` / `smoothstep` 不在本規則範圍:末段直線約 `defOffset`(24px,smoothstep 另扣圓角 5px),箭頭尺寸大於約 23px(smoothstep)或 29px(step)時箭頭長度超過末段直線,線仍可能由側面進入(既有行為,未動);③設定表單與 `CONN_SETTING_KEYS` 不含此欄(比照 `curvature`).
+
+### R5.5 箭頭 marker 之 id:規格單射、每個圖層元件各自之範圍(2026-12-31)
+
+- **規則**:①規格之識別 `edgeMarker.markerId` 為單射:各欄之非英數字元編為 `_<十六進位碼>_`(結尾之 `_` 標明碼之終點;原無結尾,碼長不一者與其後之英數字相混而使不同規格同 id),欄間以 `-` 分隔.②DOM 之 id 一律經 `markerDomId(spec, scope)`,`scope` 為 `EdgeRenderer` 實例之 `_uid`(同 `clipId`),定義(`EdgeMarkerDefs`)與引用(`EdgeWrapper`)取同一值;同一圖層內同規格仍共用一個 marker.③單獨使用該兩元件而未給 `markerScope` 者,id 即規格之識別,兩端仍相同.
+- **理由**:`url(#id)` 取整頁中第一個同 id 之元素;該元素所在之圖台隱藏(`display: none`,如頁籤切換)時,其他圖台之箭頭不繪製(2026-12-31 以無頭瀏覽器取像素:同 id 而第一個隱藏者箭頭 0 點,不同 id 者 50 點;第一個自頁面移除者瀏覽器改取下一個,不受影響).
+- **單一擁有者**:`src/js/edgeMarker.mjs`(`markerId`、`markerDomId`、`markerDef`、`markerUrl`).
+- **盤點**:`git grep -nE "markerScope|marker-scope|markerDomId\(|MARKER_ID_PREFIX" -- src`(`scope` 之來源恰 1 處:`EdgeRenderer.markerScope`);`git grep -nE "url\(#|:id=\"" -- src`(每個寫入 DOM 之 id 皆須含實例之區分或為單射之規格識別)
+- **站點全集**(DOM 之 id 共 3 種):箭頭 marker(本條)、裁切 `EdgeRenderer.clipId`(以 `_uid` 區分,R14.6)、背景圖樣 `BackgroundLayer` 之 `patternId`(以 `_uid` 區分).
+- **已知限制**:`_uid` 於同一份 Vue 執行階段內唯一;同頁載入兩份 Vue 者可能同號(裁切與背景圖樣亦然).
+- **測試**:`unit-marker-scope` M1～M4;`unit-edge-marker` M7、K5.
 
 ### R5.3 形狀值域
 

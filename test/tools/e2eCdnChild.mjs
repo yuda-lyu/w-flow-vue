@@ -1,6 +1,6 @@
 //供 unit-e2eCdn／api-e2eCdn 以真實子行程載入 e2eCdn.mjs 並回報(配套工具, 非測試檔)。
 //用法: node test/tools/e2eCdnChild.mjs <manifest|page>
-//  manifest: 不啟動瀏覽器, 回報有效清單之內容(產生器清單之網址、空腳本網址、各網址於實例之 lookup 結果)
+//  manifest: 不啟動瀏覽器, 回報有效清單之內容(產生器清單之網址、空腳本網址、各網址於實例之 lookup 結果、實例之統計)
 //  page:     真路徑——取得瀏覽器與 CDN 副本(首次連網下載, 其後離線), 以本機 HTTP 伺服器提供真實之 public/index.html(加兩個圖示元素),
 //            經單一啟動出口 launchE2eBrowser 開頁, 回報各外部網址之回應、字型載入、全域 _／wsemi、違規數;
 //            另對清單外網址發一次請求作負向對照(違規須被記錄)
@@ -11,7 +11,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import loadCdnManifest from 'w-package-tools-e2e/src/loadCdnManifest.mjs'
 import launchE2eBrowser, { ensureE2eBrowser } from './e2eLaunch.mjs'
-import { cdn, ensureE2eCdn, buildManifest, MANIFEST_PATH, STUB_URLS, EMPTY_SHA256 } from './e2eCdn.mjs'
+import { cdn, ensureE2eCdn, MANIFEST_PATH, STUB_URLS } from './e2eCdn.mjs'
 
 const __dir = path.dirname(fileURLToPath(import.meta.url))
 const mode = process.argv[2] === 'page' ? 'page' : 'manifest'
@@ -24,14 +24,15 @@ const externalUrls = [...noComments.matchAll(/(?:href|src)\s*=\s*["']?((?:https?
 
 async function runManifest() {
     const generated = loadCdnManifest(MANIFEST_PATH)
-    const effective = buildManifest()
+    const st = cdn.stats()
     return {
         externalUrls,
         generatedUrls: Object.keys(generated.files),
         generatedRoots: generated.roots,
-        effectiveUrls: Object.keys(effective.files),
         stubUrls: STUB_URLS,
-        emptySha: EMPTY_SHA256,
+        files: st.files,
+        stubs: st.stubs,
+        installed: st.installed,
         lookups: Object.fromEntries(externalUrls.map((u) => [u, cdn.lookup(u)])),
     }
 }

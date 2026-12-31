@@ -215,7 +215,8 @@ describe('F2 各層之裁切(§17.6)', () => {
         //F1 之兩組: 框頭之組與 F2 相交 → 保留 F2 之圓角矩形(r 10); 圓鈕之組(左上 x −7.5..16.5、右上 383.5..407.5)不與 F2(x 50..350)相交 → 不保留
         const k2 = L[2].filter(g => g.holes.some(h => h.frameId === 'F1'))
         expect(k2.length).toBe(2)
-        for (const g of k2) expect(g.keep).toEqual(g.holes.some(h => h.kind === 'head') ? [{ x: 50, y: -40, w: 300, h: 150, r: 10 }] : [])
+        //(不需保留者可與他框同組, 2026-12-31 起; 故以 F1 自己之洞判定)
+        for (const g of k2) expect(g.keep).toEqual(g.holes.some(h => h.frameId === 'F1' && h.kind === 'head') ? [{ x: 50, y: -40, w: 300, h: 150, r: 10 }] : [])
     })
     test('保留之框只取與該組之洞相交者(不隨框數之乘積增長); 保留為圓角矩形, 其圓角之外照挖', () => {
         //F3(圖層 2)之左上角在 F1 之框頭內; G0..G4(圖層 2)在 F1 之框身(y 120..180), 不與 F1 之任何洞相交
@@ -230,7 +231,7 @@ describe('F2 各層之裁切(§17.6)', () => {
         const L = clips(fr, c, 2)
         const ofF1 = L[2].filter(g => g.holes.some(h => h.frameId === 'F1'))
         expect(ofF1.length).toBe(2)
-        for (const g of ofF1) expect(g.keep).toEqual(g.holes.some(h => h.kind === 'head') ? [{ x: 100, y: 10, w: 100, h: 100, r: 10 }] : [])
+        for (const g of ofF1) expect(g.keep).toEqual(g.holes.some(h => h.frameId === 'F1' && h.kind === 'head') ? [{ x: 100, y: 10, w: 100, h: 100, r: 10 }] : [])
         //各組之保留皆只來自與其洞相交之框
         for (const g of L[2]) {
             for (const r of g.keep) expect(g.holes.some(h => overlap(bboxOfHole(h), r))).toBe(true)

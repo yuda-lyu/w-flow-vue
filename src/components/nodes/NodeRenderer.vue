@@ -58,6 +58,7 @@
 <script>
 import NodeWrapper from './NodeWrapper.vue'
 import { includesId, sameId } from '../../js/elementId.mjs'
+import { flagOf } from '../../js/dataFields.mjs'
 
 export default {
     name: 'NodeRenderer',
@@ -114,14 +115,14 @@ export default {
             return !!this.draggingNodeMap && Object.prototype.hasOwnProperty.call(this.draggingNodeMap, id)
         },
         isDraggable(node) {
-            return node.draggable !== undefined ? node.draggable : this.nodesDraggable
+            return flagOf(node.draggable, this.nodesDraggable)
         },
         //能力旗標: 全域 false 一律擋(契約 §7 任一為 false 即不可連); 節點層只能於全域允許時再收緊
         isConnectable(node) {
             return this.nodesConnectable && node.connectable !== false
         },
         isResizable(node) {
-            return node.resizable !== undefined ? node.resizable : this.nodesResizable
+            return flagOf(node.resizable, this.nodesResizable)
         },
         openNodeInfoPopup(nodeId) {
             let wrappers = this.$refs.wrappers || []

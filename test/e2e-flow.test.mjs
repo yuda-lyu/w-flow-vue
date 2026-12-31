@@ -585,7 +585,7 @@ async function touchPinch(cdp, page, center, r0, r1, steps = 12) {
     await page.waitForTimeout(20)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pair(r0) })
     //逐指送出, 頁面收到一指之移動後才送下一指: 一次送兩指時, 頁面收到之先後平常為第二指在前, 機器忙時偶有一步對調,
-    //而捏合逐指累乘, 平移之終值因此差 0.16px, 足使節點之文字偏 1px 而與標準圖不符(每步各指皆須移動 1px 以上, 否則不發 pointermove)
+    //逐指送出使每次執行之事件序列相同(每步各指皆須移動 1px 以上, 否則不發 pointermove); 捏合自開始時之兩指算起, 終值不受先後影響
     await page.evaluate(() => {
         window.__pinchMoves = 0
         if (window.__pinchMovesOn) return
@@ -2630,7 +2630,7 @@ const CASES = [
         const cdp = await page.context().newCDPSession(page)
         const rect = await getContainerRect(page)
         const center = { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
-        //錨點語義: 兩指中點處之內容座標於縮放前後不變(與滾輪縮放同一 zoomAroundPoint)
+        //錨點語義: 開始時之兩指中點處之內容座標於縮放前後不變(與滾輪縮放同一 zoomAroundPoint); 容差只容浮點誤差(以當下中點為錨者偏 0.8px)
         const flowAt = (pt) => evalVm(page, `
             const r = vm.$refs.canvas.getContainerRect()
             return { x: (arg.x - r.left - vm.viewport.x) / vm.viewport.zoom, y: (arg.y - r.top - vm.viewport.y) / vm.viewport.zoom }
@@ -2644,7 +2644,7 @@ const CASES = [
 
         expectOk('E2E-049 zoom 依兩指距離比放大(×1.8)', Math.abs(after.zoom / before.zoom - 1.8) < 0.02, `zoom=${before.zoom}→${after.zoom}`)
         expectOk('E2E-049 兩指中點處之內容座標不變',
-            Math.abs(anchorAfter.x - anchorBefore.x) < 1 && Math.abs(anchorAfter.y - anchorBefore.y) < 1,
+            Math.abs(anchorAfter.x - anchorBefore.x) < 0.01 && Math.abs(anchorAfter.y - anchorBefore.y) < 0.01,
             `anchor=${JSON.stringify(anchorBefore)}→${JSON.stringify(anchorAfter)}`)
         await shot(page, 'flow-E2E-049-touch-pinch-zoom', { clip: await getCanvasClip(page) })
 

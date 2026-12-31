@@ -28,6 +28,8 @@ export default {
     props: {
         conns: { type: Array, default: () => [] },
         defConn: { type: Object, default: () => ({}) },
+        //marker 之 id 範圍(見 EdgeWrapper.markerScope); 同一範圍內同規格仍共用一個 marker
+        markerScope: { type: [String, Number], default: null },
     },
     computed: {
         markers() {
@@ -36,7 +38,7 @@ export default {
             this.conns.forEach(conn => {
                 for (const end of ['from', 'to']) {
                     const spec = resolveMarker(conn, defConn, end)
-                    if (spec && !set.has(spec.id)) set.set(spec.id, markerDef(spec))
+                    if (spec && !set.has(spec.id)) set.set(spec.id, markerDef(spec, this.markerScope))
                 }
             })
             return Array.from(set.values())

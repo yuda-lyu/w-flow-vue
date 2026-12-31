@@ -330,7 +330,7 @@ for (const name of Object.keys(DEF_CONN_SPEC)) SPEC_BY_KEY[name] = DEF_CONN_SPEC
 
 /**
  * opt 之誤用(供 WFlowVue 逐則警告一次): 已移除之鍵、上列鍵族中之未知鍵、顯示文字鍵之值非字串、
- * 其餘有規格之鍵給了而不在值域內(值仍視為未給、取預設)。
+ * 其餘有規格之鍵給了而不在值域內(值仍視為未給、取預設)、zoomMin 大於 zoomMax。
  * 只讀取需檢查之鍵之值(不碰 nodes / conns 等資料鍵), 避免警告之 computed 依賴到圖資料。opt 非一般物件時無可告知(各鍵視為未給)。
  */
 export function collectOptIssues(opt) {
@@ -363,6 +363,8 @@ export function collectOptIssues(opt) {
         if (kd.check === null) continue
         if (!kd.check(spec)(v)) msgs.push(invalidValueMsg(`opt.${k}`, kd.desc(spec), `default ${defText(spec.kind === 'notFalse' ? true : spec.def)}`)) //notFalse 之預設為 true(規格不寫 def)
     }
+    //縮放之上下界矛盾(只給其一而與另一者之預設矛盾者亦同): 以 zoomMax 為準(viewport.clampZoom)
+    if (resolveOptValue(o, 'zoomMin') > resolveOptValue(o, 'zoomMax')) msgs.push(invalidValueMsg('opt.zoomMin', 'not greater than opt.zoomMax', 'opt.zoomMax'))
     if (unknown.length) msgs.push(`unknown opt keys ignored: ${unknown.join(', ')}`)
     if (notText.length) msgs.push(`opt texts must be strings, defaults used for: ${notText.join(', ')}`)
     return msgs

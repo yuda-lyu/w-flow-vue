@@ -94,13 +94,15 @@ describe('M1 有效之群組樹', () => {
         expect(m.byId.get('G').direct).toEqual(['n1', 'n2'])
         expect(m.issues.dangling).toBe(false)
     })
-    test('name 非字串視為空字串; nodeIds 非陣列視為空; parent 為 undefined/null/\'\' 皆為最上層', () => {
+    test('name 為數字者以其文字(0 為 \'0\'; 原載空字串, 2026-12-31 改), 其他非字串視為空字串; nodeIds 非陣列視為空; parent 為 undefined/null/\'\' 皆為最上層', () => {
         const m = buildGroupModel([
             { id: 'A', name: 5, nodeIds: ['n1'], parent: '' },
             { id: 'B', nodeIds: 'n2', parent: null },
             { id: 'C', nodeIds: ['n3'] },
         ], nodes)
-        expect(m.byId.get('A').name).toBe('')
+        expect(m.byId.get('A').name).toBe('5')
+        expect([0, 'x', '', true, {}, ['a'], null, undefined].map(name => buildGroupModel([{ id: 'A', name, nodeIds: ['n1'] }], nodes).byId.get('A').name))
+            .toEqual(['0', 'x', '', '', '', '', '', ''])
         expect(m.byId.has('B')).toBe(false)
         expect(m.roots).toEqual(['A', 'C'])
         expect(m.issues.dangling).toBe(false)

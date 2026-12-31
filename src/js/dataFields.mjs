@@ -5,8 +5,74 @@
  * 有效數字以 wsemi isenum 判定(有限數, 或十進位寫法之數字字串, 轉為 Number 後使用; null / '' / ' ' / true / [] / '14px' / '0x10'
  * 皆無效); 無效取下一層或預設(參數 def). 例外為 pxSize: 節點之寬高為字串時是 CSS 長度, 不當作 px 數值(R6.3).
  */
+import isEqual from 'lodash-es/isEqual.js'
 import isenum from 'wsemi/src/isenum.mjs'
 import { CONN_DEFAULTS } from './defaults.mjs'
+
+/**
+ * 資料欄位是否有給: undefined 與 null 同為未給(取 opt 之預設)
+ * @param {*} v
+ * @returns {boolean}
+ */
+export function isGiven(v) {
+    return v !== undefined && v !== null
+}
+
+/**
+ * 開關欄位(node.draggable、node.resizable、conn.animated 等): 有給者取其真假, 未給(undefined / null)取 def.
+ * 繪製、拖曳之成員判定、設定入口、設定表單共用同一判定
+ * @param {*} v
+ * @param {*} def 下一層之值
+ * @returns {boolean}
+ */
+export function flagOf(v, def) {
+    return isGiven(v) ? !!v : !!def
+}
+
+/**
+ * 顯示文字欄位(node.name、conn.name、description、group.name): 數字一律以其文字顯示(0 為 '0'), 其餘之空值(未給、''、false)為 '', 有值者原樣.
+ * 節點本體、框頭、連線標籤、資訊 popup、群組頁籤共用同一判定
+ * @param {*} v
+ * @returns {*}
+ */
+export function textOf(v) {
+    return typeof v === 'number' ? String(v) : (v || '')
+}
+
+//不影響節點元素尺寸之欄位(needsRemeasure 不比較): 位置、開關、所屬、疊序、popup 之內容與方向
+const SIZE_FREE_KEYS = ['position', 'draggable', 'resizable', 'connectable', 'hidden', 'parent', 'zIndex', 'description', 'popupDirection']
+
+/**
+ * 同一 id 換入另一節點物件時, 前一物件之量測尺寸是否不再適用: 除不影響尺寸之欄位外, 有任一欄位之內容不同.
+ * 只換物件而內容相同者(宿主以不可變方式更新整份清單)不算
+ * @param {Object} prev
+ * @param {Object} next
+ * @returns {boolean}
+ */
+export function needsRemeasure(prev, next) {
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)])
+    for (const k of keys) {
+        if (SIZE_FREE_KEYS.indexOf(k) < 0 && !isEqual(prev[k], next[k])) return true
+    }
+    return false
+}
+
+/**
+ * 路徑與裁切範圍之計算所用座標之上限(絕對值): 瀏覽器以單精度浮點數(上限約 3.4e38)存路徑之座標, 座標之和與距離亦須在此之內.
+ * 超過者以此計, 使輸出不含 Infinity 與 NaN; 一般座標不受影響
+ */
+export const COORD_LIMIT = 1e30
+
+/**
+ * 座標(或長度)夾在 ±COORD_LIMIT 之內; NaN(兩個無限大相減等)為 0, 其餘原樣
+ * @param {number} v
+ * @returns {number}
+ */
+export function limitCoord(v) {
+    if (v > COORD_LIMIT) return COORD_LIMIT
+    if (v < -COORD_LIMIT) return -COORD_LIMIT
+    return Number.isNaN(v) ? 0 : v
+}
 
 /**
  * 寬高之 px 值: 只有正的有限數值才是 px 尺寸, 其餘(含 '200'、'64px'、'50%')回 null, 由呼叫端取量測值或下一層

@@ -28,7 +28,7 @@ export default {
         //pointer 通道(觸控/觸控筆)之畫布手勢入口。
         //單指: 接觸不啟動, 跨門檻才發 canvas-mousedown(見 mixins/pointerGesture);
         //      純點按不經此路——tap 由瀏覽器補送之相容滑鼠事件走 onMouseDown/onMouseUp, canvas-click 之合成因而仍只有一處。
-        //雙指: 捏合縮放, 以兩指距離比與中點發 canvas-pinch(第二指落下即讓位, 收掉單指閘門)。
+        //雙指: 捏合縮放, 以兩指距離與開始時之比、開始時之中點發 canvas-pinch(第二指落下即讓位, 收掉單指閘門)。
         onPointerDown(event) {
             if (isFromMouse(event)) return
             const ps = this.pointers()
@@ -38,8 +38,7 @@ export default {
             ps.set(event.pointerId, { x: event.clientX, y: event.clientY })
             if (ps.size === 2) {
                 this.disposePointerArm()
-                this._pinchDist = this.pinchDist()
-                this.$emit('canvas-pinch-start')
+                this.startPinch()
                 return
             }
             //三指以上不定義手勢(不啟動亦不縮放)
@@ -51,20 +50,26 @@ export default {
             const ps = this.pointers()
             if (!ps.has(event.pointerId)) return
             ps.set(event.pointerId, { x: event.clientX, y: event.clientY })
-            if (ps.size !== 2 || !this._pinchDist) return
+            if (ps.size !== 2 || !this._pinch) return
             const dist = this.pinchDist()
             if (!dist) return
-            const scale = dist / this._pinchDist
-            this._pinchDist = dist
-            const c = this.pinchCenter()
-            this.$emit('canvas-pinch', { scale, clientX: c.x, clientY: c.y })
+            const { dist: from, center } = this._pinch
+            this.$emit('canvas-pinch', { scale: dist / from, clientX: center.x, clientY: center.y })
         },
-        //pointerup 與 pointercancel 共用: 任一指離開即退出捏合(剩一指不續接平移, 避免視圖跳動)
+        //pointerup 與 pointercancel 共用: 任一指離開即退出捏合(剩一指不續接平移, 避免視圖跳動); 三指回到兩指者以留下之兩指重新開始
         onPointerUp(event) {
             if (isFromMouse(event)) return
             const ps = this.pointers()
+            const had = ps.size
             ps.delete(event.pointerId)
-            if (ps.size < 2) this._pinchDist = null
+            if (ps.size < 2) this._pinch = null
+            else if (ps.size === 2 && had > 2) this.startPinch()
+        },
+        //捏合開始: 記下兩指之距離與中點, 整個手勢之倍率與錨點皆由此算(兩指同處時距離為 0, 無從算倍率, 不啟動)
+        startPinch() {
+            const dist = this.pinchDist()
+            this._pinch = dist ? { dist, center: this.pinchCenter() } : null
+            this.$emit('canvas-pinch-start')
         },
         //進行中之非滑鼠指標(pointerId → client 座標); 非反應式, 只供手勢換算
         pointers() {

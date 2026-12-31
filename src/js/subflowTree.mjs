@@ -143,9 +143,20 @@ export function descendantIds(tree, ids) {
             queue.push(k.id)
         }
     }
-    const r = []
-    for (const id of tree.byId.keys()) {
-        if (hit.has(id)) r.push(id)
+    //依輸入順序排列: 只排子孫本身, 不走訪全部節點(逐節點查詢者之總量才不隨節點數平方成長)
+    const at = inputOrderOf(tree)
+    return [...hit].sort((a, b) => at.get(a) - at.get(b))
+}
+
+//樹 → (id → 節點之輸入順序): 每棵樹只建一次, 隨樹回收
+const inputOrders = new WeakMap()
+function inputOrderOf(tree) {
+    let m = inputOrders.get(tree)
+    if (!m) {
+        m = new IdMap()
+        let i = 0
+        for (const id of tree.byId.keys()) m.set(id, i++)
+        inputOrders.set(tree, m)
     }
-    return r
+    return m
 }

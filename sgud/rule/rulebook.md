@@ -9,10 +9,12 @@
 | 檔 | 內容 | 條號或節 |
 |---|---|---|
 | `rulebook.md`(本檔) | 總說明、體例、opt 解析、已知限制、破壞性變更紀錄 | §0 體例、§6 opt 解析(R6.x)、§8 已知限制、§9 破壞性變更紀錄;條號 R<n>.<m> 在 §<n> 所在之檔 |
-| `rulebook_interact.md` | 輸入通道、手勢生命週期、Popup 協調、設定表單、資料語彙 | §1 輸入通道、§2 手勢生命週期、§3 Popup 協調、§4 設定表單、§5 資料語彙(R1.x～R5.x) |
-| `rulebook_node.md` | 節點外觀與自訂區、子流程與連帶刪除、群組、元素 id 之比對 | §10 節點外觀、自訂區、資訊 popup 開關與視口動畫、§11 子流程、§12 群組、§13 元素 id 之比對(R10.x～R13.x) |
+| `rulebook_interact.md` | 輸入通道、手勢生命週期、Popup 協調、設定表單、資料語彙(含箭頭 marker 之 id) | §1 輸入通道、§2 手勢生命週期、§3 Popup 協調、§4 設定表單、§5 資料語彙(R1.x～R5.x) |
+| `rulebook_node.md` | 節點外觀與自訂區、縮放上下界、元素 id 之比對與以 id 為鍵之表 | §10 節點外觀、自訂區、資訊 popup 開關與視口動畫、§13 元素 id 之比對(R10.x、R13.x) |
+| `rulebook_subflow.md` | 子流程(`node.parent`)與連帶刪除、群組(`opt.groups`) | §11 子流程、§12 群組(R11.x、R12.x) |
 | `rulebook_route.md` | 繞線與圖層 | §14 繞線與圖層(R14.x) |
-| `rulebook_test.md` | 測試對應與執行 | §7 測試對應與執行 |
+| `rulebook_test.md` | 測試對應與執行:單元測試、e2e 落地映射、規格與測試之對應 | §7 測試對應與執行(§7.1～§7.3) |
+| `rulebook_test_env.md` | e2e 埠與前端服務起停及下殺(R-E2E-PORT-01)、啟動瀏覽器一律經 w-playwright(R-WPW-LAUNCH-01)、受管瀏覽器集中取得(R-WPW-INSTALL-01)、e2e 頁面不連 CDN(R-CDN-01) | §7.4、§7.5、§7.6、§7.7 |
 
 ## 0. 體例
 
@@ -63,6 +65,32 @@
   - `git grep -nE "clampZoom|lerpZoom|floorZoom|setViewport\(|viewport\.zoom = " -- src/components/WFlowVue.vue`:`viewport.zoom` 之賦值恰 2 處(`setViewport`、初始之 `opt.zoom`),皆經 `floorZoom`;使用者之縮放入口另經 `clampZoom`.
 - **測試**:`unit-data-fields`(D1 ~ D9:各讀法之值域與全部消費端、場景索引之極大座標)、`unit-data-fields-component`(F1 ~ F7:整圖之字串座標與數字座標逐步相同、寫回、告知、倍率之各入口)、`unit-gesture-commit` C3(寬高為反應式)、`unit-popup-policy` Q6(彈窗方向之非字串值);`unit-input-validation` V1(表單六站點)、V2(`parseWaypoints`)、V3(`edgeMarker` 線寬與箭頭大小)、V4(`nodeEdgeWidth` / `nodeBorderWidth` / `handlePlacementStyle`、NodeWrapper 之 CSS 外框、NodeFace 之 `stroke-width`)、V5(`panToNode`:`zoom` > 0、`duration` 0 ~ 2147483647、`Infinity` 不懸置、`opt` 讀取)、V6(`deleteElements`、`expandSubflow`)、V7(選單)、V8(`snapshotDeep`)、V9(元素與群組須為一般物件)、V10(字級、`zIndex`、草稿座標、取直長度);`unit-group-component` K2(`expandGroupsToLevel`).
 
+### R6.4 資料欄位之 `null` 與 `undefined` 同為未給(2026-12-31;契約 §18.1 第 3 項之延伸)
+
+- **規則**:節點、連線之資料欄位「是否有給」只由 `dataFields.isGiven` 判定(`null`、`undefined` 皆為未給 → 取 `opt` 之預設,與 opt 鍵同一規則);開關欄位取值只經 `dataFields.flagOf(v, 預設)`.不得寫 `v !== undefined ? v : 預設`(`null` 會被當成 `false`,且同一欄位在表單、線之樣式、拖曳成員之判定各得不同結果).
+- **站點全集**(以 `!== undefined`、`=== undefined`、`=== false`、`!== false` 掃描 `src/` 全部檔後逐一判定;2026-12-31):
+
+  | 站點 | 欄位 | 判定 |
+  |---|---|---|
+  | `NodeRenderer.isDraggable`、`isResizable` | `node.draggable`、`resizable` | 已改 `flagOf` |
+  | `WFlowVue.onNodeDragStart` 之 `canMove`(多選拖曳之成員) | `node.draggable` | 已改 `flagOf`(原 `!== false`,不看 `nodesDraggable`) |
+  | `edgeStyle.effectiveAnimated` | `conn.animated` | 已改 `flagOf` |
+  | `edgeStyle.computeConnStyle` | `conn.edgeDasharray` | 已改 `isGiven`(`''` 為實線,仍為有給) |
+  | `subflowScene.ownZ` | `node.style.zIndex`、`['z-index']` | 已改 `isGiven` |
+  | `node.connectable` | — | 不改:以 `=== false` 判定,`null` 即未給(可連),已符合 |
+  | `edgeMarker`(色、型別)、`EdgeWrapper.markerStraightInvalid`、`NodeWrapper` 之外圍角錨點、`settingsForm`、`nodeStyle` 之把手、`subflowTree`、`groupModel` | 各欄 | 不改:原已同時判 `null` |
+  | `NodeWrapper`、`EdgeWrapper` 之 ghost 寬高,`setViewport` 之參數,`onCanvasPinch`、`crossedThreshold` 等 | 不是資料欄位 | 不改:內部量或方法之參數 |
+
+- **盤點**:`git grep -nE "[!=]== undefined" -- src/js src/components`(命中須屬上表之「不改」或 `isGiven` 本身);`git grep -nE "isGiven\(|flagOf\(" -- src`
+- **測試**:`unit-null-fields` U1、U2.
+
+### R6.5 顯示文字之數字一律以其文字顯示(2026-12-31)
+
+- **規則**:`node.name`、`conn.name`、`description`、`group.name` 之顯示與「有無內容」之判定一律經 `dataFields.textOf`(數字 → `String`,故 `0` 顯示 `0`;其餘空值為 `''`,不顯示),模板不得以 `v-if="conn.name"` 直接判原值(`0` 為假).群組名稱只收字串與數字,其餘型別為 `''`(原規則).
+- **站點全集**:`NodeWrapper`、`EdgeWrapper` 之 computed `nameText`、`descriptionText`(標籤、資訊 popup、popup 有無內容);`groupModel.buildGroupModel` 之 `name`(頁籤、收合框).節點本體與框頭以 `{{ node.name }}` 直接輸出,`0` 原已顯示;設定表單經 `settingsForm.effectiveField`,`0` 原已顯示.
+- **盤點**:`git grep -nE "\.(name|description)\b" -- src/components src/js/groupModel.mjs`(條件判斷者須為 `nameText`／`descriptionText`)
+- **測試**:`unit-null-fields` U3;`unit-group-model` M1.
+
 ### R6.3 內部嚴格判定之站點表(只對「輸入未經 R6.1 / R6.2 檢測之內部量」保留;逐站理由)
 
 規則:內部量(DOM 量得之尺寸、已檢測之 opt 值再傳入之內部純函式、識別字、幾何運算之中間值)之 `typeof x === 'number' && isFinite(x)` 為**型別防線**,不是對使用端輸入之檢測——不接受數字字串(字串不是量測值)、無效即退為預設或略過該項(fail-closed,不拋錯);凡使用端可傳入之數值,依 R6.2.
@@ -79,6 +107,8 @@
 | `elementId.mjs`:`idKey`、`mapKey` | 元素 id | id 是識別字不是數量:有限數值轉字串為鍵,`NaN` / `Infinity` 為無效 id;不得用 `isenum`(`'0x10'` 等字串為合法 id) |
 | `subflowScene.mjs`:層數、裁切界、`shift` 之 `Number(…)` / `isFinite` | 場景建構之內部量(深度、常數) | 無效者略過該項(不加寬),不影響繪製結果;`ownZNumber` 已經 `isenum`.`curvature` 與節點位置原在此自行判定(`Number(c.curvature)`、`num()`,字串座標讀為 0),2026-12-27 改經 `dataFields`(R6.2) |
 | `WFlowVue.vue`:`onCanvasPinch` 之 `scale`、`Number(maxZoom)` / `Number(duration)` / `Number(k)` | 觸控手勢量測之縮放比、`isenum` / `iseint` 已檢測之值 | 前者為量測之防線;後三者為檢測後之轉換(檢測過之值即所用之值) |
+| `dataFields.mjs`:`textOf` 之 `typeof v === 'number'`、`limitCoord` 之 `Number.isNaN` | 顯示文字欄位;路徑計算之座標(已檢測者之運算結果) | 前者只決定是否轉為文字,不作運算(R6.5);後者為輸出恆為有限數之防線(R14.8) |
+| `stepRouting.mjs`:`calculateStepPoints` 結果之 `isFinite` | 內部之點列 | 比例溢位者走後備路徑(R14.8) |
 | `viewport.mjs`:`clampZoom` 之 `current > 0`、`lerpZoom` 之 `z > 0`、`floorZoom` 之比較 | 視口之當前倍率、內插之中間值、將寫入視口之倍率(已檢測或 `setViewport` 之呼叫端自負) | 內部量;保證倍率恆為正(R6.2〈倍率恆為正〉) |
 | `BackgroundLayer.vue`:`hasPattern` 之 `scaledGap > 0` | 已檢測之格距 × 倍率 | 格距 0 為合法之「不畫圖樣」,以此避免偏移之 0 除 |
 | `settingsForm.mjs`:`parseNumberInput` 之 `Number(val)`、色碼 `isFinite` | 已經 `isenum` 之輸入、色碼剖析之中間值 | 轉換在檢測之後;色碼為內部剖析 |
@@ -98,7 +128,10 @@
 | 長譯文使 popup 變寬或換行:欄位標籤為 label 之文字、群標題以 ellipsis 截斷、選項文字決定下拉寬 | 文字長度屬宿主責任;README 已註明 |
 | `zoomOnScroll: false` 時滾輪仍被 `@wheel.prevent` 吃掉(既不縮放也不捲頁) | 既有行為,未經裁示前不改 |
 | 圖台根為固定 px(`opt.width` / `opt.height`,預設 800×600),無 ResizeObserver | 宿主負責給尺寸;窄螢幕宿主須自行餵寬高 |
-| 捏合只縮放、不同時平移 | 契約 §8 |
+| 捏合只縮放、不同時平移:兩指整體移動時畫面不跟隨;錨點為開始時之兩指中點 | 契約 §8;R2.3 |
+| 座標之絕對值超過 1e30 者,連線路徑與裁切以 1e30 計,與節點之位置(CSS `transform`,不在此限)錯開 | R14.8;瀏覽器以單精度存路徑座標,超過者無法表示 |
+| 展開之框彼此重疊者,裁切之元素數隨重疊之對數增加;路徑字串之長度隨框數平方成長(200 個不重疊之框合計約 450 萬字元,改前約 660 萬) | R14.6〈元素數之上界〉:較高之框須保留矩形,該組不能與他組合併;每層之路徑須含全部較低層之洞.減少同時展開之框數即可 |
+| 同一頁載入兩份 Vue 執行階段者,箭頭 marker、裁切、背景圖樣之 DOM id 可能同號 | R5.5;`_uid` 於同一份執行階段內唯一 |
 | 子流程:拖曳框內子節點時框身與外部連線端點不即時重排(放開後更新) | 契約 §14.9 第 1 項;審計 §7(A 輪不修) |
 | 子流程:外部連線不繞開展開之框(曲線、直線、step 皆不避障),框身蓋住其下之連線段 | 2026-12-10 C 輪已做(R14):step / smoothstep 避障,其餘上移不被框身遮住;本列保留為沿革 |
 | 群組外框包含同層之展開框(設計事實) | 契約 §15.11 第 1 項;B 輪記錄,不修 |
@@ -122,6 +155,7 @@
 
 | 首次進版之 commit(日期) | 變更 | 遷移 |
 |---|---|---|
+| 晚於 1.1.109 之版本(2026-12-31 實作) | ①刪除時資料無法以 JSON 複製(循環參照、BigInt)者整次不刪:公開方法仍以同一訊息拒絕,但節點與連線留在原處、不發事件(原已自陣列移除而不發 `elements-deleted`);刪除鍵與設定表單改為 `console.error` 一次(原為未處理之拒絕)(R11.10).②節點拖曳、四角縮放、轉折點拖曳放開時與開始時相同者不寫回、不發 `update:nodes`、`conn-settings-update`(原照發並改寫 `points`、`position` 之寫法)(R2.5).③`node.draggable`、`node.resizable`、`conn.animated`、`conn.edgeDasharray` 給 `null` 者取 `opt` 之預設(原為 `false` 或無此樣式)(R6.4);多選拖曳之成員依 `opt.nodesDraggable`(原只看 `node.draggable`).④名稱、說明為數字者以其文字顯示(`0` 原不顯示;群組之數字名稱原為空白)(R6.5).⑤`zoomMin` 大於 `zoomMax` 時以 `zoomMax` 為下界並告知一次(原停在 `zoomMin`)(R10.6).⑥捏合以開始時之兩指計算:錨點為開始時之中點(原為當下之中點),超過上下限後折返時倍率跟隨兩指之總比(原自上下限起逐步折返)(R2.3).⑦箭頭 marker 之 DOM id 加圖層元件之區分(原同規格者全頁同 id)(R5.5).⑧同一 id 換入不同節點者重新量測(原沿用前者之尺寸)(R13.3).有效輸入之路徑、樣式、場景、裁切與改前相同(純函式對拍 835,543 筆 0 不同) | 無相容層.①先移除該欄位再刪;②須在每次放開時得知者改聽 `node-drag-stop`、`conn-waypoint-end`;③要關閉者明給 `false`;⑦以 `url(#vue-flow__mk-…)` 自行引用本套件之 marker 者改用自己之 marker;README〈Breaking changes〉 |
 | 1.1.106 之後之版本(2026-12-27 實作,契約 §18.3～§18.5、§4.1) | 資料欄位之單一讀法(R6.2):①`node.position` 之數字字串為數值(原以字串相接)、無效或缺漏為 0(原 `NaN` 或整圖拋錯),缺 `position` 之節點計入範圍、外框與繞線;拖曳與縮放寫回數值.②寬高為字串之節點縮放以量測值起算(原寫回 `NaN`、`'2005'`).③`conn.curvature` 無效(含 `null`、`''`)為 0.25(原 25px 之最小伸出、`NaN` 或以 `true` 為 1、`'0x10'` 為 16).④`node.fontSize`／`conn.fontSize` 無效取下一層(原 `14pxpx`).⑤`markerFromSize`／`markerToSize` 無效取 `defConn` 之值(原一律 10);設定表單顯示有效值.⑥`defOffset: 0` 為 0(原當成未給而為 24).⑦倍率恆為正:`zoomMin` 小於 1e-6 者(含 0)與 `panToNode` 之 `zoom` 小於 1e-6 者以 1e-6 計(原可為 0,其後視口 `NaN`).⑧`type` 為繼承之屬性名者以 `bezier` 繪製(原拋錯或不繪製).⑨格距 0 不輸出圖樣元素.⑩`opt.zoom`、`fitView`、`setViewport` 小於 1e-100 者以 1e-100 計.⑪非字串之邊型與彈窗方向(`['step']`、`['left']`)為 `bezier`、`right`;未知邊型之 class 為 `vue-flow__edge-bezier`,設定表單顯示 `bezier`;箭頭大小之表單值含 4～40 之夾限.⑫按放縮放把手而未移動者不改寬高、不發 `update:nodes`;縮放新增之寬高為反應式.⑬節點拖曳、縮放、轉折點拖曳期間宿主換入之節點換層或不存在者,放開時取消(契約 §5).有效數值輸入之輸出不變(新舊各函式 3000 次對拍 0 不同),⑥⑦⑨⑩ 除外 | 無相容層;要原 24 之出入段者不給 `defOffset` 或給 24;字級給數值或數字字串;README〈Breaking changes〉 |
 | 未提交(2026-12-13 實作,契約 §18;跨套件「輸入參數之檢測機制」) | opt 之讀取與數值輸入改經 wsemi `getOptReader` / `isenum` / `iseint`(R6.1、R6.2):①`opt` 須為一般物件、只讀自有屬性(陣列、函式、類別實例、自訂原型之物件讀為空);②原 `defined`(非 `undefined` 即採用)與 `truthy`(真值即採用)型之鍵改依型別與值域檢測,給了而無效即取預設(`nodesDraggable: 0` 不再關閉拖曳;`zoom: 'abc'`、`zoomMax: 0`、`width: -1` 取預設;`0` 不再被 `truthy` 型吞掉而落到預設,`zoomMin: 0`、框線寬 0、間距 0 為有效);數字鍵接受十進位數字字串並轉為數值(`zoom: '2'` 為 2),`'0x10'` 無效(原 `groupsLineWidth: '0x10'` 讀為 16);③`defConnCreatingEdgeDasharray: ''` 為實線(原被取為預設 `'5 5'`);④設定表單之數字欄與轉折點座標無效時忽略(原 `'0x10'` 套用為 16、`'Infinity'` 夾為上限),轉折點任一座標無效則整批無效(連線改自動路由;原其餘點照用);⑤`conn.edgeWidth` / `node.edgeWidth` / `markerFromSize` / `markerToSize` / `node.zIndex` 無效者落回下一層或預設(原 `''`、`false`、`[]`、`null` 讀為 0,`true` 為 1,`'0x10'` 為 16;SVG 形狀之外框寬亦同);⑥`panToNode` 之 `opt.zoom` 須 > 0、`opt.duration` 須為 0 ~ 2147483647(無效取目前 zoom 與 400 毫秒;原 `duration: null` 即刻移動,現動畫;`Infinity` 不再使動畫懸置);`expandGroupsToLevel('1')` 現為有效;`deleteElements` / `expandSubflow` 之 `opt` 與 `fitView` 之 `opt` 同規則;⑦`getFlowData()` 等遇循環參照或 BigInt 之錯誤訊息改為可讀之說明(不含資料);⑧資料鍵 `opt.nodes` / `opt.conns` / `opt.groups` 同 ① 只讀一般物件 opt 之自有屬性(`readDataKey`;類別實例或繼承之鍵讀為空、不畫);⑨`node.zIndex` / `node.style.zIndex` 非數字(`[10001]`、`'auto'`、`'0x10'`)之 CSS `z-index` 改寫 0(`hostNodeZ`;原交給 CSS,與子流程之層序計算不一致);⑩展開子流程內連線之轉折點收十進位數字字串(原被丟棄而自動路由);⑪預設箭頭型別 / 色(`defConnMarker*`)`''` 為合法值、不告知.有效輸入 605 例之新舊 `resolveOpt` 輸出僅 ③ 一項不同;既有標準圖(97 張)0 改變(以 e2e 比對與檔案雜湊核對) | 無相容層;依 README〈Breaking changes〉逐項:布林鍵給真正之 `true` / `false`、數字鍵給數字或十進位數字字串、要即刻移動者 `duration: 0`、要實線者 `defConnCreatingEdgeDasharray: ''`;開 `opt.debug: true` 可見每個被取預設之鍵 |
 | 未提交(2026-12-10 實作,Gitea #323 C 輪,主控裁示 B) | 連線之齒輪與轉折點不再受 `elementsSelectable` 約束(R13.2、契約 §17.9):旗標為 false 時齒輪顯示、可開設定 popup、發 `conn-settings-click`,轉折點可拖曳;選取仍不改.`EdgeWrapper` / `EdgeRenderer` 之內部 prop `interactive` 移除 | 要舊行為者設 `connsSettingsEnabled: false` 或 `locked: true`;README〈Breaking changes〉 |

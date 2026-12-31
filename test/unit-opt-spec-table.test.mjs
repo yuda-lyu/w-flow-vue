@@ -214,7 +214,8 @@ describe('T4 無效值之告知(debug 警告與 collectOptIssues 同一句)', ()
         expect(msgs).toEqual(['[w-flow-vue opt] ' + issues[0]])
         expect(issues[0]).toMatch(new RegExp(`^invalid opt\\.${e.optKey}: must be .+, using default `))
         //合格值: 不警告、不告知
-        const good = e.kind === 'enum' ? e.values[0] : (e.kind === 'num' ? e.min + 5 : GOOD[e.kind])
+        //zoomMin 另須不大於 zoomMax(預設 2), 否則告知兩者之關係(契約 §18.3; unit-zoom-range)
+        const good = e.kind === 'enum' ? e.values[0] : (e.kind === 'num' ? e.min + (e.optKey === 'zoomMin' ? 1 : 5) : GOOD[e.kind])
         const msgs2 = []
         getOptReader.resetWarned()
         e.read({ debug: true, funLog: (m) => msgs2.push(m), [e.optKey]: good })

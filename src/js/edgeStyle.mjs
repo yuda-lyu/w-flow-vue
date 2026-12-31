@@ -4,7 +4,7 @@
  */
 import { resolveLineStyle, resolveMarker, markerLength } from './edgeMarker.mjs'
 import { CONN_DEFAULTS } from './defaults.mjs'
-import { fontSizeOf } from './dataFields.mjs'
+import { fontSizeOf, flagOf, isGiven } from './dataFields.mjs'
 import { edgeTypeOf } from './edgePath.mjs'
 
 /** 有效邊型: conn.type → defConn.type → CONN_DEFAULTS.type, 再以 edgeTypeOf 正規化(繪製、類別、場景避障、設定表單皆取此) */
@@ -24,7 +24,8 @@ export function computeConnStyle(conn, defConn, selected) {
     const base = c.style ? { ...c.style } : {}
     base.stroke = line.color
     base.strokeWidth = selected ? line.width + 1 : line.width
-    const dash = c.edgeDasharray !== undefined ? c.edgeDasharray : d.edgeDasharray
+    //conn 明確給 ''(實線)者不落回 defConn
+    const dash = isGiven(c.edgeDasharray) ? c.edgeDasharray : d.edgeDasharray
     if (dash) base.strokeDasharray = dash
     return base
 }
@@ -41,11 +42,11 @@ export function computeLabelStyle(conn, defConn) {
     return s
 }
 
-/** animated: 邊未設定才繼承 defConn(明確 false 覆寫) */
+/** animated: 邊未設定(undefined / null)才繼承 defConn(明確 false 覆寫) */
 export function effectiveAnimated(conn, defConn) {
     const c = conn || {}
     const d = defConn || {}
-    return c.animated !== undefined ? !!c.animated : !!d.animated
+    return flagOf(c.animated, d.animated)
 }
 
 /**

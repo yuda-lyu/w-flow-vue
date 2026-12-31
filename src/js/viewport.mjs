@@ -158,9 +158,10 @@ export function floorZoom(zoom) {
 /**
  * 縮放夾限: 上界 zoomMax; 下界取 zoomMin(不低於 ZOOM_FLOOR, 故恆為正)與當前值之較小者
  * (fitView 可低於 zoomMin 與 ZOOM_FLOOR, 之後滾輪縮放不得跳回)。
+ * zoomMin 大於 zoomMax(兩者矛盾)者下界以 zoomMax 計: 結果恆不大於 zoomMax。
  */
 export function clampZoom(zoom, zoomMin, zoomMax, current) {
-    const floor = Math.max(zoomMin, Math.min(ZOOM_FLOOR, zoomMax))
+    const floor = Math.max(Math.min(zoomMin, zoomMax), Math.min(ZOOM_FLOOR, zoomMax))
     const lower = current > 0 ? Math.min(floor, current) : floor
     return Math.max(lower, Math.min(zoomMax, zoom))
 }

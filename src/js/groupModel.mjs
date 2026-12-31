@@ -8,7 +8,7 @@
  */
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { bboxOf, growRect } from './rect.mjs'
-import { fontSizeOf } from './dataFields.mjs'
+import { fontSizeOf, textOf } from './dataFields.mjs'
 import { IdMap, IdSet, isElementId, sameId, indexOfId } from './elementId.mjs'
 
 /** 版面常數(契約 §15.4) */
@@ -210,7 +210,7 @@ export function buildGroupModel(groups, nodes, levelOf) {
         const ks = kids.get(gid).filter(c => level.has(c))
         const leaves = [...direct.get(gid)]
         const g = cand.get(gid)
-        const e = { id: gid, group: g, name: typeof g.name === 'string' ? g.name : '', parent: parent.get(gid), depth, level: level.get(gid), direct: direct.get(gid), kids: ks, leaves }
+        const e = { id: gid, group: g, name: (typeof g.name === 'string' || typeof g.name === 'number') ? textOf(g.name) : '', parent: parent.get(gid), depth, level: level.get(gid), direct: direct.get(gid), kids: ks, leaves }
         byId.set(gid, e)
         for (const c of ks) {
             const ce = visit(c, depth + 1)

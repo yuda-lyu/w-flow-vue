@@ -15,6 +15,9 @@
 
 import { edgeWidthOf, markerSizeOf } from './dataFields.mjs'
 
+//marker 元素 id 之開頭(規格之識別與 DOM id 共用)
+const MARKER_ID_PREFIX = 'vue-flow__mk-'
+
 export const MARKER_TYPES = ['', 'arrow', 'arrowclosed']
 export const MARKER_SIZE_DEFAULT = 10
 export const MARKER_SIZE_MIN = 4
@@ -88,13 +91,26 @@ export function resolveMarker(conn, defConn, end) {
 }
 
 /**
- * marker 元素 id(同規格同 id 供 defs 去重; 不同規格必不同 id)。
- * 各欄以單射編碼(非英數字元 → '_' + 十六進位碼), 欄間以 '-'(不會出現於編碼結果)分隔,
- * 故 'rgb(1, 23, 4)'+1.2 與 'rgb(12, 3, 4)'+12 之類的組合不會撞 id。
+ * 規格之識別(同規格同 id 供 defs 去重; 不同規格必不同 id); 為 spec.id 之值, DOM 元素之 id 另以 markerDomId 加圖台之區分。
+ * 各欄以單射編碼(非英數字元 → '_' + 十六進位碼 + '_'; 結尾之 '_' 標明碼之終點, 碼長不一者與其後之英數字才不相混),
+ * 欄間以 '-'(不會出現於編碼結果)分隔, 故 'rgb(1, 23, 4)'+1.2 與 'rgb(12, 3, 4)'+12 之類的組合不會撞 id。
  */
 export function markerId(spec) {
-    const enc = (v) => String(v).replace(/[^a-zA-Z0-9]/g, (ch) => '_' + ch.charCodeAt(0).toString(16))
-    return `vue-flow__mk-${enc(spec.type)}-${enc(spec.size)}-${enc(spec.fill)}-${enc(spec.stroke)}-${enc(spec.strokeWidth)}`
+    const enc = (v) => String(v).replace(/[^a-zA-Z0-9]/g, (ch) => '_' + ch.charCodeAt(0).toString(16) + '_')
+    return `${MARKER_ID_PREFIX}${enc(spec.type)}-${enc(spec.size)}-${enc(spec.fill)}-${enc(spec.stroke)}-${enc(spec.strokeWidth)}`
+}
+
+/**
+ * marker 元素之 DOM id: 規格之識別加圖層元件之區分(scope), 使同頁多個圖台、多個圖層不共用同一個 id。
+ * why: 引用 url(#id) 取整頁中第一個同 id 之元素, 該元素所在之圖台隱藏(display: none)時, 其他圖台之箭頭隨之消失。
+ * 定義(EdgeMarkerDefs)與引用(EdgeWrapper)兩端須給同一個 scope; 未給者(單獨使用該元件)即規格之識別本身
+ * @param {Object} spec resolveMarker 之結果
+ * @param {number|string} [scope]
+ * @returns {string}
+ */
+export function markerDomId(spec, scope) {
+    if (scope === undefined || scope === null || scope === '') return spec.id
+    return `${MARKER_ID_PREFIX}${scope}--${spec.id.slice(MARKER_ID_PREFIX.length)}`
 }
 
 /**
@@ -102,10 +118,10 @@ export function markerId(spec) {
  * 尖端 (11,6) 對齊路徑端點; markerUnits=userSpaceOnUse 使 size 為圖面 px(隨 viewport zoom 同比縮放, 與節點/線同;
  * 不隨線寬)。外框線寬以 viewBox 單位換算: 線寬 × 12 / size, 上限 2(留白之兩倍, 超出即會被裁切)。
  */
-export function markerDef(spec) {
+export function markerDef(spec, scope) {
     const closed = spec.type === 'arrowclosed'
     return {
-        id: spec.id,
+        id: markerDomId(spec, scope),
         viewBox: '0 0 12 12',
         markerWidth: spec.size,
         markerHeight: spec.size,
@@ -129,7 +145,7 @@ export function markerLength(spec) {
     return spec ? spec.size * 10 / 12 : 0
 }
 
-/** url(#id) 供 path 之 marker-start/marker-end; 無箭頭回 null */
-export function markerUrl(spec) {
-    return spec ? `url(#${spec.id})` : null
+/** url(#id) 供 path 之 marker-start/marker-end; 無箭頭回 null. scope 須與 markerDef 所給者相同 */
+export function markerUrl(spec, scope) {
+    return spec ? `url(#${markerDomId(spec, scope)})` : null
 }

@@ -266,6 +266,60 @@ describe('descendantIds', () => {
         expect(descendantIds(t, ['R', 'a'])).toEqual(['b', 'c', 'd'])
         expect(descendantIds(t, ['S', 'R'])).toEqual(['b', 'a', 'c', 'd', 'e'])
     })
+    test('次序為輸入順序(非走訪順序), 與逐節點沿上層鏈判定之結果相同: 隨機之樹(含環、懸空、同 id 之數字與字串)', () => {
+        let seed = 7
+        const r = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+        let some = 0
+        for (let round = 0; round < 60; round++) {
+            const n = 1 + Math.floor(r() * 30)
+            const list = Array.from({ length: n }, (_, i) => mk(i % 3 === 0 ? i : 'n' + i, r() < 0.3 ? 'OMIT' : (r() < 0.1 ? 'missing' : (i => (i % 3 === 0 ? (r() < 0.5 ? i : String(i)) : 'n' + i))(Math.floor(r() * n)))))
+            const tr = buildSubflowTree(list)
+            const ids = list.filter(() => r() < 0.3).map(x => x.id)
+            //獨立判定: 沿 tr 之有效上層往上, 遇 ids 內者即為其子孫(ids 自身不列)
+            const has = (id) => ids.some(x => String(x) === String(id))
+            const up = (id) => tr.parentOf.get(id)
+            const want = list.map(x => x.id).filter((id) => {
+                if (has(id)) return false
+                for (let p = up(id), k = 0; p !== undefined && p !== null && k <= n; p = up(p), k++) if (has(p)) return true
+                return false
+            })
+            some += want.length
+            expect(descendantIds(tr, ids).map(String)).toEqual(want.map(String))
+        }
+        expect(some).toBeGreaterThan(50) //前提: 確有子孫可比
+    })
+    test('逐節點查詢(收合群組之排版逐成員查): 查表與走訪之總筆數與節點數同階, 不隨節點數平方成長', () => {
+        const N = 1500
+        const list = [mk('root', 'OMIT')]
+        for (let i = 0; i < N; i++) list.push(mk('c' + i, i < 750 ? 'root' : 'OMIT'))
+        const tr = buildSubflowTree(list)
+        const reads = { n: 0 }
+        const counted = function*(it) {
+            for (const e of it) {
+                reads.n++
+                yield e
+            }
+        }
+        const spyMap = (m) => new Proxy(m, {
+            get(o, k) {
+                const v = o[k]
+                if (typeof v !== 'function') return v
+                return (...a) => {
+                    if (k === 'forEach') reads.n += o.size
+                    if (k === 'get' || k === 'has') reads.n++
+                    const out = v.apply(o, a)
+                    return k === 'keys' || k === 'values' || k === 'entries' || k === Symbol.iterator ? counted(out) : out
+                }
+            },
+        })
+        const watched = { ...tr }
+        for (const k of Object.keys(tr)) if (tr[k] instanceof Map) watched[k] = spyMap(tr[k])
+        let sum = 0
+        for (const x of list) sum += descendantIds(watched, [x.id]).length
+        expect(sum).toBe(750) //只有 root 有子孫
+        expect(reads.n).toBeGreaterThan(N) //前提: 計數器確有作用
+        expect(reads.n).toBeLessThan(N * 20) //逐次走訪全部節點者為 N² = 225 萬
+    })
     test('無子者/不存在/空/未給 → 空陣列', () => {
         expect(descendantIds(t, ['o'])).toEqual([])
         expect(descendantIds(t, ['d'])).toEqual([])

@@ -194,12 +194,12 @@ describe('EL-4 R-PW-WIRING: 啟動點送出之選項含守門(替身接住, 不�
         expect(r.routedAtProbe).toBe(true)
     })
 
-    test('一次啟動 cdn.routeBrowser 恰被呼叫 1 次(啟動出口不另自行掛路由; 其本身冪等, 重複掛不會自行顯現)', () => {
+    test('一次啟動掛路由恰 1 次(啟動出口不另自行掛路由; 其本身冪等, 重複掛不會自行顯現)', () => {
         expect(r.routeCalls).toBe(1)
     })
 })
 
-describe('EL-7 R-CDN-01 啟動後鉤子之失敗處置與漏接之失敗閉鎖(替身接住, 不啟動瀏覽器; 植入 cdn.routeBrowser 回 rejected Promise／cdn.isRouted 恆 false)', () => {
+describe('EL-7 R-CDN-01 啟動後鉤子之失敗處置與漏接之失敗閉鎖(替身接住, 不啟動瀏覽器; 植入替身瀏覽器掛路由時拋錯／cdn.isRouted 恆 false)', () => {
     let r
     let u
     beforeAll(() => {

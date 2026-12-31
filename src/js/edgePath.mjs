@@ -5,7 +5,15 @@
 import isenum from 'wsemi/src/isenum.mjs'
 import { calculateStepPoints, endAtTarget } from './stepRouting.mjs'
 import { sideNormal } from './anchorPolicy.mjs'
-import { connOffsetOf, curvatureOf } from './dataFields.mjs'
+import { connOffsetOf, curvatureOf, limitCoord } from './dataFields.mjs'
+
+//路徑所用之點: 座標夾在可計算之範圍(dataFields.COORD_LIMIT), 使路徑字串不含 Infinity 與 NaN; 一般座標原樣.
+//只用於計算: 不在 parseWaypoints 內夾, 宿主之轉折點不因繪製而改變
+const limitPoint = (p) => ({ x: limitCoord(p.x), y: limitCoord(p.y) })
+const pathWaypoints = (points) => {
+    const wps = parseWaypoints(points)
+    return wps ? wps.map(limitPoint) : null
+}
 
 /**
  * 轉折點嚴格解析(runtime domain parser, 全專案唯一實作): [[x,y],...] 或 [{x,y},...] → [{x,y},...];
@@ -43,7 +51,7 @@ function orthogonalizeThroughPoints(
     targetX, targetY, targetPosition,
     waypoints, offset
 ) {
-    const stub = connOffsetOf(offset)
+    const stub = limitCoord(connOffsetOf(offset))
     const pts = [{ x: sourceX, y: sourceY }]
     const push = (p) => {
         const last = pts[pts.length - 1]
@@ -202,7 +210,7 @@ function getControlOffset(distance, position) {
  */
 function straightOffset(len, position) {
     if (!isenum(len, { gt: 0 })) return null
-    const o = getControlOffset(Number(len), position)
+    const o = getControlOffset(limitCoord(Number(len)), position)
     return (o.x === 0 && o.y === 0) ? null : o
 }
 
@@ -238,6 +246,10 @@ function bezierGeometry({
     sourceStraight = 0,
     targetStraight = 0,
 }) {
+    sourceX = limitCoord(sourceX)
+    sourceY = limitCoord(sourceY)
+    targetX = limitCoord(targetX)
+    targetY = limitCoord(targetY)
     //箭頭段取直: 曲線端點(cs / ct)內縮至箭頭底邊, head / tail 為兩端之直線段(不取直時 cs / ct 即原端點, 兩段為空)
     const so = straightOffset(sourceStraight, sourcePosition)
     const to = straightOffset(targetStraight, targetPosition)
@@ -251,7 +263,7 @@ function bezierGeometry({
     }
 
     // Forced waypoints: smooth curve passing exactly through each point (Catmull-Rom → cubic)
-    const wps = parseWaypoints(points)
+    const wps = pathWaypoints(points)
     if (wps) {
         const pts = [cs, ...wps, ct]
         //兩端切線沿外向法線(方向契約), 中間點沿 Catmull-Rom
@@ -284,7 +296,7 @@ function bezierGeometry({
     }
 
     const dist = Math.sqrt(Math.pow(ct.x - cs.x, 2) + Math.pow(ct.y - cs.y, 2))
-    const offset = Math.max(dist * curvatureOf(curvature, BEZIER_CURVATURE), 25)
+    const offset = Math.max(limitCoord(dist * curvatureOf(curvature, BEZIER_CURVATURE)), 25)
 
     const s = getControlOffset(offset, sourcePosition)
     const t = getControlOffset(offset, targetPosition)
@@ -307,19 +319,24 @@ function bezierGeometry({
  * @returns {{ path: string, labelX: number, labelY: number }}
  */
 export function getStraightPath({ sourceX, sourceY, targetX, targetY, points }) {
+    const pts = straightPoints({ sourceX, sourceY, targetX, targetY, points })
     // Forced waypoints: polyline through each point
-    const wps = parseWaypoints(points)
-    if (wps) {
-        const pts = [{ x: sourceX, y: sourceY }, ...wps, { x: targetX, y: targetY }]
+    if (pts.length > 2) {
         const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x},${p.y}`).join(' ')
         const label = labelAtHalfLength(pts)
         return { path, labelX: label.x, labelY: label.y }
     }
 
-    const path = `M ${sourceX},${sourceY} L ${targetX},${targetY}`
-    const labelX = (sourceX + targetX) / 2
-    const labelY = (sourceY + targetY) / 2
+    const [s, t] = pts
+    const path = `M ${s.x},${s.y} L ${t.x},${t.y}`
+    const labelX = (s.x + t.x) / 2
+    const labelY = (s.y + t.y) / 2
     return { path, labelX, labelY }
+}
+
+//straight 之點列: 兩端與轉折點(getStraightPath 與 getPathPolyline 共用)
+function straightPoints({ sourceX, sourceY, targetX, targetY, points }) {
+    return [limitPoint({ x: sourceX, y: sourceY }), ...(pathWaypoints(points) || []), limitPoint({ x: targetX, y: targetY })]
 }
 
 /**
@@ -336,8 +353,13 @@ export function getStepPath(params) {
 /**
  * step / smoothstep 之正交點列(兩者共用): 有轉折點 → 經轉折點正交化; 否則 route(避障路徑, 含兩端; 契約 §17.4,
  * 由呼叫端確認其兩端與本端點相同才給)→ 否則預設路徑(calculateStepPoints). route 未給時與既有逐字相同.
+ * 恆至少兩點: 兩端皆逾座標上限而夾成同一點, 且出線段於此大小不可分辨者, 折點只剩一點, 補上迄點.
  */
-function orthogonalPoints({
+function orthogonalPoints(params) {
+    const pts = orthogonalRoute(params)
+    return pts.length < 2 ? [pts[0], { ...pts[0] }] : pts
+}
+function orthogonalRoute({
     sourceX, sourceY, sourcePosition = 'bottom',
     targetX, targetY, targetPosition = 'top',
     offset,
@@ -346,9 +368,9 @@ function orthogonalPoints({
     route,
 }) {
     // Forced waypoints bypass automatic routing (anchors still honored at both ends)
-    const wps = parseWaypoints(points)
-    if (wps) return orthogonalizeThroughPoints(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, wps, offset)
-    if (Array.isArray(route) && route.length >= 2) return route
+    const wps = pathWaypoints(points)
+    if (wps) return orthogonalizeThroughPoints(limitCoord(sourceX), limitCoord(sourceY), sourcePosition, limitCoord(targetX), limitCoord(targetY), targetPosition, wps, offset)
+    if (Array.isArray(route) && route.length >= 2) return route.map(limitPoint)
     return calculateStepPoints(
         sourceX, sourceY, sourcePosition,
         targetX, targetY, targetPosition,
@@ -367,10 +389,7 @@ function orthogonalPoints({
 export function getPathPolyline(type, params, samples = 16) {
     if (type === 'step') return orthogonalPoints(params)
     if (type === 'smoothstep') return roundedPolyline(orthogonalPoints(params), params.borderRadius === undefined ? SMOOTHSTEP_RADIUS : params.borderRadius)
-    if (type === 'straight') {
-        const wps = parseWaypoints(params.points)
-        return [{ x: params.sourceX, y: params.sourceY }, ...(wps || []), { x: params.targetX, y: params.targetY }]
-    }
+    if (type === 'straight') return straightPoints(params)
     const g = bezierGeometry(params)
     const out = [{ x: g.start.x, y: g.start.y }]
     let cur = g.start

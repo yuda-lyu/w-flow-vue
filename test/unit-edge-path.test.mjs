@@ -52,6 +52,12 @@ describe('edge-path', () => {
             expect(result.labelX).toBe(200)
             expect(result.labelY).toBe(150)
         })
+        //以中點之算式(兩端相加除以 2)計, 不經折線之半長內插: 兩者於小數座標差末位
+        test.each([[-6, 2.1, -1.95], [-6, 15.4, 4.7], [-6, 11.9, 2.95]])('label is exactly the midpoint (%s, %s)', (s, t, mid) => {
+            const x = getStraightPath({ sourceX: s, sourceY: 0, targetX: t, targetY: 0 })
+            const y = getStraightPath({ sourceX: 0, sourceY: s, targetX: 0, targetY: t })
+            expect([x.labelX, y.labelY]).toEqual([mid, mid])
+        })
     })
 
     describe('getStepPath', () => {

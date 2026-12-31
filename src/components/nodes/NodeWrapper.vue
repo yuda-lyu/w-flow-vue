@@ -62,9 +62,9 @@
              why: v-if slot轉發使本元件$stable=false, 上游每次re-render都強制全部wrapper重渲染(實測10/10 vs 0/10) -->
         <SlotOutlet v-if="popupSlotFn" :render="popupSlotFn" :scope="{ node: hostNode }" />
         <slot v-else name="node-popup" :node="hostNode">
-          <div v-if="node.name || node.description" style="min-width:120px">
-            <div v-if="node.name" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ node.name }}</div>
-            <div v-if="node.description" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ node.description }}</div>
+          <div v-if="nameText || descriptionText" style="min-width:120px">
+            <div v-if="nameText" :style="{ fontSize: inforPopupTitleTextFontSize, color: inforPopupTitleTextColor, fontWeight: 500 }">{{ nameText }}</div>
+            <div v-if="descriptionText" :style="{ fontSize: inforPopupDescriptionTextFontSize, color: inforPopupDescriptionTextColor, marginTop: '4px' }">{{ descriptionText }}</div>
           </div>
         </slot>
       </template>
@@ -151,7 +151,7 @@ import SlotOutlet from '../ui/SlotOutlet.vue'
 import WPopup from 'w-component-vue/src/components/WPopup.vue'
 import { classifyHit, isAffordanceHit } from '../../js/hitTest.mjs'
 import { resolveNodeSize, computeResize } from '../../js/geometry.mjs'
-import { nodePosition, pxSize, fontSizeOf } from '../../js/dataFields.mjs'
+import { nodePosition, pxSize, fontSizeOf, textOf } from '../../js/dataFields.mjs'
 import elementPopups from '../mixins/elementPopups.mjs'
 import { GEAR_PATH } from '../../js/icons.mjs'
 import { startDocumentGesture, crossedThreshold, gestureBlockedReason, preventNativeDefault } from '../../js/domGesture.mjs'
@@ -161,6 +161,9 @@ import { FIELD_ISSUES } from '../../js/resolveOpt.mjs'
 import { NODE_OUTER_REGIONS as OUTER_REGIONS } from '../../js/defaults.mjs'
 import { gearTakesCorner, expandButtonShift, subflowHeadInsets, subflowPalette, SUBFLOW_LAYOUT, CORNER_BUTTON, hostNodeZ } from '../../js/subflowScene.mjs'
 import { isNodeCorner } from '../../js/popupPolicy.mjs'
+
+//縮放手勢所改之幾何(與開始時全同即沒有縮放)
+const RESIZE_KEYS = ['x', 'y', 'width', 'height']
 
 export default {
     name: 'NodeWrapper',
@@ -243,6 +246,13 @@ export default {
         //交給宿主之節點物件(事件 payload、slot、設定表單): 場景副本(框、框內之節點)換回宿主原物件(§14.4)
         hostNode() {
             return (this.subflow && this.subflow.host) || this.node
+        },
+        //資訊 popup 之文字(dataFields.textOf: 數字以其文字顯示, 0 不當作空白)
+        nameText() {
+            return textOf(this.node.name)
+        },
+        descriptionText() {
+            return textOf(this.node.description)
         },
         //展開之框(無則 null)
         frame() {
@@ -467,8 +477,14 @@ export default {
         cancelLocalGestures() {
             //含尚未跨門檻之 pointer 閘門(觸控按住但還沒動, 此刻上鎖/銷毀不應再啟動手勢)
             this.disposePointerArm()
-            this.endMouseGesture(false)
-            this.endResizeGesture(false)
+            this.endMouseGesture()
+            this.endResizeGesture(true)
+        },
+        //宿主以同一 id 換入另一節點時由 WFlowVue 呼叫: 前一節點之量測不作數, 重新回報(展開之框只清快取, 收合後量得者才回報得出去)
+        remeasure() {
+            this.cachedW = null
+            this.cachedH = null
+            this.reportDimensions()
         },
         reportDimensions() {
             if (!this.$el) return
@@ -481,24 +497,21 @@ export default {
             this.cachedH = h
             this.$emit('dimensions', { nodeId: this.node.id, width: w, height: h })
         },
-        //收掉本次mousedown手勢之document監聽與暫存態; restorePopup=false供beforeDestroy使用(元件將銷毀不需再排程還原)
-        endMouseGesture(restorePopup = true) {
+        //收掉本次mousedown手勢之document監聽與暫存態(任何結束方式皆還原資訊 popup, 見 elementPopups.releaseInfoPopup)
+        endMouseGesture() {
             const g = this._mouseGesture
             if (!g) return
             this._mouseGesture = null
             this._mouseDownPos = null
             g.dispose()
-            if (restorePopup && !this.infoPopupEditable) {
-                setTimeout(() => {
-                    this.infoPopupEditable = true
-                }, 0)
-            }
+            this.releaseInfoPopup()
         },
         //收掉本次resize手勢之document監聽與插入document.head之全域游標樣式;
+        //cancelled: 非正常路徑(銷毀、上鎖、場景改變、pointercancel、被新手勢取代)收尾, 另發 node-resize-cancel;
         //回傳是否確實收到一個進行中之手勢(供onMouseUp判斷該不該再發node-resize-end)
         //why: 全域樣式為`* { cursor: X !important; }`, 若因元件銷毀或視窗外放開而未移除,
         //     整頁每個元素都會卡在該游標直到重新整理(已於jsdom確定性重現: 銷毀後樣式仍留在head)
-        endResizeGesture(restorePopup = true) {
+        endResizeGesture(cancelled = false) {
             const g = this._resizeGesture
             if (!g) return false
             this._resizeGesture = null
@@ -507,15 +520,9 @@ export default {
             //快取與實際相等即不回報, 量測值會停在舊值
             this.cachedW = null
             this.cachedH = null
-            if (restorePopup) {
-                setTimeout(() => {
-                    this.infoPopupEditable = true
-                }, 0)
-            }
-            else {
-                //非正常路徑(銷毀/被新手勢取代)收尾: 通知 WFlowVue 清 activeGesture 與 ghost, 不提交尺寸
-                this.$emit('node-resize-cancel', { nodeId: this.node.id })
-            }
+            this.releaseInfoPopup()
+            //通知 WFlowVue 清 activeGesture 與 ghost, 不提交尺寸
+            if (cancelled) this.$emit('node-resize-cancel', { nodeId: this.node.id })
             return true
         },
         //pointer 通道(觸控/觸控筆): 跨門檻才以按下當下之事件走與滑鼠完全相同的 onMouseDown(見 mixins/pointerGesture)
@@ -581,7 +588,7 @@ export default {
                     if (crossed) return
                     if (crossedThreshold(startX, startY, e.clientX, e.clientY)) {
                         crossed = true
-                        this.infoPopupEditable = false
+                        this.holdInfoPopup()
                         //拖曳延後至跨越位移門檻才啟動
                         //why: 若於mousedown即emit drag-start, 無位移之純點擊於mouseup仍會走endDrag→回寫座標→emit update:nodes,
                         //     宿主收到未變更之全量節點而誤判有未儲存變更
@@ -678,14 +685,15 @@ export default {
             //啟動守衛(domGesture.gestureBlockedReason): 複選模式 / 進行中手勢不啟動(主鍵判準在 NodeBody 之 DOM 入口); 守衛先於任何 emit/preventDefault/樣式建立
             if (gestureBlockedReason({ multiSelectActive: this.getMultiSelectActive(), activeGesture: this.getActiveGesture() })) return
             //新手勢開始前先收掉上一次殘留者(視窗外放開未送達 mouseup 時), 避免監聽器與全域游標樣式疊加
-            this.endResizeGesture(false)
+            this.endResizeGesture(true)
             //縮放=元素專屬操作: 該節點成為唯一active(elementsSelectable守衛在WFlowVue.onNodeActivate)
             this.$emit('node-activate', { node: this.hostNode, event })
             //手勢生命週期上報(WFlowVue 據此設 activeGesture / 關閉全部 popup / 標記擁有者)
             this.$emit('resize-start', { node: this.hostNode, event, el: this.$el })
             this.infoPopupShow = false
+            //已開之 popup 須先收到關閉才停用開關, 故延一個 tick; 其間手勢已結束(同一輪內上鎖等)者不得再停用
             this.$nextTick(() => {
-                this.infoPopupEditable = false
+                if (this._resizeGesture) this.holdInfoPopup()
             })
             preventNativeDefault(event)
 
@@ -713,19 +721,21 @@ export default {
             this._resizeGesture = startDocumentGesture({
                 cursor: cursorMap[edge] || 'default',
                 onMove: (e) => {
-                    if (last === null && e.clientX === startX && e.clientY === startY) return
-                    last = computeResize(edge, start, { dx: (e.clientX - startX) / zoom, dy: (e.clientY - startY) / zoom }, { snap, minSize: snap || 10 })
+                    const still = e.clientX === startX && e.clientY === startY
+                    if (last === null && still) return
+                    //指標回到按下處即回到開始時之幾何(寬高含小數者不因取整而算作有改動); 有格線者照常吸附(與拖曳相同)
+                    last = still && !snap ? { ...start } : computeResize(edge, start, { dx: (e.clientX - startX) / zoom, dy: (e.clientY - startY) / zoom }, { snap, minSize: snap || 10 })
                     this.$emit('node-resize', { nodeId: this.node.id, ...last })
                 },
                 onEnd: (reason) => {
                     //pointercancel(手勢被系統中斷)不提交尺寸: 使用者沒有放開過, 與上鎖/銷毀同走取消路徑
                     if (reason === 'cancel') {
-                        this.endResizeGesture(false)
+                        this.endResizeGesture(true)
                         return
                     }
                     if (!this.endResizeGesture()) return
-                    //沒有移動過即沒有縮放: 不改寬高與位置, 不發 update:nodes(寬高為未給、0、'50%' 等者維持原樣)
-                    if (last === null) {
+                    //沒有移動過, 或移動後回到開始時之寬高與位置, 即沒有縮放: 不改寬高與位置, 不發 update:nodes(寬高為未給、0、'50%' 等者維持原樣)
+                    if (last === null || RESIZE_KEYS.every(k => last[k] === start[k])) {
                         this.$emit('node-resize-cancel', { nodeId: this.node.id })
                         return
                     }

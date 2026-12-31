@@ -3,7 +3,7 @@
  *
  * C1 手勢未放開期間宿主換入之節點與開始時不在同一層(有效之 parent 改變、所在之框不再展開, 或該節點已不存在)者:
  *    放開時一律取消——不寫回位置與寬高、不發 update:nodes 與 node-drag-stop、預覽還原; 同一層者照常寫回
- * C2 按下縮放把手而指標未移動即放開者視為沒有縮放: 不改寬高與位置、不發 update:nodes
+ * C2 按下縮放把手而指標未移動即放開者, 或移動後回到開始處放開者, 視為沒有縮放: 不改寬高與位置、不發 update:nodes
  * C3 縮放寫回之 width、height 原無此鍵者為反應式之欄: 宿主以其計算之值隨之更新
  * C4 拖曳轉折點期間其連線換層(兩端之節點之層與開始時不同, 或連線已不存在)者: 放開時取消, 不寫回 points(與 C1 同因)
  */
@@ -205,14 +205,16 @@ describe('C2 按下縮放把手而指標未移動即放開', () => {
             w.destroy()
         })
     }
-    test('移動後回到起點放開者為縮放: 照常寫回', async () => {
+    test('移動後回到起點放開者: 與開始時相同, 不寫回(寬高維持宿主原給之寫法), 預覽還原', async () => {
         const w = await start('50%')
+        const before = JSON.stringify(w.vm.opt.nodes[0])
         await move(w, 30, 30)
+        expect(w.vm.dragPositions.a || w.vm.nodeInternals.get('a')).toBeTruthy() //前提: 預覽已生效
         await move(w, 10, 10)
         await release(w, 10, 10)
-        const n = w.vm.opt.nodes[0]
-        expect([n.width, n.height, n.position]).toStrictEqual([77, 33, { x: 30, y: 40 }])
-        expect(w.emitted('update:nodes').length).toBe(1)
+        expect(JSON.stringify(w.vm.opt.nodes[0])).toBe(before)
+        expect(w.emitted('update:nodes')).toBe(undefined)
+        expect([w.vm.activeGesture, w.vm.dragPositions.a]).toStrictEqual([null, null])
         w.destroy()
     })
     test('只有一軸移動者為縮放', async () => {

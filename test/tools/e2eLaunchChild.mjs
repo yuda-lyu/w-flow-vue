@@ -2,12 +2,12 @@
 //用法: node test/tools/e2eLaunchChild.mjs <fake|real|hookfail|unrouted>
 //  fake:     以 wpw.setBrowserTypeForTest 之替身接住啟動(不啟動任何瀏覽器), 回報替身收到之「合併後」選項
 //  real:     替身只記錄選項, 再以 next() 走真路徑啟動 headless shell(經 w-playwright), 取版本後關閉
-//  hookfail: 同 fake, 但植入「cdn.routeBrowser 回 rejected Promise」, 回報啟動出口之拒絕形態(code、替身瀏覽器是否被關閉、原錯誤是否印出)
+//  hookfail: 同 fake, 但替身瀏覽器之 contexts() 拋錯(使共用庫於鉤子內掛路由時失敗), 回報啟動出口之拒絕形態(code、替身瀏覽器是否被關閉、原錯誤是否印出)
 //  unrouted: 同 fake, 但植入「cdn.isRouted 恆回 false」(模擬鉤子未註冊或被還原之漏接), 回報啟動出口之失敗閉鎖(拒絕、替身瀏覽器是否被關閉)
 //輸出最後一行為 `RESULT:<json>`。為何用子行程: 沿用 e2ePortsChild 之作法——啟動點與替身取自同一份真實 node 載入之 w-playwright(jest 有自己的模組登錄表且為 jsdom 環境, 替身未必與啟動點共用同一份模組), 真路徑也在乾淨之 node 行程中跑。
 //
-//路由接線之回報(排程第 651 項: 路由由 e2eCdn.mjs 載入時註冊之 wpw.onBrowserCreated 鉤子掛上, 啟動出口不自行掛):
-//  routeCalls:      cdn.routeBrowser 於本行程被呼叫之次數(以 spy 包住; 一次啟動須恰 1 次——啟動出口若又自行掛路由會變 2 次)
+//路由接線之回報(路由由 e2eCdn.mjs 載入時之 cdn.install 所註冊之 wpw.onBrowserCreated 鉤子掛上, 啟動出口不自行掛):
+//  routeCalls:      本行程掛路由之呼叫次數(共用庫之 cdn.stats().routed.calls, 含重複掛與失敗者; 一次啟動須恰 1 次——啟動出口若又自行掛路由會變 2 次)
 //  routedAtProbe:   本檔於 e2eCdn 之鉤子「之後」註冊之探針鉤子所見之 cdn.isRouted(target)——鉤子串行依註冊順序執行, 為 true 即證明路由於啟動後鉤子階段(wpw.launchChromium 回傳前)已掛上,
 //                   不是啟動出口於回傳後才補掛
 import wpw from 'w-playwright'
@@ -25,7 +25,10 @@ function makeFakeBrowser() {
             closeCalls++
         },
         version: () => 'fake',
-        contexts: () => [],
+        contexts: () => {
+            if (mode === 'hookfail') throw new Error('route failed(測試植入)')
+            return []
+        },
         async newContext() {
             return {}
         },
@@ -45,16 +48,6 @@ function snapshot(opt) {
         executablePathUndefined: opt.executablePath === undefined,
         hasIgnoreAll: Object.prototype.hasOwnProperty.call(opt, 'ignoreAllDefaultArgs'),
     }
-}
-
-//spy: 計 cdn.routeBrowser 之呼叫次數(e2eCdn 之鉤子處理器以屬性查找呼叫, 故包住有效); hookfail 時植入失敗
-//失敗之形態與真 routeBrowser 相同(async 函數: 回 rejected Promise, 不同步拋錯), 使「處理器未回傳該 Promise 即成為未處理之 rejection、啟動不失敗」之缺陷會被抓到
-let routeCalls = 0
-const routeBrowserOrig = cdn.routeBrowser
-cdn.routeBrowser = (...a) => {
-    routeCalls++
-    if (mode === 'hookfail') return Promise.reject(new Error('route failed(測試植入)'))
-    return routeBrowserOrig.apply(cdn, a)
 }
 
 //unrouted: 令啟動出口之 cdn.isRouted 斷言必敗(其以屬性查找呼叫, 故覆寫有效)
@@ -114,7 +107,7 @@ const info = wpw.getPlaywrightInfo()
 out.calls = seen.length
 out.tableMatch = info.tableMatch
 out.coreVersion = info.coreVersion
-out.routeCalls = routeCalls
+out.routeCalls = cdn.stats().routed.calls
 out.routedAtProbe = routedAtProbe
 out.closeCalls = closeCalls
 out.logs = logs

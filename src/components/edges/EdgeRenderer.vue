@@ -1,6 +1,6 @@
 <template>
   <svg class="vue-flow__edges" :style="layerStyle">
-    <EdgeMarkerDefs :conns="conns" :def-conn="defConn" />
+    <EdgeMarkerDefs :conns="conns" :def-conn="defConn" :marker-scope="markerScope" />
     <!-- 框頭與四角鈕在同層連線之上(§17.6 第 3 項): 第 k ≥ 1 層挖去圖層 ≤ k 之框之框頭與圓鈕(連線不畫、不可命中);
          一組一個 clipPath(evenodd 之大矩形挖洞 + 保留之框之圓角矩形, 子元素取聯集), 以 clip-path 串接取交集; 無洞(含無階層)時不渲染任何元素 -->
     <clipPath
@@ -43,6 +43,7 @@
       :settings-trigger="settingsTrigger"
       :settings-excludes="settingsExcludes"
       :form-texts="formTexts"
+      :marker-scope="markerScope"
       @conn-click="$emit('conn-click', $event)"
       @conn-double-click="$emit('conn-double-click', $event)"
       @conn-context-menu="$emit('conn-context-menu', $event)"
@@ -107,6 +108,10 @@ export default {
     computed: {
         clipList() {
             return this.clipGroups || []
+        },
+        //箭頭 marker 之 id 範圍: 與 clipId 同以實例之 uid 區分。url(#id) 取整頁第一個同名者, 不區分時第一個圖台隱藏(display: none), 其他圖台之箭頭即隨之消失
+        markerScope() {
+            return this._uid
         },
         //根元素固定為 svg(各圖層同一結構), 只以 z-index 疊於其框之上、框內節點之下; 有裁切時另以 clip-path 指向首個 clipPath
         layerStyle() {

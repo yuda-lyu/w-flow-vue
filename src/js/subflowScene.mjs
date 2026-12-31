@@ -11,7 +11,7 @@ import isenum from 'wsemi/src/isenum.mjs'
 import { bboxOf, rectContains } from './rect.mjs'
 import { IdMap, IdSet, sameId, idKey } from './elementId.mjs'
 import { NODE_CORNERS } from './defaults.mjs'
-import { curvatureOf, nodePosition, pxSize } from './dataFields.mjs'
+import { curvatureOf, nodePosition, pxSize, limitCoord, COORD_LIMIT, isGiven } from './dataFields.mjs'
 
 /**
  * 框內留白(單行框頭高 32 另留 30 再排子節點; 標題每多一行, 框頭與上留白各加 headLineHeight)、框之最小寬、
@@ -121,14 +121,16 @@ export function frameCtlKey(id) {
 }
 
 /**
- * clip-path 之大矩形之半寬: 場景之範圍(座標之絕對值之最大者)之兩倍, 不小於 minBound
+ * clip-path 之大矩形之半寬: 場景之範圍(座標之絕對值之最大者)之兩倍, 不小於 minBound; 範圍以 COORD_LIMIT 為限(恆為有限數)
  * @param {number} extent
  * @returns {number}
  */
 export function clipBoundOf(extent) {
-    const e = Math.abs(Number(extent))
-    return Math.max(FRAME_CLIP.minBound, isFinite(e) ? 2 * e : 0)
+    return Math.max(FRAME_CLIP.minBound, 2 * limitCoord(Math.abs(Number(extent))))
 }
+
+//框之矩形(裁切用): 座標與寬高夾在可計算之範圍(dataFields.COORD_LIMIT), 使裁切之路徑不含 Infinity; 一般座標原樣
+const frameRect = (f) => ({ x: limitCoord(f.x), y: limitCoord(f.y), w: limitCoord(f.width), h: limitCoord(f.height) })
 
 /**
  * 框之框頭與四角鈕所占之範圍(洞; 畫面座標): 框頭為外框盒之上緣至框頭之下緣(含上框線)、頂角圓角 frameRadius;
@@ -143,15 +145,16 @@ export function frameControlHoles(f, controls) {
     const c = controls || {}
     const d = L.frameBorder - B.anchor + B.size / 2
     const r = B.size / 2 + FRAME_CLIP.holePad
-    const holes = [{ kind: 'head', x: f.x, y: f.y, w: f.width, h: L.frameBorder + f.headHeight, r: L.frameRadius }]
+    const { x, y, w, h } = frameRect(f)
+    const holes = [{ kind: 'head', x, y, w, h: L.frameBorder + f.headHeight, r: L.frameRadius }]
     const circle = (kind, corner, shift) => {
         const left = corner.slice(-4) === 'left'
-        const cx = left ? f.x + d + shift : f.x + f.width - d - shift
-        const cy = corner.indexOf('top') === 0 ? f.y + d : f.y + f.height - d
+        const cx = left ? x + d + shift : x + w - d - shift
+        const cy = corner.indexOf('top') === 0 ? y + d : y + h - d
         holes.push({ kind, cx, cy, r })
     }
     const sh = Number(c.shift)
-    if (NODE_CORNERS.indexOf(c.expand) >= 0) circle('expand', c.expand, isFinite(sh) ? sh : 0)
+    if (NODE_CORNERS.indexOf(c.expand) >= 0) circle('expand', c.expand, isFinite(sh) ? limitCoord(sh) : 0)
     if (NODE_CORNERS.indexOf(c.gear) >= 0) circle('gear', c.gear, 0)
     return holes
 }
@@ -172,6 +175,7 @@ export function holePath(h) {
 
 const holeBox = (h) => (h.kind === 'head' ? { x: h.x, y: h.y, w: h.w, h: h.h } : { x: h.cx - h.r, y: h.cy - h.r, w: 2 * h.r, h: 2 * h.r })
 const boxesOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const overlapsAny = (boxes, b) => boxes.some(a => boxesOverlap(a, b))
 
 /**
  * 各層連線容器之裁切(§17.6 第 3 項): 第 k 層(k ≥ 1)挖去圖層 ≤ k 且已渲染(有回報四角鈕)之框之洞;
@@ -179,6 +183,8 @@ const boxesOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y +
  * r 為框之圓角, 圓角之外 f 之框頭未被蓋住, 照挖)。
  * 一組 = 一個 <clipPath>(其內之 evenodd path 為大矩形挖洞, 另加保留矩形; 子元素取聯集), 各組串接取交集;
  * 同一組之洞互不重疊(evenodd 之重疊處會互相抵消), 故每框之洞依序放入第一個不與之重疊之組。
+ * 無保留矩形之組(於該層未被較高之框蓋住)再跨框併為一組: 交集等同把各組之洞畫在同一路徑, 洞互不重疊者才可併。
+ * 每層之元素數因而隨「彼此重疊之程度」而不隨框數增加; 有保留矩形者(聯集只及於自己之洞)不可併, 各自一組。
  * @param {Map|IdMap} frames 場景之 frames(id → 框)
  * @param {Function} controlsOf (id) => 該框回報之四角鈕(未渲染為 null)
  * @param {number} layerCount 場景之圖層數
@@ -191,7 +197,7 @@ export function frameClipLayers(frames, controlsOf, layerCount, opts = {}) {
     const out = []
     for (let k = 0; k <= n; k++) out.push(null)
     if (!frames || typeof controlsOf !== 'function') return out
-    const B = Number(opts.bound) > 0 ? Number(opts.bound) : FRAME_CLIP.minBound
+    const B = Number(opts.bound) > 0 ? Math.min(Number(opts.bound), 2 * COORD_LIMIT) : FRAME_CLIP.minBound
     const big = `M ${-B},${-B} H ${B} V ${B} H ${-B} Z`
     //已渲染之框(依圖層遞增): 洞依序分組(同組互不重疊)
     const list = []
@@ -202,28 +208,45 @@ export function frameClipLayers(frames, controlsOf, layerCount, opts = {}) {
         const groups = []
         for (const h0 of frameControlHoles(f, ctl)) {
             const h = { ...h0, frameId: id }
-            const bx = holeBox(h)
-            let g = groups.find(gs => gs.every(o => !boxesOverlap(holeBox(o), bx)))
+            const box = holeBox(h)
+            let g = groups.find(o => !overlapsAny(o.boxes, box))
             if (!g) {
-                g = []
+                g = { holes: [], boxes: [] }
                 groups.push(g)
             }
-            g.push(h)
+            g.holes.push(h)
+            g.boxes.push(box)
         }
-        list.push({ layer, rect: { x: f.x, y: f.y, w: f.width, h: f.height, r: SUBFLOW_LAYOUT.frameRadius }, groups })
+        list.push({ layer, rect: { ...frameRect(f), r: SUBFLOW_LAYOUT.frameRadius }, groups })
     }
     list.sort((a, b) => a.layer - b.layer)
+    //各組: 洞之路徑、蓋住其洞之較高之框(依圖層遞增; 不與洞相交者對該組之裁切無作用, 不取)、無保留矩形時所併入之槽(同槽之洞互不重疊)
+    const all = []
+    const slots = []
+    for (const e of list) {
+        const above = list.filter(o => o.layer > e.layer)
+        for (const { holes, boxes } of e.groups) {
+            let slot = slots.findIndex(s => !boxes.some(b => overlapsAny(s, b)))
+            if (slot < 0) slot = slots.push([]) - 1
+            for (const b of boxes) slots[slot].push(b)
+            all.push({ layer: e.layer, holes, path: holes.map(holePath).join(' '), slot, above: above.filter(o => overlapsAny(boxes, o.rect)) })
+        }
+    }
     for (let k = 1; k <= n; k++) {
         const gs = []
-        for (const e of list) {
-            if (e.layer > k) break
-            //保留矩形只取與該組之洞相交者(不相交者對該組之裁切無作用; 免 DOM 隨框數之乘積增長), 帶框之圓角(圓角外之框頭未被蓋住)
-            const above = list.filter(o => o.layer > e.layer && o.layer <= k)
-            for (const holes of e.groups) {
-                const keep = above.filter(o => holes.some(h => boxesOverlap(holeBox(h), o.rect))).map(o => ({ ...o.rect }))
-                gs.push({ holes, keep, d: [big, ...holes.map(holePath)].join(' ') })
+        const merged = []
+        for (const g of all) {
+            if (g.layer > k) break
+            if (!g.above.length || g.above[0].layer > k) {
+                const m = merged[g.slot] || (merged[g.slot] = { holes: [], paths: [big] })
+                for (const h of g.holes) m.holes.push(h)
+                m.paths.push(g.path)
+                continue
             }
+            //保留矩形帶框之圓角(圓角外之框頭未被蓋住)
+            gs.push({ holes: g.holes, keep: g.above.filter(o => o.layer <= k).map(o => ({ ...o.rect })), d: big + ' ' + g.path })
         }
+        for (const m of merged) if (m) gs.push({ holes: m.holes, keep: [], d: m.paths.join(' ') })
         if (gs.length) out[k] = gs
     }
     return out
@@ -240,8 +263,8 @@ export function frameClipLayers(frames, controlsOf, layerCount, opts = {}) {
 export function frameClipExtent(frames, connsByLayer, rects) {
     let m = 0
     const take = (v) => {
-        const a = Math.abs(Number(v))
-        if (isFinite(a) && a > m) m = a
+        const a = limitCoord(Math.abs(Number(v)))
+        if (a > m) m = a
     }
     if (frames) {
         for (const [, f] of frames) {
@@ -291,10 +314,10 @@ export function frameClipCurvePad(connsByLayer, rectOf) {
             const a = rectOf(c.from)
             const b = rectOf(c.to)
             if (!a || !b) continue
-            const dx = Math.max(Math.abs(a.x + a.w - b.x), Math.abs(b.x + b.w - a.x))
-            const dy = Math.max(Math.abs(a.y + a.h - b.y), Math.abs(b.y + b.h - a.y))
+            const dx = limitCoord(Math.max(Math.abs(a.x + a.w - b.x), Math.abs(b.x + b.w - a.x)))
+            const dy = limitCoord(Math.max(Math.abs(a.y + a.h - b.y), Math.abs(b.y + b.h - a.y)))
             const off = Math.max(cv * Math.sqrt(dx * dx + dy * dy), 25)
-            if (isFinite(off) && off > m) m = off
+            if (isFinite(off) && off > m) m = limitCoord(off)
         }
     }
     return m
@@ -345,8 +368,8 @@ function styleWithoutZ(style) {
 function ownZ(n) {
     const s = n.style
     if (s && typeof s === 'object') {
-        if (s.zIndex !== undefined) return s.zIndex
-        if (s['z-index'] !== undefined) return s['z-index']
+        if (isGiven(s.zIndex)) return s.zIndex
+        if (isGiven(s['z-index'])) return s['z-index']
     }
     return n.zIndex
 }

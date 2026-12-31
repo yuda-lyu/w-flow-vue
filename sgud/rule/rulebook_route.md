@@ -47,6 +47,8 @@
 - **單一擁有者**:`src/js/subflowScene.mjs`(`FRAME_CLIP`、`frameCtlKey`、`clipBoundOf`、`frameControlHoles`、`holePath`、`frameClipLayers`、`frameClipExtent`、`frameClipCurvePad`);`NodeWrapper.vue` computed `frameControls`、`gearShown`、`expandCornerShown`;`WFlowVue.vue` computed `frameClipBound`、`frameClipsByLayer`、方法 `onFrameControls`;`EdgeRenderer.vue` 之 `clipList`、`layerStyle`、`clipId`.
 - **盤點**:`git grep --untracked -nE "frameControlHoles|frameClipLayers|frameClipExtent|frameClipCurvePad|frameCtlKey|clipBoundOf|FRAME_CLIP|frame-controls|frameControls|clipGroups|clip-groups|clipPath" -- src`(`<clipPath>` 只在 `EdgeRenderer.vue`;`frameClipLayers` 只被 `WFlowVue.frameClipsByLayer` 呼叫;`frame-controls` 只由 NodeWrapper 發、NodeRenderer 轉發、WFlowVue 收;`frameControlsById` 之讀寫皆經 `frameCtlKey`).
 - **站點全集與判準**(2026-12-10;框之節點根內、可被點擊而會被同層連線蓋住者):**已套**——①框頭(框之外框盒之上緣至框頭之下緣,含框線;頂角圓角 10;框渲染即有);②展開/收合鈕 `.vue-flow__node-expand`(`expandBtnVisible` 為真即有;四角與同角讓位 26);③齒輪 `.vue-flow__node-settings`(`gearShown` 且 `settingsTrigger === 'hover'`;角取 `popupLayout.corner`,含 popup 開啟中凍結之角).**不適用**——click / dblclick 模式之齒輪錨區(`--silent`,不渲染可見鈕);框之縮放把手與連接點(框為 `resizable: false`、`connectable: false`);框內之節點與其鈕(z = k × 10000 + 3 + `zIndex`,已在連線之上);群組頁籤(+3);第 0 層之連線容器(本在一切框之下).**已知限制**(契約 §17.10 第 7 項):四角鈕以樣式暫時隱藏(複選模式、手勢中之非擁有者齒輪、齒輪淡入)時洞照留;齒輪淡出(0.15 秒)期間洞已撤;洞依場景之幾何(宿主樣式移動框時錯開).
+- **元素數之上界**(2026-12-31):`frameClipLayers` 於各框分組之後再跨框合併——第 k 層中「洞未被任何圖層 ≤ k 之較高之框蓋住」之組,洞互不重疊者併為同一個 `<clipPath>`(交集之語意不變:同一路徑畫多個互不重疊之洞);有保留矩形之組不可併(聯集只及於自己之洞),各自一個.故彼此不重疊之框,每層之裁切元素數為常數,全部圖層合計與框數成正比(原為每層各一個,合計隨框數平方成長).量測(每框一鈕,元素數 改前 → 改後;單次計算之毫秒):不重疊 10／50／100／200 框為 110 → 20、2550 → 100、10100 → 200、40200 → 400,0.23 → 0.12、6.20 → 0.83、37.46 → 1.77、163.01 → 5.51;兩兩重疊 200 框為 60200 → 40598、150.83 → 9.13;200 框全部疊在同一處為 345840 → 345840、192.55 → 55.96.降不下來者見 `rulebook.md` §8.
+- **測試(元素數與等價性)**:`unit-frame-clip-scale` S1(不重疊者每層之元素數為常數,含掛載後之 DOM)、S2(以隨機之框逐點與定義比對)、S3(同組之洞兩兩不重疊).
 - **測試**:`unit-frame-clip` F1(洞之幾何、四角、讓位〔非有限數以 0 計〕、框線取整之餘裕、與樣式常數同源)、F2(各層只含圖層 ≤ k、分組互不重疊、保留矩形只取相交者且為圓角、相交為外接盒之內部重疊〔四邊相切不保留〕、`frameClipLayers` 之輸入邊界與列舉順序、未回報無洞、大矩形、`frameClipExtent`〔各座標各為唯一最大者〕、`frameClipCurvePad`〔溢位不計〕)、F3(元件:`clip-path` 串接、hover 齒輪出現與消失、收合後無 `<clipPath>`、刪除展開之框即撤回回報、保留之 `<rect>` 之 `rx`/`ry`、同角讓位、click 模式與上鎖無齒輪之洞、遠處端點與極大 `curvature` 使大矩形放大、只有框回報、id 為 `_isVue`/`__ob__`/`__proto__` 之框、未回報之框之 id 為 `constructor`/`toString`/`hasOwnProperty`/`valueOf` 時無洞、選項 `true` 時第 1 層仍裁切)、F4(無階層之結構守門)、F5(z 值之相對次序);E2E-075(框頭內之點命中框頭)、E2E-078(收合鈕、框頭、齒輪之命中與真實點擊;鈕外凸於框外之點;框頭內之標籤;框身上之連線段仍命中連線;視口放大 1.5 倍並平移後鈕、框頭與框身上之連線段之命中).
 
 ### R14.7 `opt.nodesSubflowFrameCoversConns`(2026-12-10,Gitea #326;契約 §17.12)
@@ -55,5 +57,12 @@
 - **單一擁有者**:`resolveOpt.mjs` `OPT_SPEC.nodesSubflowFrameCoversConns`;`WFlowVue.vue` `routeSceneOf`;`sceneRouting.mjs` `routeScene` 之 `obstacleRects`、`lift`.
 - **盤點**:`git grep -nE "nodesSubflowFrameCoversConns|obstacleRects|lift !== false|lift: false" -- src`(讀取該鍵者只應為 `routeSceneOf`;`obstacleRects` 只在 `routeScene` 讀).
 - **測試**:`unit-scene-routing` S9(`obstacleRects` 與 `lift: false`;未給時逐項同先前,並與 1.1.77 之實作算出之 golden 逐項相同)、W9(元件:`true` 時不上移、路徑同收合時、各層陣列為場景之陣列本身;收合時之量測尺寸與宣告不同時以量測為障礙;`false` 與未給同 W4;執行期改值即重算);`unit-resolve-opt`(kind `'bool'`);`unit-subflow-component` C13(值域外告知並回退;同一實例內換值只告知一次);E2E-079(含點框身清除選取、發 `pane-click`).
+### R14.8 路徑與裁切之輸出恆為有限數(2026-12-31)
+
+- **規則**:寫入 `d`、`clip-path` 之座標不得為 `Infinity`、`NaN`(瀏覽器整段不繪製,且裁切失效會使整層連線消失).計算入口以 `dataFields.limitCoord` 把座標與長度夾在 ±`COORD_LIMIT`(1e30:瀏覽器以單精度存路徑座標,上限約 3.4 × 10³⁸,座標之和與距離亦須在此之內);一般座標原樣,路徑字串逐位不變.夾限只用於計算,不改寫宿主之資料(`parseWaypoints` 之回傳不夾).兩端皆逾上限者會夾成同一點,而出入線段於此大小不可分辨,折點因此只剩一點:`orthogonalPoints` 之結果恆至少兩點(補上迄點),`step`、`smoothstep` 之路徑不拋錯.不得於各算式之後逐一補 `isFinite` 之判斷.
+- **站點全集**:`edgePath`(`limitPoint`、`pathWaypoints`:四種線型之兩端、轉折點、避障路徑;曲線之伸出量、取直長度、折線之出入段長)、`stepRouting.calculateStepPoints`(兩端、障礙;端點相對於極小矩形之比例溢位者視同查無路徑而走後備)、`subflowScene`(`frameRect`、`clipBoundOf`、`frameClipExtent`、`frameClipCurvePad`、讓位).
+- **盤點**:`git grep -nE "limitCoord\(|COORD_LIMIT|limitPoint" -- src`(定義只在 `dataFields.mjs` 與 `edgePath.limitPoint`);新增輸出路徑或裁切之函式須先經此
+- **已知限制**:見 `rulebook.md` §8(座標超過 1e30 者).
+- **測試**:`unit-large-coords` L1～L4.
 
 ---

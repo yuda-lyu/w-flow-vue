@@ -13,9 +13,11 @@
  * G7 waypoint 收尾: 視窗失焦與元件銷毀皆移除 document 監聽與全域游標樣式, activeGesture 歸零。
  * G8 pan 於上鎖時取消(契約 §5 上鎖列: pan 取消); 刪除拖曳中之節點走 cancelDrag 單一路徑, activeGesture 歸零(否則之後所有手勢/popup 被閘門擋死)。
  * G9 邊 label 位移追蹤: 僅主鍵; mouseup / blur / destroy 皆卸除 document 監聽(重入先收上一輪)。
+ * G11 縮放開始時仍有前一次縮放殘留者(沒有圖台之閘門時): 前者以取消收尾, 發 node-resize-cancel 恰一次, 游標樣式不疊加。
  */
 import { mount } from '@vue/test-utils'
 import WFlowVue from '../src/components/WFlowVue.vue'
+import NodeWrapper from '../src/components/nodes/NodeWrapper.vue'
 
 const mkOpt = () => ({
     nodes: [
@@ -354,6 +356,7 @@ describe('G7 waypoint 收尾', () => {
         const w = mountFlow()
         await w.vm.$nextTick()
         await gestures.waypoint.start(w)
+        docMove(15, 5) //未移動者與開始時相同, 不提交(§5; unit-no-change-gesture)
         expect(cursorStyles()).toHaveLength(1)
         window.dispatchEvent(new Event('blur'))
         expect(cursorStyles()).toHaveLength(0)
@@ -370,5 +373,23 @@ describe('G7 waypoint 收尾', () => {
         expect(cursorStyles()).toHaveLength(0)
         docUp()
         expect(w.emitted('conn-settings-update')).toBeFalsy()
+    })
+})
+
+describe('G11 縮放之重入', () => {
+    test('前一次未收尾即再開始: 前者發取消恰一次, 後者照常提交', () => {
+        const w = mount(NodeWrapper, { propsData: { node: { id: 'a', name: 'A', position: { x: 0, y: 0 }, width: 100, height: 40 }, selected: true } })
+        w.vm.onResizeStart(evt(), 'bottom-right')
+        docMove(30, 30)
+        w.vm.onResizeStart(evt(), 'bottom-right')
+        expect(w.emitted('node-resize-cancel')).toEqual([[{ nodeId: 'a' }]])
+        expect(w.emitted('node-resize-end')).toBeFalsy()
+        expect(cursorStyles()).toHaveLength(1)
+        docMove(5, 5)
+        docUp()
+        expect(w.emitted('node-resize-cancel')).toHaveLength(1)
+        expect(w.emitted('node-resize-end')).toEqual([[{ nodeId: 'a', width: 105, height: 45, x: 0, y: 0 }]])
+        expect(cursorStyles()).toHaveLength(0)
+        w.destroy()
     })
 })
